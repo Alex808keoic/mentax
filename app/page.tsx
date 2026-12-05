@@ -13,6 +13,7 @@ import { GoalEditor, Goals } from '@/components/mentax/screens/goals'
 import { Profile } from '@/components/mentax/screens/profile'
 import { Onboarding } from '@/components/mentax/screens/onboarding'
 import { AxisChat } from '@/components/mentax/screens/axis'
+import { OfflineNotice } from '@/components/mentax/offline-notice'
 import { BottomNav, Loading, TAB_SCREENS } from '@/components/mentax/ui'
 import { RETURN_TO_PROFILE_KEY } from '@/lib/ecosystem/client'
 import { isRestorePending } from '@/lib/ecosystem/use-cloud-sync'
@@ -119,5 +120,5 @@ export default function Page() {
     about: <Onboarding editing returnTo={id === 'home' ? 'home' : 'profile'} {...props} />,
   }[screen]
 
-  return <main className="app-shell"><div className="phone-frame">{content}{TAB_SCREENS.includes(screen) && <BottomNav active={screen} navigate={navigate} />}{toast && <div className="toast" role="status">{toast}</div>}</div></main>
+  return <main className="app-shell"><div className="phone-frame"><OfflineNotice />{content}{TAB_SCREENS.includes(screen) && <BottomNav active={screen} navigate={navigate} />}{toast && <div className="toast" role="status">{toast}</div>}</div></main>
 }

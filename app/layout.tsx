@@ -1,6 +1,7 @@
 import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
 import { EcosystemProvider } from '@/components/mentax/ecosystem'
+import { ServiceWorkerRegistrar } from '@/components/service-worker'
 import './globals.css'
 
 export const metadata: Metadata = {
@@ -36,6 +37,7 @@ export default function RootLayout({
       <body className="antialiased">
         <EcosystemProvider>{children}</EcosystemProvider>
         {process.env.NODE_ENV === 'production' && <Analytics />}
+        <ServiceWorkerRegistrar />
       </body>
     </html>
   )

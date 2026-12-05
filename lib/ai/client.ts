@@ -13,10 +13,13 @@ import type { AboutMe, DayKey, Entry, WeekSummary } from '../types'
 import type { AboutReading, AIErrorCode, AIRequestBody, AIResponse, ChatReply, CloseResult, ContextEntry, GoalProgress, MemoryContext, ReflectResult } from './contract'
 
 export class AIUnavailableError extends Error {
-  constructor(readonly code: AIErrorCode) {
-    super(AI_ERROR_MESSAGE[code])
+  constructor(readonly code: AIErrorCode, message: string = AI_ERROR_MESSAGE[code]) {
+    super(message)
   }
 }
+
+/** Sin conexión no se intenta: Axis necesita internet, y lo que escribes ya está guardado. */
+export const AI_OFFLINE_MESSAGE = 'Sin conexión: Axis necesita internet. Lo que escribes se guarda igual en tu móvil.'
 
 export const AI_ERROR_MESSAGE: Record<AIErrorCode, string> = {
   'not-configured': 'Axis todavía no está disponible en esta versión.',
@@ -30,6 +33,7 @@ let notConfigured = false
 
 async function callAI<T>(body: AIRequestBody, timeoutMs = 50_000): Promise<T> {
   if (notConfigured) throw new AIUnavailableError('not-configured')
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new AIUnavailableError('failed', AI_OFFLINE_MESSAGE)
   let res: Response
   try {
     res = await fetch('/api/ai', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) })
