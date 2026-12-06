@@ -4,8 +4,8 @@ import { useEffect, useState } from 'react'
 import { WifiOff } from 'lucide-react'
 
 /**
- * Sin conexión, una etiqueta arriba lo dice: el diario, los objetivos y la semana
- * siguen funcionando (viven en el móvil); solo Axis necesita internet.
+ * Sin conexión, una etiqueta arriba lo dice: el plan, la reflexión y los objetivos siguen
+ * funcionando (viven en el móvil); solo la respuesta de Mentax necesita internet.
  * Con conexión no se ve nada.
  */
 export function OfflineNotice() {
@@ -24,7 +24,7 @@ export function OfflineNotice() {
   return (
     <p className="offline-notice" role="status">
       <WifiOff size={13} aria-hidden />
-      Sin conexión · Axis volverá con internet
+      Sin conexión · Mentax te contestará al volver internet
     </p>
   )
 }

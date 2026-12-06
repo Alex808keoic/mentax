@@ -55,6 +55,13 @@ describe('las tareas que propone Mentax', () => {
     assert.equal(draft.title, template.easy)
   })
 
+  it('no propone las que ya tienes como tareas fijas', () => {
+    for (let d = 1; d <= 8; d++) {
+      const [draft] = proposeDay({ date: day(d), areas: ['home'], objectives: [], history: [], exclude: ['home-bed'] })
+      assert.notEqual(draft.templateId, 'home-bed')
+    }
+  })
+
   it('las de objetivos llevan su nombre y no salen los conseguidos', () => {
     const drafts = proposeDay({ date: day(6), areas: [], objectives: [{ id: 'a', title: 'Aprobar el carnet', status: 'active' }, { id: 'b', title: 'Correr 5 km', status: 'done' }], history: [] })
     assert.equal(drafts.length, 1)

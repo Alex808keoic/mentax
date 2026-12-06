@@ -7,8 +7,8 @@
  */
 import Dexie, { type Table } from 'dexie'
 import { ALL_DAYS, completionId, dayProgress } from '../plan/schedule'
-import { proposeDay, type ProposalHistory } from '../plan/proposals'
-import type { ChatLine, Completion, Cookie, DayKey, DayLog, Insights, Me, Moment, Night, NightMinutes, NightReply, Objective, Task, WeekReview } from '../model'
+import { areaNote, firstTaskFor, proposeDay, type ProposalHistory } from '../plan/proposals'
+import type { AreaId, ChatLine, Completion, Horizon, Cookie, DayKey, DayLog, Insights, Me, Moment, Night, NightMinutes, NightReply, Objective, Task, WeekReview } from '../model'
 
 export interface SettingRow {
   key: string
@@ -82,6 +82,17 @@ export async function putSetting(key: string, value: unknown): Promise<void> {
   await db.settings.put({ key, value })
 }
 
+/** Las primeras tareas fijas (cada día) al terminar las preguntas iniciales: una por área, hasta 4. */
+export const FIRST_TASKS_MAX = 4
+
+export async function finishOnboarding(input: { name: string; age: number; wake: string; sleep: string; areas: AreaId[]; goals: { title: string; horizon: Horizon }[] }): Promise<void> {
+  const now = Date.now()
+  const firsts = input.areas.slice(0, FIRST_TASKS_MAX).map((a) => firstTaskFor(a)).filter((t) => !!t)
+  await db.tasks.bulkAdd(firsts.map((t, i) => ({ id: newId(), title: t.normal, desc: '', moment: t.moment, days: [...ALL_DAYS], origin: 'mentax' as const, area: t.area, templateId: t.id, level: 'normal' as const, note: areaNote(t.area), createdAt: now + i, updatedAt: now + i })))
+  for (const goal of input.goals) await saveObjective({ title: goal.title, horizon: goal.horizon, kind: 'date' })
+  await saveMe({ name: input.name, age: input.age, wake: input.wake, sleep: input.sleep, areas: input.areas })
+}
+
 // ── El plan del día ─────────────────────────────────────
 
 /** Lo que cuenta sin ser una tarea: la reflexión de la noche, que se marca sola al escribirla. */
@@ -116,7 +127,8 @@ export async function prepareDay(date: DayKey): Promise<void> {
     const me = await getMe()
     if (me) {
       const [objectives, history] = await Promise.all([db.objectives.toArray(), proposalHistory()])
-      const drafts = proposeDay({ date, areas: me.areas, objectives, history })
+      const fixed = (await db.tasks.toArray()).filter((t) => !t.once && t.templateId).map((t) => t.templateId!)
+      const drafts = proposeDay({ date, areas: me.areas, objectives, history, exclude: fixed })
       const now = Date.now()
       await db.transaction('rw', db.tasks, db.days, async () => {
         const again = await db.days.get(date)

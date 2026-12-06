@@ -1,12 +1,15 @@
 import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
+import { Inter } from 'next/font/google'
 import { EcosystemProvider } from '@/components/mentax/ecosystem'
 import { ServiceWorkerRegistrar } from '@/components/service-worker'
 import './globals.css'
 
+const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' })
+
 export const metadata: Metadata = {
-  title: 'Mentax · Reflexión personal',
-  description: 'Un espacio para entenderte, crecer y avanzar.',
+  title: 'Mentax',
+  description: 'Tu rutina, tu reflexión de cada noche y tus objetivos.',
   applicationName: 'Mentax',
   // Al añadirla a la pantalla de inicio del iPhone se abre como app, con este nombre.
   appleWebApp: { capable: true, title: 'Mentax', statusBarStyle: 'default' },
@@ -20,11 +23,8 @@ export const metadata: Metadata = {
 }
 
 export const viewport: Viewport = {
-  colorScheme: 'light dark',
-  themeColor: [
-    { media: '(prefers-color-scheme: light)', color: 'white' },
-    { media: '(prefers-color-scheme: dark)', color: 'black' },
-  ],
+  colorScheme: 'light',
+  themeColor: '#ffffff',
 }
 
 export default function RootLayout({
@@ -33,7 +33,7 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="es">
+    <html lang="es" className={inter.variable}>
       <body className="antialiased">
         <EcosystemProvider>{children}</EcosystemProvider>
         {process.env.NODE_ENV === 'production' && <Analytics />}

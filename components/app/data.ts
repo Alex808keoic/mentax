@@ -1,0 +1,34 @@
+'use client'
+
+import { useLiveQuery } from 'dexie-react-hooks'
+import { dayKey } from '@/lib/dates'
+import { db } from '@/lib/store/db'
+import type { Completion, Cookie, DayLog, Insights, Me, Night, Objective, Task, WeekReview } from '@/lib/model'
+
+export interface AppData {
+  today: string
+  me: Me | null
+  tasks: Task[]
+  completions: Completion[]
+  days: DayLog[]
+  nights: Night[]
+  objectives: Objective[]
+  reviews: WeekReview[]
+  cookie: Cookie | null
+  insights: Insights | null
+}
+
+/** Datos vivos de la base local; undefined mientras cargan. Las pantallas se actualizan solas al guardar. */
+export function useAppData(today: string = dayKey()): AppData | undefined {
+  const me = useLiveQuery(async () => ((await db.settings.get('me'))?.value as Me | undefined) ?? null)
+  const tasks = useLiveQuery(() => db.tasks.toArray())
+  const completions = useLiveQuery(() => db.completions.toArray())
+  const days = useLiveQuery(() => db.days.toArray())
+  const nights = useLiveQuery(() => db.nights.orderBy('date').reverse().toArray())
+  const objectives = useLiveQuery(async () => (await db.objectives.toArray()).sort((a, b) => a.createdAt - b.createdAt))
+  const reviews = useLiveQuery(() => db.reviews.orderBy('weekStart').reverse().toArray())
+  const cookie = useLiveQuery(async () => (await db.cookies.get(today)) ?? null, [today])
+  const insights = useLiveQuery(async () => ((await db.settings.get('insights'))?.value as Insights | undefined) ?? null)
+  if (me === undefined || !tasks || !completions || !days || !nights || !objectives || !reviews || cookie === undefined || insights === undefined) return undefined
+  return { today, me, tasks, completions, days, nights, objectives, reviews, cookie, insights }
+}

@@ -24,7 +24,7 @@ export const TEMPLATES: readonly Template[] = [
   { id: 'health-walk', area: 'health', moment: 'afternoon', normal: 'Caminar 20 minutos', easy: 'Caminar 10 minutos' },
   { id: 'health-veg', area: 'health', moment: 'night', normal: 'Verdura en la cena', easy: 'Algo de verdura en la cena' },
   { id: 'health-sun', area: 'health', moment: 'morning', normal: 'Salir 10 minutos a que te dé la luz', easy: 'Abrir la ventana y respirar un minuto' },
-  { id: 'sport-stretch', area: 'sport', moment: 'morning', normal: '10 minutos de estiramientos', easy: '3 minutos de estiramientos' },
+  { id: 'sport-stretch', area: 'sport', moment: 'afternoon', normal: '10 minutos de estiramientos', easy: '3 minutos de estiramientos' },
   { id: 'sport-pushups', area: 'sport', moment: 'afternoon', normal: '3 series de flexiones', easy: '1 serie de flexiones' },
   { id: 'sport-walk', area: 'sport', moment: 'afternoon', normal: '30 minutos de ejercicio', easy: '10 minutos de ejercicio' },
   { id: 'sport-stairs', area: 'sport', moment: 'afternoon', normal: 'Subir por las escaleras hoy', easy: 'Subir un tramo de escaleras' },
@@ -48,7 +48,7 @@ export const TEMPLATES: readonly Template[] = [
   { id: 'money-expenses', area: 'money', moment: 'night', normal: 'Apuntar los gastos de hoy', easy: 'Mirar cuánto has gastado hoy' },
   { id: 'money-nospend', area: 'money', moment: 'morning', normal: 'Hoy, nada de gastos caprichosos', easy: 'Pensártelo una vez antes de comprar algo' },
   { id: 'money-save', area: 'money', moment: 'afternoon', normal: 'Apartar algo para ahorrar', easy: 'Mirar cuánto llevas ahorrado' },
-  { id: 'mind-breathe', area: 'mind', moment: 'morning', normal: '5 minutos para respirar tranquilo', easy: '1 minuto respirando despacio' },
+  { id: 'mind-breathe', area: 'mind', moment: 'night', normal: '5 minutos para respirar tranquilo', easy: '1 minuto respirando despacio' },
   { id: 'mind-good', area: 'mind', moment: 'night', normal: 'Pensar en algo que hoy salió bien', easy: 'Pensar en algo que hoy salió bien' },
   { id: 'mind-walk', area: 'mind', moment: 'afternoon', normal: 'Un paseo sin auriculares', easy: '5 minutos sin hacer nada, solo estar' },
   { id: 'mind-write', area: 'mind', moment: 'afternoon', normal: 'Escribir lo que te preocupa y dejarlo ahí', easy: 'Decir en voz alta lo que te preocupa' },
@@ -125,7 +125,8 @@ function levelFrom(past: readonly ProposalHistory[]): { level: 'easy' | 'normal'
   return { level: hard ? 'easy' : 'normal', hard, going }
 }
 
-export function proposeDay(input: { date: DayKey; areas: readonly AreaId[]; objectives: readonly Pick<Objective, 'id' | 'title' | 'status'>[]; history: readonly ProposalHistory[] }): ProposalDraft[] {
+/** `exclude`: plantillas que ya están en el plan como tareas fijas (las primeras tareas de cada área). */
+export function proposeDay(input: { date: DayKey; areas: readonly AreaId[]; objectives: readonly Pick<Objective, 'id' | 'title' | 'status'>[]; history: readonly ProposalHistory[]; exclude?: readonly string[] }): ProposalDraft[] {
   const { date } = input
   const history = input.history.filter((h) => h.date < date)
   const yesterday = new Set(history.filter((h) => h.date === latestDate(history)).map((h) => h.templateId))
@@ -135,7 +136,8 @@ export function proposeDay(input: { date: DayKey; areas: readonly AreaId[]; obje
   const lastOfArea = (a: AreaId) => latest(history.filter((h) => h.area === a))
   const areas = byLeastRecent([...new Set(input.areas)], lastOfArea, (a) => a, date).slice(0, MAX_AREA_PROPOSALS)
   for (const area of areas) {
-    const candidates = TEMPLATES.filter((t) => t.area === area)
+    const fixed = new Set(input.exclude ?? [])
+    const candidates = TEMPLATES.filter((t) => t.area === area && !fixed.has(t.id))
     const fresh = candidates.filter((t) => !yesterday.has(t.id))
     const lastOfTemplate = (t: Template) => latest(history.filter((h) => h.templateId === t.id))
     const [template] = byLeastRecent(fresh.length ? fresh : candidates, lastOfTemplate, (t) => t.id, date)
