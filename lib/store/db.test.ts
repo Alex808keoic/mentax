@@ -1,0 +1,92 @@
+import 'fake-indexeddb/auto'
+import { beforeEach, describe, it } from 'node:test'
+import assert from 'node:assert/strict'
+import { clearAll, db, deleteTask, getMe, prepareDay, saveMe, saveNightText, saveObjective, saveTask, setDirectness, stepObjective, toggleDone } from './db'
+import { weekStats } from '../plan/week'
+
+const SUNDAY = '2026-12-06'
+const MONDAY = '2026-12-07'
+const all = [true, true, true, true, true, true, true]
+const weekdays = [true, true, true, true, true, false, false]
+
+async function me() {
+  await saveMe({ name: ' Ana ', age: 16, wake: '07:30', sleep: '23:30', areas: ['health', 'home'] })
+}
+
+describe('base local del nuevo Mentax', () => {
+  beforeEach(async () => {
+    await clearAll()
+  })
+
+  it('guarda quién eres; la IA empieza en 4 sobre 5 y se ajusta sola entre 1 y 5', async () => {
+    await me()
+    assert.equal((await getMe())?.name, 'Ana')
+    assert.equal((await getMe())?.directness, 4)
+    await setDirectness(9)
+    assert.equal((await getMe())?.directness, 5)
+  })
+
+  it('al preparar el día, Mentax propone sus tareas una sola vez', async () => {
+    await me()
+    await prepareDay(SUNDAY)
+    const first = await db.tasks.toArray()
+    assert.equal(first.length, 2)
+    assert.ok(first.every((t) => t.once === SUNDAY && t.origin === 'mentax'))
+    await deleteTask(first[0].id, SUNDAY)
+    await prepareDay(SUNDAY)
+    assert.equal(await db.tasks.count(), 1, 'lo borrado no vuelve a salir ese día')
+    // 1 propuesta + la reflexión de la noche
+    assert.deepEqual(await db.days.get(SUNDAY).then((d) => [d?.done, d?.total]), [0, 2])
+  })
+
+  it('marcar tareas y escribir la reflexión cambia el % del día', async () => {
+    await me()
+    const id = await saveTask({ title: 'Recoger el cuarto', desc: '', moment: 'afternoon', days: all }, SUNDAY)
+    await toggleDone(id, SUNDAY)
+    await saveNightText(SUNDAY, 'Hoy bien', 5)
+    const log = await db.days.get(SUNDAY)
+    assert.deepEqual([log?.done, log?.total], [2, 2])
+    assert.equal(await toggleDone(id, SUNDAY), false)
+    assert.equal((await db.days.get(SUNDAY))?.done, 1)
+  })
+
+  it('una tarea sin nombre o sin días no se guarda', async () => {
+    await assert.rejects(saveTask({ title: '  ', desc: '', moment: 'night', days: all }, SUNDAY))
+    await assert.rejects(saveTask({ title: 'Leer', desc: '', moment: 'night', days: [false, false, false, false, false, false, false] }, SUNDAY))
+  })
+
+  it('una propuesta que repites pasa a ser tuya; borrar una tarea quita sus marcas', async () => {
+    await me()
+    await prepareDay(SUNDAY)
+    const [proposal] = await db.tasks.toArray()
+    await toggleDone(proposal.id, SUNDAY)
+    await saveTask({ title: proposal.title, desc: 'Con limón', moment: proposal.moment, days: weekdays }, SUNDAY, proposal.id)
+    const edited = (await db.tasks.get(proposal.id))!
+    assert.equal(edited.origin, 'mine')
+    assert.equal(edited.once, undefined)
+    await deleteTask(proposal.id, SUNDAY)
+    assert.equal(await db.completions.where('taskId').equals(proposal.id).count(), 0)
+  })
+
+  it('objetivos con cifra: al llegar a la meta quedan conseguidos', async () => {
+    const id = await saveObjective({ title: 'Leer 2 libros', horizon: 'short', kind: 'count', target: 2 })
+    await stepObjective(id, 1)
+    assert.equal((await db.objectives.get(id))?.status, 'active')
+    await stepObjective(id, 1)
+    assert.equal((await db.objectives.get(id))?.status, 'done')
+  })
+
+  it('los datos de la semana salen de lo guardado cada día', async () => {
+    await me()
+    const id = await saveTask({ title: 'Hacer la cama', desc: '', moment: 'morning', days: all }, MONDAY)
+    await db.tasks.update(id, { createdAt: 0 })
+    for (const d of ['2026-11-30', '2026-12-01', '2026-12-02']) {
+      await toggleDone(id, d)
+    }
+    const stats = weekStats({ weekStart: '2026-11-30', today: SUNDAY, logs: await db.days.toArray(), tasks: await db.tasks.toArray(), completions: await db.completions.toArray(), weekGoals: [{ id: 'g', text: 'Entrenar', done: true }] })
+    assert.equal(stats.best?.title, 'Hacer la cama')
+    assert.equal(stats.best?.done, 3)
+    assert.equal(stats.goalsDone, 1)
+    assert.equal(stats.days.length, 7)
+  })
+})

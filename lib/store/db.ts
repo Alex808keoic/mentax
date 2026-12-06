@@ -1,0 +1,295 @@
+/**
+ * Base de datos local del nuevo Mentax (Dexie sobre IndexedDB, base «mentax-app»). Nada sale del dispositivo
+ * salvo lo que se envía a la IA y, si la persona lo activa, la copia en la nube y los resúmenes para AXIS.
+ *
+ * El Mentax anterior guardaba sus datos en otra base («mentax»); `lib/store/legacy.ts` permite descargarlos
+ * y borrarlos.
+ */
+import Dexie, { type Table } from 'dexie'
+import { ALL_DAYS, completionId, dayProgress } from '../plan/schedule'
+import { proposeDay, type ProposalHistory } from '../plan/proposals'
+import type { ChatLine, Completion, Cookie, DayKey, DayLog, Insights, Me, Moment, Night, NightMinutes, NightReply, Objective, Task, WeekReview } from '../model'
+
+export interface SettingRow {
+  key: string
+  value: unknown
+}
+
+class MentaxAppDB extends Dexie {
+  settings!: Table<SettingRow, string>
+  tasks!: Table<Task, string>
+  completions!: Table<Completion, string>
+  days!: Table<DayLog, DayKey>
+  nights!: Table<Night, DayKey>
+  objectives!: Table<Objective, string>
+  reviews!: Table<WeekReview, DayKey>
+  cookies!: Table<Cookie, DayKey>
+
+  constructor() {
+    super('mentax-app')
+    this.version(1).stores({
+      settings: 'key',
+      tasks: 'id, once, origin, objectiveId',
+      completions: 'id, date, taskId',
+      days: 'date',
+      nights: 'date',
+      objectives: 'id, status',
+      reviews: 'weekStart',
+      cookies: 'date',
+    })
+  }
+}
+
+export const db = new MentaxAppDB()
+export const newId = () => crypto.randomUUID()
+
+// ── Quién eres ──────────────────────────────────────────
+
+export const DEFAULT_DIRECTNESS = 4
+
+export async function getMe(): Promise<Me | null> {
+  const row = await db.settings.get('me')
+  return (row?.value as Me | undefined) ?? null
+}
+
+export async function saveMe(me: Omit<Me, 'createdAt' | 'updatedAt' | 'directness'> & { directness?: number }): Promise<void> {
+  const now = Date.now()
+  const current = await getMe()
+  const value: Me = {
+    ...me,
+    name: me.name.trim(),
+    age: Math.round(me.age),
+    directness: clampDirectness(me.directness ?? current?.directness ?? DEFAULT_DIRECTNESS),
+    createdAt: current?.createdAt ?? now,
+    updatedAt: now,
+  }
+  await db.settings.put({ key: 'me', value })
+}
+
+/** Mentax ajusta solo lo directa que es la IA (1–5), según cómo le va a la persona. */
+export async function setDirectness(level: number): Promise<void> {
+  const me = await getMe()
+  if (me) await db.settings.put({ key: 'me', value: { ...me, directness: clampDirectness(level), updatedAt: Date.now() } })
+}
+
+const clampDirectness = (n: number) => Math.max(1, Math.min(5, Math.round(Number.isFinite(n) ? n : DEFAULT_DIRECTNESS)))
+
+export async function getSetting<T>(key: string): Promise<T | undefined> {
+  return (await db.settings.get(key))?.value as T | undefined
+}
+
+export async function putSetting(key: string, value: unknown): Promise<void> {
+  await db.settings.put({ key, value })
+}
+
+// ── El plan del día ─────────────────────────────────────
+
+/** Lo que cuenta sin ser una tarea: la reflexión de la noche, que se marca sola al escribirla. */
+async function extraOf(date: DayKey): Promise<{ total: number; done: number }> {
+  const night = await db.nights.get(date)
+  return { total: 1, done: night?.text.trim() ? 1 : 0 }
+}
+
+/** Recalcula y guarda cómo va el día (para el % de días pasados y la racha). */
+export async function refreshDay(date: DayKey): Promise<void> {
+  await db.transaction('rw', [db.tasks, db.completions, db.days, db.nights], async () => {
+    const [tasks, completions, extra, log] = await Promise.all([db.tasks.toArray(), db.completions.where('date').equals(date).toArray(), extraOf(date), db.days.get(date)])
+    const { done, total } = dayProgress(tasks, completions, date, extra)
+    await db.days.put({ date, done, total, proposed: log?.proposed ?? false, updatedAt: Date.now() })
+  })
+}
+
+/** Lo que Mentax ha propuesto antes y si se hizo (para adaptarse y no repetirse). */
+async function proposalHistory(): Promise<ProposalHistory[]> {
+  const [proposals, completions] = await Promise.all([db.tasks.where('origin').anyOf('mentax', 'goal').toArray(), db.completions.toArray()])
+  const done = new Set(completions.map((c) => c.id))
+  return proposals.filter((t) => t.once).map((t) => ({ date: t.once!, templateId: t.templateId, area: t.area, objectiveId: t.objectiveId, done: done.has(completionId(t.id, t.once!)) }))
+}
+
+/**
+ * Prepara el día: la primera vez que se abre, Mentax propone sus tareas (según las áreas y los objetivos).
+ * Si la persona borra alguna, no vuelve a salir ese día.
+ */
+export async function prepareDay(date: DayKey): Promise<void> {
+  const log = await db.days.get(date)
+  if (!log?.proposed) {
+    const me = await getMe()
+    if (me) {
+      const [objectives, history] = await Promise.all([db.objectives.toArray(), proposalHistory()])
+      const drafts = proposeDay({ date, areas: me.areas, objectives, history })
+      const now = Date.now()
+      await db.transaction('rw', db.tasks, db.days, async () => {
+        const again = await db.days.get(date)
+        if (again?.proposed) return
+        await db.tasks.bulkAdd(drafts.map((d, i) => ({ id: newId(), title: d.title, desc: '', moment: d.moment, days: [...ALL_DAYS].map(() => false), once: date, origin: d.origin, templateId: d.templateId, level: d.level, note: d.note, ...(d.area ? { area: d.area } : {}), ...(d.objectiveId ? { objectiveId: d.objectiveId } : {}), createdAt: now + i, updatedAt: now + i })))
+        await db.days.put({ date, done: again?.done ?? 0, total: again?.total ?? 0, proposed: true, updatedAt: now })
+      })
+    }
+  }
+  await refreshDay(date)
+}
+
+export interface TaskDraft {
+  title: string
+  desc: string
+  moment: Moment
+  days: boolean[]
+  /** «Solo hoy»: el día. */
+  once?: DayKey
+}
+
+/** Crea una tarea tuya o, con `id`, cambia una que ya existe. Devuelve su id. */
+export async function saveTask(draft: TaskDraft, today: DayKey, id?: string): Promise<string> {
+  const now = Date.now()
+  const title = draft.title.trim()
+  if (!title) throw new Error('La tarea necesita un nombre')
+  if (!draft.once && !draft.days.some(Boolean)) throw new Error('Elige al menos un día')
+  const existing = id ? await db.tasks.get(id) : undefined
+  const repeats = !draft.once
+  const task: Task = {
+    ...(existing ?? { id: newId(), origin: 'mine' as const, createdAt: now }),
+    title,
+    desc: draft.desc.trim(),
+    moment: draft.moment,
+    days: draft.days.length === 7 ? draft.days.map(Boolean) : [...ALL_DAYS],
+    updatedAt: now,
+  }
+  if (draft.once) task.once = draft.once
+  else delete task.once
+  // Una propuesta de Mentax que la persona hace suya (la repite) pasa a ser suya.
+  if (existing && existing.origin !== 'mine' && repeats) task.origin = 'mine'
+  await db.tasks.put(task)
+  await refreshDay(today)
+  return task.id
+}
+
+export async function deleteTask(id: string, today: DayKey): Promise<void> {
+  await db.transaction('rw', db.tasks, db.completions, async () => {
+    await db.tasks.delete(id)
+    await db.completions.where('taskId').equals(id).delete()
+  })
+  await refreshDay(today)
+}
+
+/** Marca o desmarca una tarea en un día. Devuelve si queda hecha. */
+export async function toggleDone(taskId: string, date: DayKey): Promise<boolean> {
+  const id = completionId(taskId, date)
+  const existing = await db.completions.get(id)
+  if (existing) await db.completions.delete(id)
+  else await db.completions.put({ id, taskId, date, at: Date.now() })
+  await refreshDay(date)
+  return !existing
+}
+
+// ── La reflexión de la noche ────────────────────────────
+
+export async function saveNightText(date: DayKey, text: string, minutes: NightMinutes): Promise<void> {
+  const now = Date.now()
+  const existing = await db.nights.get(date)
+  const clean = text.trim()
+  const changed = existing?.text !== clean
+  await db.nights.put({
+    date,
+    text: clean,
+    minutes,
+    // Si cambia lo escrito, lo que contestó Mentax ya no corresponde.
+    ...(existing && !changed && existing.reply ? { reply: existing.reply } : {}),
+    chat: existing && !changed ? existing.chat : [],
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
+  })
+  await refreshDay(date)
+}
+
+export async function saveNightReply(date: DayKey, reply: NightReply): Promise<void> {
+  await db.nights.update(date, { reply, chat: [], updatedAt: Date.now() })
+}
+
+export async function addNightChat(date: DayKey, line: Omit<ChatLine, 'at'>): Promise<void> {
+  await db.transaction('rw', db.nights, async () => {
+    const night = await db.nights.get(date)
+    if (night) await db.nights.update(date, { chat: [...night.chat, { ...line, text: line.text.trim(), at: Date.now() }], updatedAt: Date.now() })
+  })
+}
+
+// ── Objetivos ───────────────────────────────────────────
+
+export type ObjectiveDraft = Pick<Objective, 'title' | 'horizon' | 'kind' | 'due' | 'target'>
+
+export async function saveObjective(draft: ObjectiveDraft, id?: string): Promise<string> {
+  const now = Date.now()
+  const title = draft.title.trim()
+  if (!title) throw new Error('El objetivo necesita un nombre')
+  const existing = id ? await db.objectives.get(id) : undefined
+  const objective: Objective = {
+    id: existing?.id ?? newId(),
+    title,
+    horizon: draft.horizon,
+    kind: draft.kind,
+    status: existing?.status ?? 'active',
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
+    ...(draft.due ? { due: draft.due } : {}),
+    ...(draft.kind === 'count' ? { target: Math.max(1, Math.round(draft.target ?? 1)), current: existing?.current ?? 0 } : {}),
+    ...(existing?.doneAt ? { doneAt: existing.doneAt } : {}),
+  }
+  await db.objectives.put(objective)
+  return objective.id
+}
+
+/** Suma (o resta) en un objetivo con cifra; al llegar a la meta queda conseguido. */
+export async function stepObjective(id: string, delta: number): Promise<void> {
+  const o = await db.objectives.get(id)
+  if (!o || o.kind !== 'count') return
+  const target = o.target ?? 1
+  const current = Math.max(0, Math.min(target, (o.current ?? 0) + delta))
+  const reached = current >= target
+  await db.objectives.update(id, { current, updatedAt: Date.now(), status: reached ? 'done' : 'active', doneAt: reached ? (o.doneAt ?? Date.now()) : undefined })
+}
+
+export async function setObjectiveDone(id: string, done: boolean): Promise<void> {
+  await db.objectives.update(id, { status: done ? 'done' : 'active', doneAt: done ? Date.now() : undefined, updatedAt: Date.now() })
+}
+
+export async function deleteObjective(id: string): Promise<void> {
+  await db.objectives.delete(id)
+}
+
+// ── Repaso del domingo ──────────────────────────────────
+
+export async function saveReview(review: Omit<WeekReview, 'createdAt' | 'updatedAt'>): Promise<void> {
+  const existing = await db.reviews.get(review.weekStart)
+  const now = Date.now()
+  await db.reviews.put({ ...review, createdAt: existing?.createdAt ?? now, updatedAt: now })
+}
+
+/** Marca o desmarca un objetivo de la semana (los del compromiso del domingo). */
+export async function toggleWeekGoal(weekStart: DayKey, goalId: string): Promise<void> {
+  await db.transaction('rw', db.reviews, async () => {
+    const r = await db.reviews.get(weekStart)
+    if (!r) return
+    await db.reviews.update(weekStart, { nextGoals: r.nextGoals.map((g) => (g.id === goalId ? { ...g, done: !g.done } : g)), updatedAt: Date.now() })
+  })
+}
+
+// ── La galleta de la suerte ─────────────────────────────
+
+export async function saveCookie(cookie: Cookie): Promise<void> {
+  await db.cookies.put(cookie)
+}
+
+export async function openCookie(date: DayKey): Promise<void> {
+  await db.cookies.update(date, { openedAt: Date.now() })
+}
+
+// ── «Tú» ────────────────────────────────────────────────
+
+export async function saveInsights(insights: Insights): Promise<void> {
+  await putSetting('insights', insights)
+}
+
+// ── Todo ────────────────────────────────────────────────
+
+export async function clearAll(): Promise<void> {
+  await Promise.all(db.tables.map((t) => t.clear()))
+}
