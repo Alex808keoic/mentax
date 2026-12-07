@@ -543,3 +543,222 @@ html[data-nav='left']::view-transition-new(mentax-screen) { animation-name: tab-
 .mood-dot.m4 { background: #e3f5ec; color: #17784f; }
 .mood-dot.m5 { background: #d9f3e7; color: #0f6b44; }
 .trait.good, .trait.improve { border-left-color: var(--card-line); }
+
+/* ════════════════════════════════════════════════════════════
+   Diseño v2: más sobrio y profesional.
+   Menos color y menos cajas: el morado solo para lo importante,
+   listas agrupadas con líneas finas, títulos en minúscula,
+   radios y sombras contenidos, sin degradados ni destellos.
+   ════════════════════════════════════════════════════════════ */
+:root {
+  --ink: #15151c;
+  --soft: #3d3d4a;
+  --muted: #74747f;
+  --faint: #a3a3ad;
+  --page: #f4f4f6;
+  --surface: #ffffff;
+  --hair: rgba(21, 21, 28, .08);
+  --field: rgba(21, 21, 28, .12);
+  --card-line: rgba(21, 21, 28, .08);
+  --line: rgba(21, 21, 28, .06);
+  --fill: #efeff2;
+  --violet: #6b5ae0;
+  --violet-dark: #5646c9;
+  --violet-deep: #4334ad;
+  --violet-light: #f0eefc;
+  --r-card: 14px;
+  --r-ctl: 11px;
+}
+html, body, .phone-frame { background: var(--page); }
+body { -webkit-font-smoothing: antialiased; font-feature-settings: 'tnum' 0; }
+
+/* Entradas sin coreografía: la pestaña cambia y ya. */
+.screen > *, .task, .objective, .reply-card, .onb-step > *, .onb-hello > * { animation: none; }
+.screen > .sheet-backdrop { animation: fade .2s ease-out; }
+.screen { gap: 20px; padding-top: calc(8px + env(safe-area-inset-top)); }
+
+/* Títulos: minúscula, gris, sin espaciado de letras. */
+.hero-date, .review-kicker, .objective-kind, .my-night-head span, .review-prompt-kicker, .eyebrow {
+  text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 500; color: var(--muted);
+}
+.hero { gap: 2px; }
+.hero h1, .review-title, .me-hero h1 { font-size: 26px; font-weight: 700; letter-spacing: -.025em; }
+.hero-line { font-size: 14px; color: var(--muted); }
+.hero-line b { font-weight: 600; }
+.section-title, .moment h2, .card-mini-title { margin: 0; font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
+.moment h2 .count { color: var(--faint); font-weight: 500; font-variant-numeric: tabular-nums; }
+.brand-name { font-weight: 700; letter-spacing: -.03em; }
+.avatar { width: 34px; height: 34px; font-size: 13px; font-weight: 600; border-color: var(--hair); }
+
+/* Superficies */
+.card, .stat, .task, .my-night, .past-night, .achieved-row, .review-row, .settings-row, .settings-card, .trait, .patterns, .stat-trio > div, .empty-card, .notice {
+  border: 1px solid var(--hair); border-radius: var(--r-card); box-shadow: none; background: var(--surface);
+}
+.empty-card { border-style: dashed; background: transparent; }
+
+/* Botones: rectángulos redondeados, no cápsulas. Color solo en el principal. */
+.btn-primary { min-height: 48px; border-radius: var(--r-ctl); font-size: 15px; font-weight: 600; background: var(--ink); }
+.btn-primary:active:not(:disabled) { background: #000; transform: scale(.99); }
+.btn-primary:disabled { opacity: .25; }
+.btn-soft { min-height: 46px; border-radius: var(--r-ctl); background: var(--fill); color: var(--ink); font-size: 14px; font-weight: 600; }
+.btn-soft:active:not(:disabled) { background: #e6e6ea; }
+.btn-ghost { border-radius: var(--r-ctl); border: 1px solid var(--field); font-weight: 600; color: var(--ink); }
+.btn-link { font-weight: 600; color: var(--violet-dark); }
+.btn-danger { font-weight: 600; border-radius: var(--r-ctl); }
+.btn-mini { border-radius: var(--r-ctl); border: 1px solid var(--field); font-weight: 600; }
+.icon-round { width: 40px; height: 40px; background: transparent; color: var(--ink); }
+.icon-round:active { background: var(--fill); }
+.round-add { width: 40px; height: 40px; background: var(--ink); box-shadow: none; }
+.notice { background: var(--surface); }
+.notice button { border-radius: 9px; background: var(--fill); color: var(--ink); font-weight: 600; }
+
+/* Selectores: borde fino; lo elegido, en tinta. */
+.chip-btn, .pill-btn, .day-btn, .onb-areas button, .onb-horizons button { border: 1px solid var(--field); color: var(--soft); font-weight: 500; background: var(--surface); }
+.chip-btn.on, .pill-btn.on, .day-btn.on, .onb-areas button.on, .onb-horizons button.on { border-color: var(--ink); background: var(--surface); color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); font-weight: 600; transform: none; }
+.chip-btn { border-radius: var(--r-ctl); }
+.chip-btn.stacked small, .onb-horizons button span { color: var(--muted); }
+.field > span:first-child { font-size: 13px; font-weight: 500; color: var(--muted); }
+.field input, .field textarea, .night-text, .onb-input, .reply-input input { border: 1px solid var(--field); background: var(--surface); border-radius: var(--r-ctl); }
+.field input:focus, .field textarea:focus, .night-text:focus, .onb-input:focus, .reply-input input:focus { border-color: var(--ink); box-shadow: none; }
+.reply-input input { border-radius: var(--r-ctl); }
+.reply-input button { border-radius: var(--r-ctl); background: var(--ink); }
+.seg3, .seg2 { gap: 6px; }
+.horizon-tabs { background: var(--fill); border-radius: 12px; padding: 3px; }
+.horizon-tabs button { border-radius: 9px; min-height: 44px; }
+.horizon-tabs button.on { box-shadow: 0 1px 2px rgba(0, 0, 0, .08); }
+.horizon-tabs button b { font-weight: 600; }
+
+/* Casillas: cuadradas, finas; hechas en tinta. */
+.task-check .box, .week-goal .box, .check-row .box { width: 20px; height: 20px; border-radius: 6px; border: 1.5px solid #c9c9d1; }
+.task.done .task-check .box, .week-goal.done .box, .check-row.on .box { background: var(--violet); border-color: var(--violet); animation: none; }
+
+/* Hoy: el plan como una lista agrupada por momento del día. */
+.moment { gap: 0; }
+.moment h2 { padding: 0 2px 8px; }
+.moment > .task { border-radius: 0; border-top-width: 0; min-height: 54px; }
+.moment > .task:nth-child(2) { border-top-width: 1px; border-radius: var(--r-card) var(--r-card) 0 0; }
+.moment > .task:last-child { border-radius: 0 0 var(--r-card) var(--r-card); }
+.moment > .task:nth-child(2):last-child { border-radius: var(--r-card); }
+.task-title { font-size: 14px; font-weight: 500; }
+.task.done .task-title { color: var(--faint); text-decoration-color: var(--faint); }
+.task-meta { font-size: 12px; color: var(--muted); }
+.tag { padding: 0; background: none !important; font-size: 11px; font-weight: 500; color: var(--faint) !important; }
+.tag-goal { color: #1d8a5c !important; }
+.add-task { min-height: 46px; border: 0; background: transparent; color: var(--violet-dark); font-weight: 600; font-size: 14px; border-radius: var(--r-ctl); }
+.add-task:active { background: var(--fill); }
+
+/* Números del día en una sola tira. */
+.stat-row { gap: 0; grid-template-columns: 1fr 1fr; background: var(--surface); border: 1px solid var(--hair); border-radius: var(--r-card); }
+.stat { border: 0; border-radius: 0; background: transparent; padding: 14px 16px; }
+.stat + .stat { border-left: 1px solid var(--line); }
+.stat b { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.stat span { font-size: 12px; }
+.flame-badge { width: 36px; height: 36px; background: #fdf1e6; }
+
+/* La galleta: tarjeta limpia, sin destellos. */
+.cookie { background: var(--surface); border: 1px solid var(--hair); border-radius: var(--r-card); }
+.cookie-art .sparkle { display: none; }
+.cookie-art { animation: none; }
+.cookie-text b { color: var(--ink); font-size: 15px; font-weight: 600; }
+.cookie-text span { color: var(--muted); font-size: 13px; }
+.cookie-open { padding: 16px; gap: 12px; }
+.cookie-slip { transform: none; box-shadow: none; border-radius: 0; padding: 2px 0 2px 14px; border-left: 2px solid #e2a54a; background: transparent; font-size: 16px; font-weight: 600; line-height: 1.45; color: var(--ink); animation: fade .4s ease-out; }
+.cookie-foot { color: var(--faint); font-size: 12px; }
+.eyebrow.warm { color: var(--muted); }
+
+/* Tarjetas de aviso (repaso, objetivos de la semana). */
+.review-prompt { background: var(--surface); border: 1px solid var(--hair); }
+.review-prompt b { font-weight: 600; }
+.review-prompt-kicker { color: var(--violet-dark); font-weight: 600; }
+.card-head h2 { font-size: 15px; font-weight: 600; }
+.card-head span { font-weight: 500; font-variant-numeric: tabular-nums; }
+.week-goal { font-size: 14px; font-weight: 500; }
+.week-goal.done { color: var(--faint); }
+
+/* Reflexión: Mentax responde como texto, no como globo de chat de demo. */
+.reply-card { background: var(--surface); border: 1px solid var(--hair); border-radius: var(--r-card); gap: 12px; }
+.reply-card p { font-size: 15px; line-height: 1.6; }
+.mentax-head span { color: var(--ink); font-weight: 600; font-size: 14px; }
+.mentax-head img { width: 22px; height: 22px; }
+.reply-question { color: var(--ink) !important; font-weight: 600; }
+.reply-phrase { background: transparent; color: var(--ink) !important; border-radius: 0; padding: 2px 0 2px 14px; border-left: 2px solid var(--violet); font-weight: 600; font-size: 15px !important; }
+.chat-line.me { background: var(--fill); color: var(--ink) !important; }
+.chat-line.mentax { border-color: var(--hair); }
+.my-night p { color: var(--soft); font-size: 15px; }
+.past-date { color: var(--ink); font-weight: 600; font-size: 13px; }
+.past-phrase { color: var(--muted); font-weight: 500; font-style: italic; }
+.mood-dot { font-weight: 500; background: transparent !important; padding: 0; font-size: 12px; }
+.mood-dot::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; background: currentColor; }
+.timer-bar i, .bar i, .onb-bar i { background: var(--violet); }
+
+/* Objetivos */
+.objective h3 { font-size: 16px; font-weight: 600; letter-spacing: -.01em; }
+.objective-kind { font-size: 12px; }
+.plan-line { background: transparent; color: var(--muted); padding: 0; font-size: 13px; }
+.plan-line svg { color: var(--violet); }
+.achieved-badge { width: 24px; height: 24px; }
+.achieved-row b, .review-row b { font-weight: 600; font-size: 14px; }
+
+/* Tú */
+.me-hero .avatar { width: 56px; height: 56px; font-size: 22px; font-weight: 600; background: var(--fill); color: var(--ink); border: 0; }
+.me-intro { font-size: 14px; }
+.trait { border-left-width: 1px; }
+.trait b { font-weight: 600; font-size: 15px; }
+.trait p { font-size: 14px; }
+.patterns { font-size: 14px; }
+.patterns li::marker { color: var(--faint); }
+.settings-row { font-weight: 600; }
+.settings-row svg:first-child { color: var(--ink); }
+
+/* Repaso */
+.review-steps i { height: 3px; background: var(--fill); }
+.review-steps i.on { background: var(--ink); }
+.stat-trio b { font-weight: 700; font-variant-numeric: tabular-nums; }
+.week-bar-track { background: var(--fill); border-radius: 6px; }
+.week-bar-track i { border-radius: 6px; }
+.week-bar-track i.low { background: #c4bdf2; }
+.best-worst b { font-weight: 600; }
+.goal-edit li { border-color: var(--hair); font-weight: 500; border-radius: var(--r-ctl); }
+
+/* Ajustes */
+.settings-card h2 { font-size: 16px; font-weight: 600; }
+.settings-text { color: var(--muted); font-size: 14px; }
+.danger-zone { border-color: var(--hair); }
+
+/* Barra de abajo: sin pastilla, solo el color. */
+.nav-pill-track { display: none; }
+.bottom-nav { background: rgba(255, 255, 255, .92); border-top: 1px solid var(--hair); }
+.bottom-nav button { color: var(--faint); font-weight: 500; font-size: 10.5px; }
+.bottom-nav button.active { color: var(--ink); font-weight: 600; }
+.bottom-nav button.active .nav-icon { transform: none; color: var(--violet); }
+
+/* Hojas y capas */
+.sheet { border-radius: 18px 18px 0 0; box-shadow: 0 -4px 24px rgba(0, 0, 0, .08); }
+.sheet-head h2, .layer-head h2 { font-weight: 600; font-size: 17px; }
+.toast { border-radius: 12px; font-size: 14px; }
+
+/* Preguntas iniciales */
+.onb h1 { font-weight: 700; letter-spacing: -.025em; font-size: 24px; }
+.onb-pill { background: transparent; color: var(--muted); font-weight: 500; padding: 0; }
+.onb-logo .halo { display: none; }
+.onb-next { background: var(--ink); box-shadow: none; width: 52px; height: 52px; }
+.onb-time, .onb-goal-row, .onb-note, .onb-preview > div { border: 1px solid var(--hair); background: var(--surface); border-radius: var(--r-card); }
+.onb-time input { background: var(--fill); color: var(--ink); font-weight: 600; }
+.onb-time-icon.sun, .onb-time-icon.moon { background: var(--fill); color: var(--soft); }
+.onb-areas button { border-radius: var(--r-card); min-height: 76px; }
+.onb-areas .tick, .onb-goal-row .tick { background: var(--ink); }
+.onb-done-badge { border-radius: 50%; box-shadow: none; background: var(--ink); }
+.onb-age button { border: 1px solid var(--field); color: var(--ink); }
+.onb-age b { font-weight: 700; }
+
+/* Compromiso: la huella sigue siendo el momento especial. */
+.commit-intro h1 { font-weight: 700; }
+.commit-intro ul { background: var(--fill); font-weight: 500; }
+.tag-mentax { display: none; }
+.chat-line.mentax { border: 0; background: transparent; padding: 0; max-width: 100%; border-radius: 0; }
+.chat-line.me { border-radius: 12px; border-bottom-right-radius: 4px; }
+.week-bar-track { max-width: 16px; }
+.week-bars { height: 96px; }
+.stat-trio { gap: 0; background: var(--surface); border: 1px solid var(--hair); border-radius: var(--r-card); }
+.stat-trio > div { border: 0; border-radius: 0; background: transparent; }
+.stat-trio > div + div { border-left: 1px solid var(--line); }

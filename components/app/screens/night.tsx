@@ -193,7 +193,7 @@ export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: 
       {editing ? (
         <>
           <div className="field">
-            <span>¿Cuánto tiempo quieres dedicarle?</span>
+            <span>Tiempo</span>
             <div className="seg3">
               {MINUTE_OPTIONS.map((o) => (
                 <button key={o.value} type="button" className={`chip-btn ${minutes === o.value ? 'on' : ''}`} aria-pressed={minutes === o.value} onClick={() => setMinutes(o.value)}>{o.label}</button>
@@ -208,7 +208,7 @@ export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: 
           </div>
 
           <label className="field">
-            <span>Escribe lo que quieras, con tus palabras</span>
+            <span>Lo que quieras contar</span>
             <textarea
               className="night-text"
               rows={minutes === 2 ? 5 : minutes === 5 ? 7 : 10}
@@ -232,7 +232,6 @@ export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: 
               {sending ? 'Mentax está leyendo…' : 'Enviar a Mentax'}
             </button>
           </div>
-          <p className="fine">Se guarda en tu móvil. Solo se envía a la IA para que Mentax te conteste.</p>
         </>
       ) : (
         night && (
@@ -280,9 +279,7 @@ export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: 
         </section>
       )}
 
-      {!hasText && past.length === 0 && editing && (
-        <p className="fine center">Cada noche, unas líneas. Con el tiempo, Mentax irá viendo cómo eres y te lo contará en «Tú».</p>
-      )}
+      
     </div>
   )
 }

@@ -79,8 +79,7 @@ export function FortuneCookie({ phrase, opened, onOpen }: { phrase: string | nul
           <span className="eyebrow warm">Tu galleta de hoy</span>
         </div>
         <p className="cookie-slip">«{phrase}»</p>
-        <span className="cookie-foot">Mañana tendrás otra.</span>
-      </section>
+              </section>
     )
   }
 
@@ -95,7 +94,7 @@ export function FortuneCookie({ phrase, opened, onOpen }: { phrase: string | nul
       <CookieArt phase={phase} />
       <span className="cookie-text">
         <b>Tu galleta de hoy</b>
-        <span>{phrase ? 'Tócala para abrirla. Solo una vez al día.' : 'Preparando tu frase…'}</span>
+        <span>{phrase ? 'Toca para abrirla' : 'Preparando tu frase…'}</span>
       </span>
     </button>
   )

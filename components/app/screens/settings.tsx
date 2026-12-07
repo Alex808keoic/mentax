@@ -89,7 +89,6 @@ function ProfileSection({ me, notify }: { me: Me; notify: (m: string) => void })
         {areas.length === 0 && <small className="form-error">Elige al menos una.</small>}
       </div>
       <button type="button" className="btn-primary" disabled={!valid || !changed} onClick={() => void save()}>Guardar cambios</button>
-      <p className="fine">Lo directo que es Mentax contigo lo ajusta él solo según cómo te va.</p>
     </section>
   )
 }
@@ -256,7 +255,7 @@ function DataSection({ notify }: { notify: (m: string) => void }) {
     <>
       <section className="settings-card">
         <h2>Tus datos</h2>
-        <p className="settings-text">Todo se guarda en este móvil. Lo que escribes solo sale de aquí para que la IA te conteste (no se guarda en ningún servidor) o a tu copia en la nube si la activas.</p>
+        <p className="settings-text">Se guarda en este móvil. Lo que escribes solo sale de aquí para que Mentax te conteste, y no se guarda en ningún servidor.</p>
         <button type="button" className="btn-soft" onClick={() => void download()}>Descargar mis datos</button>
       </section>
 
@@ -284,7 +283,6 @@ export function SettingsScreen({ me, notify }: { me: Me; notify: (m: string) => 
       <ProfileSection me={me} notify={notify} />
       <EcosystemSection notify={notify} />
       <DataSection notify={notify} />
-      <p className="fine center">Mentax · tus datos son tuyos</p>
     </div>
   )
 }

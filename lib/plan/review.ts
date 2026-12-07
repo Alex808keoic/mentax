@@ -89,8 +89,8 @@ export function localPatterns(logs: readonly DayLog[]): string[] {
     return Math.round(others.reduce((s, x) => s + x.v, 0) / others.length)
   }
   const out: string[] = []
-  if (rest(worst.i) - worst.v >= 15) out.push(`Los ${WEEKDAY_PLURAL[worst.i]} son tu día más flojo de rutina: ${worst.v} % de media, frente al ${rest(worst.i)} % del resto.`)
-  if (best.v - rest(best.i) >= 10 && best.i !== worst.i) out.push(`Los ${WEEKDAY_PLURAL[best.i]} son tu mejor día: llegas al ${best.v} % de media.`)
+  if (rest(worst.i) - worst.v >= 15) out.push(`Los ${WEEKDAY_PLURAL[worst.i]} son tu día más flojo de rutina: ${worst.v} % de media, frente al ${rest(worst.i)} % del resto.`)
+  if (best.v - rest(best.i) >= 10 && best.i !== worst.i) out.push(`Los ${WEEKDAY_PLURAL[best.i]} son tu mejor día: llegas al ${best.v} % de media.`)
   return out
 }
 

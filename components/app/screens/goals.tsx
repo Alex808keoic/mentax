@@ -65,8 +65,7 @@ export function GoalsScreen({ data, notify, go, openReview }: { data: AppData; n
         </div>
         {weekGoals.length > 0 ? (
           <>
-            <span className="card-sub">Te comprometiste el domingo</span>
-            {weekGoals.map((g) => (
+                        {weekGoals.map((g) => (
               <button key={g.id} type="button" className={`week-goal ${g.done ? 'done' : ''}`} aria-pressed={g.done} onClick={() => void toggleWeekGoal(weekReview!.weekStart, g.id)}>
                 <span className="box">{g.done && <Check />}</span>
                 {g.text}

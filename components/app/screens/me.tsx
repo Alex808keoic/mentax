@@ -74,7 +74,7 @@ export function MeScreen({ data, openSettings, openReview, openPastReview }: { d
 
       {insights ? (
         <>
-          <p className="me-intro">Esto es lo que Mentax ha ido viendo de ti. Se actualiza con lo que escribes y con cómo llevas tu rutina.</p>
+          <p className="me-intro">Lo que Mentax ha visto de ti en tus noches y tu rutina.</p>
 
           <section className="trait-block">
             <h2 className="section-title">Tus virtudes</h2>
