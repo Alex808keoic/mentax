@@ -1,7 +1,7 @@
 ﻿/**
  * Service worker de Mentax: que la app se abra sin conexión.
  *
- * Tus entradas viven en IndexedDB (lib/db.ts) y no pasan por aquí. Aquí solo se
+ * Tus datos viven en IndexedDB (lib/store/db.ts) y no pasan por aquí. Aquí solo se
  * guardan los archivos de la propia app.
  *
  * - Navegación (el HTML): primero la red y, si no hay, lo guardado. Así una versión
@@ -13,7 +13,7 @@
  * Al subir CACHE_VERSION se borran las cachés anteriores.
  */
 
-const CACHE_VERSION = 'mentax-v1'
+const CACHE_VERSION = 'mentax-v2'
 const OFFLINE_URL = '/'
 
 self.addEventListener('install', (event) => {
