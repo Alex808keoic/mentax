@@ -310,8 +310,8 @@ export function refinePlan(today: DayKey = dayKey()): Promise<void> {
       .map((t) => ({ fecha: t.once!, tarea: clip(t.title, 80), hecha: done.has(completionId(t.id, t.once!)) }))
     const rutina = await routineOf(today)
     let result: PlanResult
-    try {
-      result = await callAI<PlanResult>(
+    const ask = () =>
+      callAI<PlanResult>(
         {
           task: 'plan',
           input: {
@@ -327,6 +327,12 @@ export function refinePlan(today: DayKey = dayKey()): Promise<void> {
         },
         30_000,
       )
+    try {
+      // Los modelos gratuitos fallan a veces sin motivo: un segundo intento suele salir bien.
+      result = await ask().catch((error) => {
+        if (error instanceof AIUnavailableError && error.code === 'failed' && online()) return ask()
+        throw error
+      })
     } catch (error) {
       // Sin IA configurada no se vuelve a intentar hoy; si falla la conexión, sí, la próxima vez.
       if (error instanceof AIUnavailableError && error.code === 'not-configured') await db.settings.put({ key: PLAN_KEY, value: { date: today } })
