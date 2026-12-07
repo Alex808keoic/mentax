@@ -1,12 +1,14 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { ArrowUp, Check as CheckIcon, Settings } from 'lucide-react'
+import { addDays } from '@/lib/dates'
 import { localPatterns, reviewWeekFor, weeksSince } from '@/lib/plan/review'
 import { AIUnavailableError, INSIGHTS_MIN_NIGHTS, insightsDue, refreshInsights } from '@/lib/ai/client'
-import type { WeekReview } from '@/lib/model'
+import type { DayLog, Night, WeekReview } from '@/lib/model'
 import type { AppData } from '../data'
 import { weekTitle } from '../format'
-import { Brand, Notice } from '../ui'
+import { Chevron, Notice, Section } from '../ui'
 
 function weeksText(n: number): string {
   if (n === 0) return 'con Mentax desde esta semana'
@@ -14,9 +16,82 @@ function weeksText(n: number): string {
 }
 
 function reviewLine(r: WeekReview): string {
-  const parts = [r.stats.pct === null ? 'sin datos de rutina' : `${r.stats.pct} % de rutina`]
+  const parts = [r.stats.pct === null ? 'sin datos de rutina' : `${r.stats.pct} % de rutina`]
   if (r.stats.streak > 0) parts.push(`${r.stats.streak} ${r.stats.streak === 1 ? 'día' : 'días'} de racha`)
   return parts.join(' · ')
+}
+
+const MOOD_AVG_WORD = (v: number) => (v >= 4.3 ? 'muy bien' : v >= 3.6 ? 'bien' : v >= 2.8 ? 'normal' : v >= 2 ? 'regular' : 'difícil')
+
+/** Tu ánimo de las últimas noches (lo que Mentax leyó en cada una, de 1 a 5), como una línea suave. */
+function MoodChart({ nights }: { nights: Night[] }) {
+  const points = nights.filter((n) => n.reply?.animo).slice(0, 21).reverse()
+  if (points.length < 3) return null
+  const values = points.map((n) => n.reply!.animo as number)
+  const avg = values.reduce((a, b) => a + b, 0) / values.length
+  const W = 300
+  const H = 92
+  const x = (i: number) => (i / (values.length - 1)) * W
+  const y = (v: number) => H - 6 - ((v - 1) / 4) * (H - 12)
+  // Curva suave (Catmull-Rom → Bézier).
+  let d = `M${x(0)} ${y(values[0])}`
+  for (let i = 0; i < values.length - 1; i++) {
+    const p0 = [x(Math.max(0, i - 1)), y(values[Math.max(0, i - 1)])]
+    const p1 = [x(i), y(values[i])]
+    const p2 = [x(i + 1), y(values[i + 1])]
+    const p3 = [x(Math.min(values.length - 1, i + 2)), y(values[Math.min(values.length - 1, i + 2)])]
+    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6]
+    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6]
+    d += ` C${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${c2[0].toFixed(1)} ${c2[1].toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`
+  }
+  const first = points[0].date
+  const last = points[points.length - 1].date
+  const short = (k: string) => new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short' }).format(new Date(`${k}T12:00:00`)).replace('.', '')
+  return (
+    <div className="chart-card">
+      <div className="chart-head">
+        <span>Tu ánimo · últimas {values.length} noches</span>
+        <b>{MOOD_AVG_WORD(avg)}</b>
+      </div>
+      <svg className="mood-chart" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`Ánimo de las últimas ${values.length} noches, de media ${MOOD_AVG_WORD(avg)}`}>
+        {[1, 3, 5].map((v) => <line key={v} className="grid" x1="0" x2={W} y1={y(v)} y2={y(v)} />)}
+        <path className="area" d={`${d} L${W} ${H} L0 ${H} Z`} />
+        <path className="line" d={d} />
+      </svg>
+      <div className="chart-axis"><span>{short(first)}</span><span>{short(last)}</span></div>
+    </div>
+  )
+}
+
+/** Las últimas 5 semanas, día a día: cuanto más turquesa, más cumpliste tu plan. */
+function DaysMap({ days, today }: { days: DayLog[]; today: string }) {
+  const byDate = new Map(days.map((d) => [d.date, d]))
+  const dow = (new Date(`${today}T12:00:00`).getDay() + 6) % 7
+  const start = addDays(today, -dow - 28)
+  const cells = Array.from({ length: 35 }, (_, i) => addDays(start, i))
+  const withPlan = cells.map((k) => byDate.get(k)).filter((d): d is DayLog => !!d && d.total > 0)
+  if (withPlan.length < 5) return null
+  const level = (k: string) => {
+    if (k > today) return 'future'
+    const d = byDate.get(k)
+    if (!d || d.total === 0) return ''
+    const p = d.done / d.total
+    return p >= 0.9 ? 'l4' : p >= 0.6 ? 'l3' : p >= 0.3 ? 'l2' : p > 0 ? 'l1' : ''
+  }
+  const good = withPlan.filter((d) => d.done / d.total >= 0.5).length
+  return (
+    <div className="chart-card">
+      <div className="chart-head">
+        <span>Tus días · 5 semanas</span>
+        <b>{good} <span>de {withPlan.length} cumplidos</span></b>
+      </div>
+      <div className="heat-days" aria-hidden>{['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((d) => <span key={d}>{d}</span>)}</div>
+      <div className="heat" role="img" aria-label={`${good} de ${withPlan.length} días con más de la mitad del plan hecho`}>
+        {cells.map((k) => <i key={k} className={`${level(k)} ${k === today ? 'today' : ''}`} />)}
+      </div>
+      <div className="heat-legend" aria-hidden>Menos <i /><i className="l2" /><i className="l4" /> Más</div>
+    </div>
+  )
 }
 
 export function MeScreen({ data, openSettings, openReview, openPastReview }: { data: AppData; openSettings: () => void; openReview: (week: string) => void; openPastReview: (week: string) => void }) {
@@ -54,87 +129,98 @@ export function MeScreen({ data, openSettings, openReview, openPastReview }: { d
 
   return (
     <div className="screen me">
-      <header className="app-header"><Brand /></header>
-
       <section className="me-hero">
-        <div className="avatar" aria-hidden>{initial}</div>
-        <div>
+        <div className="me-avatar" aria-hidden>{initial}</div>
+        <div style={{ flex: 1, minWidth: 0 }}>
           <h1>{me.name}</h1>
           <p>{me.age} años · {weeksText(weeksSince(me.createdAt))}</p>
         </div>
+        <button type="button" className="icon-btn" onClick={openSettings} aria-label="Ajustes y tus datos"><Settings size={22} strokeWidth={1.75} aria-hidden /></button>
       </section>
 
       {dueWeek && (
-        <button type="button" className="card review-prompt" onClick={() => openReview(dueWeek)}>
-          <span className="review-prompt-kicker">Toca repaso</span>
-          <b>¿Qué tal tu semana?</b>
-          <span>Mira tus datos, escucha a Mentax y elige qué cumplir la semana que viene.</span>
-        </button>
+        <div className="list">
+          <button type="button" className="row accent" onClick={() => openReview(dueWeek)}>
+            <span className="row-main">
+              <span className="row-title">¿Qué tal tu semana?</span>
+              <span className="row-sub">Tu repaso del domingo está listo</span>
+            </span>
+            <Chevron />
+          </button>
+        </div>
+      )}
+
+      {(nights.some((n) => n.reply?.animo) || days.length > 0) && (
+        <Section title="Cómo vas">
+          <MoodChart nights={nights} />
+          <DaysMap days={days} today={today} />
+        </Section>
       )}
 
       {insights ? (
         <>
-          <p className="me-intro">Lo que Mentax ha visto de ti en tus noches y tu rutina.</p>
+          <Section title="Tus virtudes" foot="Lo que Mentax ha visto en tus noches y tu rutina.">
+            <div className="list traits">
+              {insights.virtudes.map((t, i) => (
+                <div key={i} className="row multiline">
+                  <span className="trait-icon good"><CheckIcon size={15} strokeWidth={2.4} aria-hidden /></span>
+                  <span className="row-main"><span className="row-title">{t.titulo}</span><span className="row-sub">{t.texto}</span></span>
+                </div>
+              ))}
+            </div>
+          </Section>
 
-          <section className="trait-block">
-            <h2 className="section-title">Tus virtudes</h2>
-            {insights.virtudes.map((t, i) => (
-              <article key={i} className="trait good"><b>{t.titulo}</b><p>{t.texto}</p></article>
-            ))}
-          </section>
-
-          <section className="trait-block">
-            <h2 className="section-title">Lo que puedes mejorar</h2>
-            {insights.mejorar.map((t, i) => (
-              <article key={i} className="trait improve"><b>{t.titulo}</b><p>{t.texto}</p></article>
-            ))}
-          </section>
+          <Section title="Lo que puedes mejorar">
+            <div className="list traits">
+              {insights.mejorar.map((t, i) => (
+                <div key={i} className="row multiline">
+                  <span className="trait-icon improve"><ArrowUp size={15} strokeWidth={2.4} aria-hidden /></span>
+                  <span className="row-main"><span className="row-title">{t.titulo}</span><span className="row-sub">{t.texto}</span></span>
+                </div>
+              ))}
+            </div>
+          </Section>
         </>
       ) : (
-        <section className="card me-empty">
+        <div className="card">
           <b>Mentax todavía te está conociendo</b>
-          <p>
+          <p className="card-text">
             {written < INSIGHTS_MIN_NIGHTS
-              ? `Escribe tu reflexión de la noche unos días (llevas ${written} de ${INSIGHTS_MIN_NIGHTS}) y aquí verás tus virtudes, lo que puedes mejorar y tus patrones.`
+              ? `Escribe tu reflexión unas noches (llevas ${written} de ${INSIGHTS_MIN_NIGHTS}) y aquí verás tus virtudes, lo que puedes mejorar y tus patrones.`
               : 'Ya hay suficiente para empezar. Mentax lo prepara en cuanto haya conexión.'}
           </p>
-          {written >= INSIGHTS_MIN_NIGHTS && !busy && <button type="button" className="btn-soft" onClick={() => void refresh()}>Preparar ahora</button>}
-        </section>
+          {written >= INSIGHTS_MIN_NIGHTS && !busy && <button type="button" className="btn-secondary" onClick={() => void refresh()}>Preparar ahora</button>}
+        </div>
       )}
 
-      {busy && <p className="fine" role="status">Mentax está repasando tus noches…</p>}
+      {busy && <p className="fine center" role="status">Mentax está repasando tus noches…</p>}
       {error && !busy && <Notice text={error} action={written >= INSIGHTS_MIN_NIGHTS ? 'Reintentar' : undefined} onAction={() => void refresh()} />}
+      {insights && !busy && written > insights.nights && (
+        <button type="button" className="btn-link" style={{ alignSelf: 'center', marginTop: -20 }} onClick={() => void refresh()}>Actualizar con tus últimas noches</button>
+      )}
 
       {patterns.length > 0 && (
-        <section className="trait-block">
-          <h2 className="section-title">Tus patrones</h2>
-          <ul className="patterns">
-            {patterns.map((p, i) => <li key={i}>{p}</li>)}
-          </ul>
-        </section>
-      )}
-
-      {insights && !busy && written > insights.nights && (
-        <button type="button" className="btn-link" onClick={() => void refresh()}>Actualizar con tus últimas noches</button>
+        <Section title="Tus patrones">
+          <div className="list">
+            {patterns.map((p, i) => (
+              <div key={i} className="row"><span className="row-main"><span className="row-title" style={{ fontWeight: 400 }}>{p}</span></span></div>
+            ))}
+          </div>
+        </Section>
       )}
 
       {done.length > 0 && (
-        <section className="trait-block">
-          <h2 className="section-title">Tus repasos del domingo</h2>
-          {done.map((r) => (
-            <button key={r.weekStart} type="button" className="review-row" onClick={() => openPastReview(r.weekStart)}>
-              <span><b>{weekTitle(r.weekStart)}</b><small>{reviewLine(r)}</small></span>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 6l6 6-6 6" /></svg>
-            </button>
-          ))}
-        </section>
+        <Section title="Tus repasos">
+          <div className="list">
+            {done.map((r) => (
+              <button key={r.weekStart} type="button" className="row" onClick={() => openPastReview(r.weekStart)}>
+                <span className="row-main"><span className="row-title">{weekTitle(r.weekStart)}</span><span className="row-sub">{reviewLine(r)}</span></span>
+                <Chevron />
+              </button>
+            ))}
+          </div>
+        </Section>
       )}
-
-      <button type="button" className="settings-row" onClick={openSettings}>
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></svg>
-        <span>Ajustes y tus datos</span>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 6l6 6-6 6" /></svg>
-      </button>
     </div>
   )
 }

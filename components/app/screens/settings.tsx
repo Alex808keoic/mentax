@@ -1,43 +1,44 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { Cloud, Download, History, Trash2, UserRound } from 'lucide-react'
 import { AREA_IDS, AREA_LABEL, type AreaId, type Me } from '@/lib/model'
 import { clearAll, saveMe } from '@/lib/store/db'
 import { deleteLegacy, downloadText, exportAll, exportLegacy, hasLegacyData } from '@/lib/store/legacy'
 import { AXIS_URL } from '@/lib/ecosystem/client'
 import { DEFAULT_METRICS, MENTAX_METRICS, METRIC_LABELS, type MentaxMetric } from '@/lib/ecosystem/sharing'
 import { useEcosystem } from '@/components/mentax/ecosystem'
+import { useBackLayer } from '@/lib/navigation/use-back'
 import { dayKey } from '@/lib/dates'
 import { dayMonthOf } from '../format'
-import { Check } from '../ui'
+import { Check, Chevron, Layer, Section } from '../ui'
 
-/** Botón que pide un segundo toque antes de hacer algo que no se puede deshacer. */
-function ConfirmButton({ label, confirm, onConfirm, className = 'btn-danger', disabled }: { label: string; confirm: string; onConfirm: () => Promise<void> | void; className?: string; disabled?: boolean }) {
+type View = 'root' | 'profile' | 'cloud' | 'legacy'
+const VIEW_TITLE: Record<View, string> = { root: 'Ajustes', profile: 'Perfil', cloud: 'AXIS y copia en la nube', legacy: 'Mentax anterior' }
+const ICON = { size: 20, strokeWidth: 1.75, 'aria-hidden': true } as const
+
+/** Pide un segundo toque antes de algo que no se puede deshacer. Se desarma solo a los 5 s. */
+function useConfirm() {
   const [armed, setArmed] = useState(false)
   useEffect(() => {
     if (!armed) return
     const t = setTimeout(() => setArmed(false), 5000)
     return () => clearTimeout(t)
   }, [armed])
+  return { armed, press: (run: () => void) => (armed ? (setArmed(false), run()) : setArmed(true)) }
+}
+
+/** Fila roja de una lista que pide confirmación. */
+function DangerRow({ label, confirm, onConfirm, disabled }: { label: string; confirm: string; onConfirm: () => Promise<unknown> | void; disabled?: boolean }) {
+  const { armed, press } = useConfirm()
   return (
-    <button
-      type="button"
-      className={`${className} ${armed ? 'confirm' : ''}`}
-      disabled={disabled}
-      onClick={() => {
-        if (!armed) setArmed(true)
-        else {
-          setArmed(false)
-          void onConfirm()
-        }
-      }}
-    >
-      {armed ? confirm : label}
+    <button type="button" className={`row danger ${armed ? 'confirm' : ''}`} disabled={disabled} onClick={() => press(() => void onConfirm())}>
+      <span className="row-main"><span className="row-title">{armed ? confirm : label}</span></span>
     </button>
   )
 }
 
-function ProfileSection({ me, notify }: { me: Me; notify: (m: string) => void }) {
+function ProfileView({ me, notify, done }: { me: Me; notify: (m: string) => void; done: () => void }) {
   const [name, setName] = useState(me.name)
   const [age, setAge] = useState(String(me.age))
   const [wake, setWake] = useState(me.wake)
@@ -51,11 +52,11 @@ function ProfileSection({ me, notify }: { me: Me; notify: (m: string) => void })
     if (!valid) return
     await saveMe({ name, age: ageNum, wake, sleep, areas })
     notify('Perfil guardado')
+    done()
   }
 
   return (
-    <section className="settings-card">
-      <h2>Tu perfil</h2>
+    <>
       <label className="field">
         <span>Nombre</span>
         <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} />
@@ -76,11 +77,11 @@ function ProfileSection({ me, notify }: { me: Me; notify: (m: string) => void })
       </div>
       <div className="field">
         <span>Lo que quieres mejorar</span>
-        <div className="area-chips">
+        <div className="chips">
           {AREA_IDS.map((a) => {
             const on = areas.includes(a)
             return (
-              <button key={a} type="button" className={`chip-btn ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => setAreas((list) => (on ? list.filter((x) => x !== a) : [...list, a]))}>
+              <button key={a} type="button" className={`chip ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => setAreas((list) => (on ? list.filter((x) => x !== a) : [...list, a]))}>
                 {AREA_LABEL[a]}
               </button>
             )
@@ -88,12 +89,12 @@ function ProfileSection({ me, notify }: { me: Me; notify: (m: string) => void })
         </div>
         {areas.length === 0 && <small className="form-error">Elige al menos una.</small>}
       </div>
-      <button type="button" className="btn-primary" disabled={!valid || !changed} onClick={() => void save()}>Guardar cambios</button>
-    </section>
+      {changed && <button type="button" className="btn-primary" disabled={!valid} onClick={() => void save()}>Guardar cambios</button>}
+    </>
   )
 }
 
-function EcosystemSection({ notify }: { notify: (m: string) => void }) {
+function CloudView({ notify }: { notify: (m: string) => void }) {
   const eco = useEcosystem()
   const [metrics, setMetrics] = useState<MentaxMetric[]>([...(eco.sharing?.metrics ?? DEFAULT_METRICS)])
   const [goalTitles, setGoalTitles] = useState(eco.sharing?.goalTitles ?? false)
@@ -109,138 +110,144 @@ function EcosystemSection({ notify }: { notify: (m: string) => void }) {
       setBusy(false)
     }
   }
-
   const signIn = () =>
     run(async () => {
       const failure = await eco.signIn()
       if (failure) notify(`No se ha podido entrar: ${failure}`)
     })
-
   const share = () =>
     run(async () => {
       const ok = await eco.share({ metrics, goalTitles })
       setChoosing(false)
       notify(ok ? 'Compartiendo con AXIS' : 'Guardado. Se enviará a AXIS cuando haya conexión.')
     })
-
   const stop = () =>
     run(async () => {
       const ok = await eco.stopSharing()
       notify(ok ? 'Ya no compartes nada. Lo enviado se ha borrado de AXIS.' : 'No se ha podido conectar con AXIS. Inténtalo con internet.')
     })
 
+  if (eco.account.status === 'checking') return <p className="fine center">Comprobando…</p>
+
+  if (!signedIn) {
+    return (
+      <Section foot="Con tu cuenta de Google tienes una copia de Mentax en la nube (la recuperas en cualquier móvil) y, si quieres, compartes tus números con AXIS.">
+        <button type="button" className="btn-primary" disabled={busy} onClick={() => void signIn()}>Entrar con Google</button>
+      </Section>
+    )
+  }
+
+  const cloudState = eco.cloud.syncing ? 'Sincronizando…' : eco.cloud.failed ? 'Sin conexión la última vez' : eco.cloud.lastSyncAt ? `Al día · ${new Date(eco.cloud.lastSyncAt).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}` : 'Activada'
+
   return (
-    <section className="settings-card">
-      <h2>AXIS y copia en la nube</h2>
-      {eco.account.status === 'checking' && <p className="fine">Comprobando…</p>}
+    <>
+      <Section title="Cuenta">
+        <div className="list">
+          <div className="row"><span className="row-main"><span className="row-title">{eco.account.status === 'signedIn' && eco.account.email ? eco.account.email : 'Has entrado'}</span></span></div>
+          <button type="button" className="row" onClick={() => void eco.signOut()}><span className="row-main"><span className="row-title" style={{ color: 'var(--brand-strong)' }}>Cerrar sesión</span></span></button>
+        </div>
+      </Section>
 
-      {eco.account.status === 'signedOut' && (
-        <>
-          <p className="settings-text">Entra con tu cuenta de Google para tener una copia de Mentax en la nube (la recuperas en cualquier móvil) y, si quieres, compartir tus números con AXIS.</p>
-          <button type="button" className="btn-soft" disabled={busy} onClick={() => void signIn()}>Entrar con Google</button>
-        </>
-      )}
+      <Section title="Copia en la nube" foot={eco.cloud.enabled ? 'Si borras la copia, tus datos del móvil se quedan.' : 'Desactivada en este móvil.'}>
+        <div className="list">
+          {eco.cloud.enabled ? (
+            <>
+              <button type="button" className="row" disabled={eco.cloud.syncing} onClick={() => void eco.cloud.syncNow()}>
+                <span className="row-main"><span className="row-title">Sincronizar ahora</span></span>
+                <span className="row-trail">{cloudState}</span>
+              </button>
+              <DangerRow label="Borrar la copia de la nube" confirm="Toca otra vez para borrarla" onConfirm={async () => notify((await eco.cloud.removeCloudCopy()) ? 'Copia de la nube borrada' : 'No se ha podido borrar. Inténtalo con internet.')} />
+            </>
+          ) : (
+            <button type="button" className="row accent" onClick={() => void eco.cloud.enable()}><span className="row-main"><span className="row-title">Activar la copia</span></span></button>
+          )}
+        </div>
+      </Section>
 
-      {signedIn && (
-        <>
-          <p className="settings-text">Has entrado{eco.account.status === 'signedIn' && eco.account.email ? ` como ${eco.account.email}` : ''}.</p>
-
-          <div className="settings-sub">
-            <b>Copia en la nube</b>
-            {eco.cloud.enabled ? (
-              <>
-                <span className="fine">{eco.cloud.syncing ? 'Sincronizando…' : eco.cloud.failed ? 'La última vez no se pudo (sin conexión).' : eco.cloud.lastSyncAt ? `Al día · ${new Date(eco.cloud.lastSyncAt).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}` : 'Activada'}</span>
-                <div className="row-actions">
-                  <button type="button" className="btn-ghost" disabled={eco.cloud.syncing} onClick={() => void eco.cloud.syncNow()}>Sincronizar ahora</button>
-                </div>
-                <ConfirmButton
-                  label="Borrar la copia de la nube"
-                  confirm="¿Seguro? Toca otra vez (tus datos del móvil se quedan)"
-                  onConfirm={async () => notify((await eco.cloud.removeCloudCopy()) ? 'Copia de la nube borrada' : 'No se ha podido borrar. Inténtalo con internet.')}
-                />
-              </>
-            ) : (
-              <>
-                <span className="fine">Desactivada en este móvil.</span>
-                <button type="button" className="btn-soft" onClick={() => void eco.cloud.enable()}>Activar la copia</button>
-              </>
-            )}
+      <Section title="Compartir con AXIS" foot="Solo números de cada semana, nunca lo que escribes ni lo que te contesta Mentax.">
+        {choosing ? (
+          <>
+            <div className="list with-lead">
+              {MENTAX_METRICS.map((m) => {
+                const on = metrics.includes(m)
+                return (
+                  <button key={m} type="button" className="row" aria-pressed={on} onClick={() => setMetrics((list) => (on ? list.filter((x) => x !== m) : [...list, m]))}>
+                    <span className={`box ${on ? 'on' : ''}`}>{on && <Check />}</span>
+                    <span className="row-main"><span className="row-title">{METRIC_LABELS[m]}</span></span>
+                  </button>
+                )
+              })}
+              <button type="button" className="row" aria-pressed={goalTitles} onClick={() => setGoalTitles((v) => !v)}>
+                <span className={`box ${goalTitles ? 'on' : ''}`}>{goalTitles && <Check />}</span>
+                <span className="row-main"><span className="row-title">Nombres de tus objetivos</span></span>
+              </button>
+            </div>
+            <div className="row-actions">
+              <button type="button" className="btn-secondary" onClick={() => setChoosing(false)}>Cancelar</button>
+              <button type="button" className="btn-primary" disabled={busy || (metrics.length === 0 && !goalTitles)} onClick={() => void share()}>Compartir</button>
+            </div>
+          </>
+        ) : eco.sharing ? (
+          <div className="list">
+            {eco.sharing.metrics.map((m) => <div key={m} className="row"><span className="row-main"><span className="row-title">{METRIC_LABELS[m]}</span></span></div>)}
+            {eco.sharing.goalTitles && <div className="row"><span className="row-main"><span className="row-title">Nombres de tus objetivos</span></span></div>}
+            <div className="row"><span className="row-main"><span className="row-sub">{eco.failed ? 'El último envío falló; se reintentará solo.' : eco.lastSentAt ? 'Enviado a AXIS.' : `Compartiendo desde el ${dayMonthOf(new Date(eco.sharing.since).getTime())}.`}</span></span></div>
+            <button type="button" className="row" onClick={() => setChoosing(true)}><span className="row-main"><span className="row-title">Cambiar lo que compartes</span></span><Chevron /></button>
+            <a className="row" href={AXIS_URL} target="_blank" rel="noreferrer"><span className="row-main"><span className="row-title">Abrir AXIS</span></span><Chevron /></a>
+            <DangerRow label="Dejar de compartir" confirm="Toca otra vez: se borra lo enviado" disabled={busy} onConfirm={stop} />
           </div>
-
-          <div className="settings-sub">
-            <b>Compartir con AXIS</b>
-            <span className="fine">Solo números de cada semana, nunca lo que escribes ni lo que te contesta Mentax.</span>
-            {eco.sharing && !choosing ? (
-              <>
-                <ul className="share-list">
-                  {eco.sharing.metrics.map((m) => <li key={m}>{METRIC_LABELS[m]}</li>)}
-                  {eco.sharing.goalTitles && <li>Nombres de tus objetivos</li>}
-                </ul>
-                <span className="fine">{eco.failed ? 'El último envío falló; se reintentará solo.' : eco.lastSentAt ? 'Enviado a AXIS.' : `Compartiendo desde el ${dayMonthOf(new Date(eco.sharing.since).getTime())}.`}</span>
-                <div className="row-actions">
-                  <button type="button" className="btn-ghost" onClick={() => setChoosing(true)}>Cambiar</button>
-                  <a className="btn-ghost" href={AXIS_URL} target="_blank" rel="noreferrer">Abrir AXIS</a>
-                </div>
-                <ConfirmButton label="Dejar de compartir" confirm="¿Seguro? Se borra lo enviado a AXIS" disabled={busy} onConfirm={stop} />
-              </>
-            ) : choosing || !eco.sharing ? (
-              choosing ? (
-                <>
-                  <div className="check-list">
-                    {MENTAX_METRICS.map((m) => {
-                      const on = metrics.includes(m)
-                      return (
-                        <button key={m} type="button" className={`check-row ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => setMetrics((list) => (on ? list.filter((x) => x !== m) : [...list, m]))}>
-                          <span className="box">{on && <Check />}</span>{METRIC_LABELS[m]}
-                        </button>
-                      )
-                    })}
-                    <button type="button" className={`check-row ${goalTitles ? 'on' : ''}`} aria-pressed={goalTitles} onClick={() => setGoalTitles((v) => !v)}>
-                      <span className="box">{goalTitles && <Check />}</span>Nombres de tus objetivos
-                    </button>
-                  </div>
-                  <div className="row-actions">
-                    <button type="button" className="btn-ghost" onClick={() => setChoosing(false)}>Cancelar</button>
-                    <button type="button" className="btn-primary" disabled={busy || (metrics.length === 0 && !goalTitles)} onClick={() => void share()}>Compartir esto</button>
-                  </div>
-                </>
-              ) : (
-                <button type="button" className="btn-soft" onClick={() => setChoosing(true)}>Elegir qué compartir</button>
-              )
-            ) : null}
+        ) : (
+          <div className="list">
+            <button type="button" className="row accent" onClick={() => setChoosing(true)}><span className="row-main"><span className="row-title">Elegir qué compartir</span></span><Chevron /></button>
           </div>
-
-          <button type="button" className="btn-link" onClick={() => void eco.signOut()}>Cerrar sesión</button>
-        </>
-      )}
-    </section>
+        )}
+      </Section>
+    </>
   )
 }
 
-function DataSection({ notify }: { notify: (m: string) => void }) {
-  const [legacy, setLegacy] = useState<boolean | null>(null)
-  const [legacySaved, setLegacySaved] = useState(false)
-  useEffect(() => {
-    void hasLegacyData().then(setLegacy)
-  }, [])
-
+function LegacyView({ notify, gone }: { notify: (m: string) => void; gone: () => void }) {
+  const [saved, setSaved] = useState(false)
   const download = async () => {
-    downloadText(`mentax-${dayKey()}.json`, await exportAll())
-    notify('Descargado')
-  }
-  const downloadLegacy = async () => {
     try {
       downloadText(`mentax-anterior-${dayKey()}.json`, await exportLegacy())
-      setLegacySaved(true)
+      setSaved(true)
       notify('Copia del Mentax anterior descargada')
     } catch {
       notify('No se ha podido leer el Mentax anterior')
     }
   }
-  const removeLegacy = async () => {
-    await deleteLegacy()
-    setLegacy(false)
-    notify('Datos del Mentax anterior borrados')
+  return (
+    <Section foot="En este móvil siguen los datos de la versión anterior de Mentax (tu diario, objetivos y chats). El nuevo Mentax no los usa: descárgalos si quieres guardarlos.">
+      <div className="list">
+        <button type="button" className="row" onClick={() => void download()}><span className="row-main"><span className="row-title">Descargar copia (JSON)</span></span></button>
+        <DangerRow
+          label={saved ? 'Borrarlos de este móvil' : 'Borrarlos sin descargar'}
+          confirm="Toca otra vez: no se pueden recuperar"
+          onConfirm={async () => {
+            await deleteLegacy()
+            notify('Datos del Mentax anterior borrados')
+            gone()
+          }}
+        />
+      </div>
+    </Section>
+  )
+}
+
+export function SettingsScreen({ me, notify, onClose }: { me: Me; notify: (m: string) => void; onClose: () => void }) {
+  const [view, setView] = useState<View>('root')
+  const [legacy, setLegacy] = useState(false)
+  const eco = useEcosystem()
+  useEffect(() => {
+    void hasLegacyData().then(setLegacy)
+  }, [])
+  const toRoot = () => setView('root')
+  useBackLayer(view !== 'root', toRoot)
+
+  const download = async () => {
+    downloadText(`mentax-${dayKey()}.json`, await exportAll())
+    notify('Descargado')
   }
   const removeAll = async () => {
     await clearAll()
@@ -251,38 +258,66 @@ function DataSection({ notify }: { notify: (m: string) => void }) {
     }
   }
 
+  const accountValue = eco.account.status === 'signedIn' ? (eco.sharing ? 'Compartiendo' : 'Conectado') : 'Sin entrar'
+
   return (
-    <>
-      <section className="settings-card">
-        <h2>Tus datos</h2>
-        <p className="settings-text">Se guarda en este móvil. Lo que escribes solo sale de aquí para que Mentax te conteste, y no se guarda en ningún servidor.</p>
-        <button type="button" className="btn-soft" onClick={() => void download()}>Descargar mis datos</button>
-      </section>
+    <Layer title={VIEW_TITLE[view]} onClose={view === 'root' ? onClose : toRoot}>
+      <div className="settings" key={view}>
+        {view === 'root' && (
+          <>
+            <Section title="Tú">
+              <div className="list with-lead">
+                <button type="button" className="row" onClick={() => setView('profile')}>
+                  <span className="row-lead"><UserRound {...ICON} /></span>
+                  <span className="row-main"><span className="row-title">Perfil</span><span className="row-sub">{me.name} · {me.age} años · {me.wake}–{me.sleep}</span></span>
+                  <Chevron />
+                </button>
+                <button type="button" className="row" onClick={() => setView('cloud')}>
+                  <span className="row-lead"><Cloud {...ICON} /></span>
+                  <span className="row-main"><span className="row-title">AXIS y copia en la nube</span></span>
+                  <span className="row-trail">{accountValue}</span>
+                  <Chevron />
+                </button>
+              </div>
+            </Section>
 
-      {legacy && (
-        <section className="settings-card">
-          <h2>Datos del Mentax anterior</h2>
-          <p className="settings-text">En este móvil siguen los datos de la versión anterior de Mentax (tu diario, objetivos y chats). El nuevo Mentax no los usa. Descárgalos primero si quieres guardarlos.</p>
-          <button type="button" className="btn-soft" onClick={() => void downloadLegacy()}>Descargar copia (JSON)</button>
-          <ConfirmButton label={legacySaved ? 'Borrarlos de este móvil' : 'Borrarlos sin descargar'} confirm="¿Seguro? No se pueden recuperar. Toca otra vez" onConfirm={removeLegacy} />
-        </section>
-      )}
+            <Section title="Tus datos" foot="Todo se guarda en este móvil. Lo que escribes solo sale de aquí para que Mentax te conteste y no se guarda en ningún servidor.">
+              <div className="list with-lead">
+                <button type="button" className="row" onClick={() => void download()}>
+                  <span className="row-lead"><Download {...ICON} /></span>
+                  <span className="row-main"><span className="row-title">Descargar mis datos</span></span>
+                </button>
+                {legacy && (
+                  <button type="button" className="row" onClick={() => setView('legacy')}>
+                    <span className="row-lead"><History {...ICON} /></span>
+                    <span className="row-main"><span className="row-title">Datos del Mentax anterior</span></span>
+                    <Chevron />
+                  </button>
+                )}
+              </div>
+            </Section>
 
-      <section className="settings-card danger-zone">
-        <h2>Empezar de cero</h2>
-        <p className="settings-text">Borra todo lo de Mentax de este móvil: perfil, tareas, noches, objetivos y repasos. No se puede deshacer. La copia en la nube, si la tienes, no se toca.</p>
-        <ConfirmButton label="Borrar todo" confirm="¿Seguro? Toca otra vez para borrarlo todo" onConfirm={removeAll} />
-      </section>
-    </>
+            <Section foot="Borra perfil, tareas, noches, objetivos y repasos de este móvil. No se puede deshacer. La copia en la nube, si la tienes, no se toca.">
+              <div className="list with-lead">
+                <DeleteAllRow onConfirm={removeAll} />
+              </div>
+            </Section>
+          </>
+        )}
+        {view === 'profile' && <ProfileView me={me} notify={notify} done={toRoot} />}
+        {view === 'cloud' && <CloudView notify={notify} />}
+        {view === 'legacy' && <LegacyView notify={notify} gone={() => { setLegacy(false); toRoot() }} />}
+      </div>
+    </Layer>
   )
 }
 
-export function SettingsScreen({ me, notify }: { me: Me; notify: (m: string) => void }) {
+function DeleteAllRow({ onConfirm }: { onConfirm: () => Promise<void> }) {
+  const { armed, press } = useConfirm()
   return (
-    <div className="settings">
-      <ProfileSection me={me} notify={notify} />
-      <EcosystemSection notify={notify} />
-      <DataSection notify={notify} />
-    </div>
+    <button type="button" className={`row danger ${armed ? 'confirm' : ''}`} onClick={() => press(() => void onConfirm())}>
+      <span className="row-lead" style={{ color: 'var(--danger)' }}><Trash2 {...ICON} /></span>
+      <span className="row-main"><span className="row-title">{armed ? 'Toca otra vez para borrarlo todo' : 'Borrar todo'}</span></span>
+    </button>
   )
 }

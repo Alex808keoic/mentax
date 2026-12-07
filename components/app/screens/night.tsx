@@ -7,8 +7,9 @@ import { detectRisk } from '@/lib/safety'
 import { askNight, askNightChat, AIUnavailableError, retryNightChat } from '@/lib/ai/client'
 import { saveNightText } from '@/lib/store/db'
 import type { AppData } from '../data'
-import { clock, longDate, paragraphs, shortDate } from '../format'
-import { AppHeader, CrisisCard, MentaxHead, Notice, type Tab } from '../ui'
+import { longDate, paragraphs, shortDate } from '../format'
+import { ArrowUp } from 'lucide-react'
+import { Chevron, CrisisCard, MentaxHead, Notice, Section, type Tab } from '../ui'
 
 const MINUTE_OPTIONS: { value: NightMinutes; label: string }[] = [
   { value: 2, label: '2 min' },
@@ -28,6 +29,8 @@ export function reflectionDate(today: string, now: Date = new Date()): string {
 }
 
 const MOOD_WORD: Record<number, string> = { 1: 'Día duro', 2: 'Regular', 3: 'Normal', 4: 'Buen día', 5: 'Gran día' }
+
+const words = (t: string) => t.trim().split(/\s+/).filter(Boolean).length
 
 const draftKey = (date: string) => `mentax.draft.${date}`
 
@@ -83,22 +86,22 @@ function MentaxReply({ night, minor, busyChat, chatError, onChat, onRetryChat }:
   return (
     <>
       {(risk || reply.ayuda) && <CrisisCard minor={minor} message={reply.ayuda} />}
-      <article className="reply-card">
+      <article className="reply">
         <MentaxHead />
         {paragraphs(reply.mensaje).map((p, i) => <p key={i}>{p}</p>)}
         {reply.pregunta && <p className="reply-question">{reply.pregunta}</p>}
         {night.chat.map((l, i) => (
           <p key={i} className={`chat-line ${l.role === 'me' ? 'me' : 'mentax'}`}>{l.text}</p>
         ))}
+        <p className="reply-phrase">{reply.frase}</p>
         {busyChat && <p className="chat-line mentax typing" aria-label="Mentax está escribiendo"><i /><i /><i /></p>}
         {chatError && <Notice text={chatError} action={waiting ? 'Reintentar' : undefined} onAction={onRetryChat} />}
         <div className="reply-input">
           <input aria-label="Responder a Mentax" placeholder={reply.pregunta && night.chat.length === 0 ? 'Contéstale…' : 'Responder…'} value={message} onChange={(e) => setMessage(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && send()} maxLength={1500} disabled={busyChat} />
           <button type="button" onClick={send} disabled={!message.trim() || busyChat} aria-label="Enviar">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+            <ArrowUp size={20} strokeWidth={2.2} aria-hidden />
           </button>
         </div>
-        <p className="reply-phrase">{reply.frase}</p>
       </article>
     </>
   )
@@ -183,35 +186,24 @@ export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: 
 
   return (
     <div className="screen night">
-      <AppHeader name={me?.name ?? ''} onProfile={() => go('me')} />
-
-      <div className="hero">
-        <p className="hero-date">{date === data.today ? `${longDate(date)} · ${clock()}` : `${longDate(date)} · anoche`}</p>
+      <div className="title-block">
+        <p className="kicker">{date === data.today ? longDate(date) : `${longDate(date)} · anoche`}</p>
         <h1>{hasText && !editing ? 'Tu noche' : '¿Cómo ha ido hoy?'}</h1>
       </div>
 
       {editing ? (
-        <>
-          <div className="field">
-            <span>Tiempo</span>
-            <div className="seg3">
-              {MINUTE_OPTIONS.map((o) => (
-                <button key={o.value} type="button" className={`chip-btn ${minutes === o.value ? 'on' : ''}`} aria-pressed={minutes === o.value} onClick={() => setMinutes(o.value)}>{o.label}</button>
-              ))}
-            </div>
-            {left !== null && (
-              <div className="timer" role="timer" aria-live="off">
-                <div className="timer-bar"><i style={{ width: `${timerPct}%` }} /></div>
-                <span>{timerText}</span>
-              </div>
-            )}
+        <div className="write">
+          <div className="seg" role="radiogroup" aria-label="Tiempo para escribir">
+            {MINUTE_OPTIONS.map((o) => (
+              <button key={o.value} type="button" role="radio" className={minutes === o.value ? 'on' : ''} aria-checked={minutes === o.value} onClick={() => setMinutes(o.value)}>{o.label}</button>
+            ))}
           </div>
 
-          <label className="field">
-            <span>Lo que quieras contar</span>
+          <div className="write-paper">
             <textarea
               className="night-text"
-              rows={minutes === 2 ? 5 : minutes === 5 ? 7 : 10}
+              aria-label="Tu reflexión"
+              rows={minutes === 2 ? 6 : minutes === 5 ? 8 : 11}
               value={text}
               onChange={(e) => {
                 setText(e.target.value)
@@ -220,32 +212,38 @@ export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: 
               placeholder={PLACEHOLDER[minutes]}
               maxLength={6000}
             />
-          </label>
+            <div className="write-meta" role="timer" aria-live="off">
+              <span>{timerText || (text.trim() ? `${words(text)} ${words(text) === 1 ? 'palabra' : 'palabras'}` : 'Se guarda solo mientras escribes')}</span>
+              {left !== null && <span className="timer-bar"><i style={{ width: `${timerPct}%` }} /></span>}
+            </div>
+          </div>
 
           {risk && <CrisisCard minor={minor} />}
 
-          <div className="row-actions">
-            {hasText && (
-              <button type="button" className="btn-ghost" onClick={() => { setText(night?.text ?? ''); setEditing(false) }}>Cancelar</button>
-            )}
-            <button type="button" className="btn-primary" onClick={() => void submit()} disabled={!text.trim() || sending}>
-              {sending ? 'Mentax está leyendo…' : 'Enviar a Mentax'}
-            </button>
-          </div>
-        </>
+          {(text.trim() || hasText) && (
+            <div className="row-actions">
+              {hasText && (
+                <button type="button" className="btn-ghost" onClick={() => { setText(night?.text ?? ''); setEditing(false) }}>Cancelar</button>
+              )}
+              <button type="button" className="btn-primary" onClick={() => void submit()} disabled={!text.trim() || sending}>
+                {sending ? 'Mentax está leyendo…' : 'Enviar a Mentax'}
+              </button>
+            </div>
+          )}
+        </div>
       ) : (
         night && (
           <>
             <article className="my-night">
-              <div className="my-night-head">
-                <span>Lo que escribiste</span>
+              <div className="entry-head">
+                <span className="entry-label">Lo que escribiste</span>
                 <button type="button" className="btn-link small" onClick={() => setEditing(true)}>Cambiar</button>
               </div>
-              {paragraphs(night.text).map((p, i) => <p key={i}>{p}</p>)}
+              {paragraphs(night.text).map((p, i) => <p key={i} className="entry-text">{p}</p>)}
             </article>
 
             {sending && (
-              <div className="reply-card loading-reply" role="status">
+              <div className="reply" role="status">
                 <MentaxHead />
                 <p className="chat-line mentax typing" aria-label="Mentax está escribiendo"><i /><i /><i /></p>
               </div>
@@ -264,22 +262,21 @@ export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: 
       )}
 
       {past.length > 0 && (
-        <section className="past-nights">
-          <h2 className="section-title">Noches anteriores</h2>
-          {past.map((n) => (
-            <button key={n.date} type="button" className="past-night" onClick={() => openNight(n.date)}>
-              <span className="past-top">
-                <span className="past-date">{shortDate(n.date)}</span>
-                {n.reply?.animo && <span className={`mood-dot m${n.reply.animo}`} aria-label={`Ánimo ${n.reply.animo} de 5`}>{MOOD_WORD[n.reply.animo]}</span>}
-              </span>
-              <span className="past-text">{n.text}</span>
-              {n.reply?.frase && <span className="past-phrase">{n.reply.frase}</span>}
-            </button>
-          ))}
-        </section>
+        <Section title="Noches anteriores">
+          <div className="list">
+            {past.map((n) => (
+              <button key={n.date} type="button" className="row" onClick={() => openNight(n.date)}>
+                <span className="row-main">
+                  <span className="row-title">{shortDate(n.date)}</span>
+                  <span className="row-sub clamp">{n.text}</span>
+                </span>
+                {n.reply?.animo && <span className={`mood m${n.reply.animo}`} aria-label={`Ánimo: ${MOOD_WORD[n.reply.animo]}`}>{MOOD_WORD[n.reply.animo]}</span>}
+                <Chevron />
+              </button>
+            ))}
+          </div>
+        </Section>
       )}
-
-      
     </div>
   )
 }
@@ -288,15 +285,15 @@ export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: 
 export function PastNight({ night, minor }: { night: Night; minor: boolean }) {
   return (
     <div className="past-night-view">
-      <p className="hero-date">{longDate(night.date)}</p>
+      <p className="kicker">{longDate(night.date)}</p>
       <article className="my-night">
-        <div className="my-night-head"><span>Lo que escribiste</span></div>
-        {paragraphs(night.text).map((p, i) => <p key={i}>{p}</p>)}
+        <div className="entry-head"><span className="entry-label">Lo que escribiste</span></div>
+        {paragraphs(night.text).map((p, i) => <p key={i} className="entry-text">{p}</p>)}
       </article>
       {night.reply ? (
         <>
           {(night.reply.ayuda || detectRisk(night.text)) && <CrisisCard minor={minor} message={night.reply.ayuda} />}
-          <article className="reply-card">
+          <article className="reply">
             <MentaxHead />
             {paragraphs(night.reply.mensaje).map((p, i) => <p key={i}>{p}</p>)}
             {night.reply.pregunta && <p className="reply-question">{night.reply.pregunta}</p>}

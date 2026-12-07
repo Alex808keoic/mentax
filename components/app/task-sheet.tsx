@@ -74,9 +74,9 @@ export function TaskSheet({ task, today, defaultMoment = 'afternoon', onClose, n
       <div className="sheet-head">
         <div>
           <h2>{editing ? 'Editar tarea' : 'Nueva tarea'}</h2>
-          {task && ORIGIN_TEXT[task.origin] && <span className="muted small">{ORIGIN_TEXT[task.origin]}</span>}
+          {task && ORIGIN_TEXT[task.origin] && <p>{ORIGIN_TEXT[task.origin]}</p>}
         </div>
-        <button type="button" className="icon-round" onClick={onClose} aria-label="Cerrar"><X size={18} /></button>
+        <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar"><X size={22} strokeWidth={2} /></button>
       </div>
 
       <label className="field">
@@ -91,19 +91,19 @@ export function TaskSheet({ task, today, defaultMoment = 'afternoon', onClose, n
 
       <div className="field">
         <span>Momento del día</span>
-        <div className="seg3">
+        <div className="seg" role="radiogroup" aria-label="Momento del día">
           {MOMENTS.map((m) => (
-            <button key={m} type="button" className={`chip-btn ${moment === m ? 'on' : ''}`} aria-pressed={moment === m} onClick={() => setMoment(m)}>{MOMENT_LABEL[m]}</button>
+            <button key={m} type="button" role="radio" className={moment === m ? 'on' : ''} aria-checked={moment === m} onClick={() => setMoment(m)}>{MOMENT_LABEL[m]}</button>
           ))}
         </div>
       </div>
 
       <div className="field">
         <span>¿Qué días?</span>
-        <div className="presets">
-          <button type="button" className={`pill-btn ${allOn ? 'on' : ''}`} aria-pressed={allOn} onClick={() => { setOnce(false); setDays([...ALL_DAYS]) }}>Cada día</button>
-          <button type="button" className={`pill-btn ${weekOn ? 'on' : ''}`} aria-pressed={weekOn} onClick={() => { setOnce(false); setDays([...WEEKDAYS]) }}>Entre semana</button>
-          <button type="button" className={`pill-btn ${once ? 'on' : ''}`} aria-pressed={once} onClick={() => setOnce(true)}>Solo hoy</button>
+        <div className="seg">
+          <button type="button" className={once ? 'on' : ''} aria-pressed={once} onClick={() => setOnce(true)}>Solo hoy</button>
+          <button type="button" className={allOn ? 'on' : ''} aria-pressed={allOn} onClick={() => { setOnce(false); setDays([...ALL_DAYS]) }}>Cada día</button>
+          <button type="button" className={weekOn ? 'on' : ''} aria-pressed={weekOn} onClick={() => { setOnce(false); setDays([...WEEKDAYS]) }}>Entre semana</button>
         </div>
         <div className="week-days">
           {DAY_LETTERS.map((d, i) => {
@@ -111,7 +111,7 @@ export function TaskSheet({ task, today, defaultMoment = 'afternoon', onClose, n
             return <button key={d} type="button" className={`day-btn ${on ? 'on' : ''}`} aria-pressed={on} aria-label={DAY_NAME[i]} onClick={() => toggleDay(i)}>{d}</button>
           })}
         </div>
-        <span className="muted small">{once ? 'Aparece hoy y luego desaparece.' : anyDay ? `Se repite: ${daysText(days).toLowerCase()}.` : 'Elige al menos un día.'}</span>
+        <span className="field-hint">{once ? 'Aparece hoy y luego desaparece.' : anyDay ? `Se repite: ${daysText(days).toLowerCase()}.` : 'Elige al menos un día.'}</span>
       </div>
 
       <button type="button" className="btn-primary" onClick={save} disabled={!canSave}>{editing ? 'Guardar cambios' : 'Crear tarea'}</button>

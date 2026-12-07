@@ -5,7 +5,8 @@ import { AREA_IDS, AREA_LABEL, HORIZONS, HORIZON_LABEL, HORIZON_RANGE, MOMENT_LA
 import { firstTaskFor } from '@/lib/plan/proposals'
 import { FIRST_TASKS_MAX, finishOnboarding } from '@/lib/store/db'
 import { useBackLayer } from '@/lib/navigation/use-back'
-import { Check } from '../ui'
+import { ArrowRight, Plus } from 'lucide-react'
+import { BackButton, Check } from '../ui'
 import { useEcosystem } from '@/components/mentax/ecosystem'
 
 const AREA_ICON: Record<AreaId, string> = {
@@ -105,9 +106,7 @@ export function Onboarding() {
     <div className="onb">
       {showChrome && (
         <header className="onb-top">
-          <button type="button" className="icon-round" onClick={() => go(step - 1)} aria-label="Pregunta anterior">
-            <Icon d="M15 18l-6-6 6-6" />
-          </button>
+          <BackButton onClick={() => go(step - 1)} label="Pregunta anterior" />
           <div className="onb-bar"><i style={{ width: `${(step / LAST_QUESTION) * 100}%` }} /></div>
           <span className="onb-count">{step} de {LAST_QUESTION}</span>
         </header>
@@ -116,7 +115,7 @@ export function Onboarding() {
       <section key={step} className={`onb-step ${anim}`}>
         {step === 0 && (
           <div className="onb-hello">
-            <div className="onb-logo" aria-hidden><span className="halo" /><span className="halo h2" /><img src="/mentax-cerebro.png" alt="" /></div>
+            <div className="onb-logo" aria-hidden><img src="/mentax-cerebro.png" alt="" /></div>
             <h1>Hola, soy Mentax</h1>
             <p>Te ayudo a tener una rutina que te haga mejor, a conocerte de verdad y a ver la vida con otros ojos.</p>
             <span className="onb-pill">5 preguntas · unos 5 minutos</span>
@@ -197,7 +196,7 @@ export function Onboarding() {
                   </button>
                 ))}
               </div>
-              <button type="button" className="btn-soft" onClick={addGoal} disabled={!goalText.trim()}>+ Añadir objetivo</button>
+              <button type="button" className="btn-secondary" onClick={addGoal} disabled={!goalText.trim()}><Plus size={18} strokeWidth={2.2} aria-hidden />Añadir objetivo</button>
             </div>
             {goals.map((g, i) => (
               <div key={i} className="onb-goal-row">
@@ -228,12 +227,11 @@ export function Onboarding() {
             <div className="onb-done-badge" aria-hidden><Check size={30} /></div>
             <h1>Todo listo, {cleanName}</h1>
             <p className="onb-sub">Te he preparado tus primeras tareas. Puedes cambiarlas o borrarlas cuando quieras.</p>
-            <div className="onb-preview">
-              {preview.map((t, i) => (
-                <div key={t.title} style={{ animationDelay: `${0.35 + i * 0.1}s` }}>
-                  <span className="dot" />
-                  <span><b>{t.title}</b><span>{t.when}</span></span>
-                  <span className="tag tag-mentax">Mentax</span>
+            <div className="list with-lead onb-preview">
+              {preview.map((t) => (
+                <div key={t.title} className="row">
+                  <span className="box" />
+                  <span className="row-main"><span className="row-title">{t.title}</span><span className="row-sub">{t.when}</span></span>
                 </div>
               ))}
             </div>
@@ -247,7 +245,7 @@ export function Onboarding() {
         <footer className="onb-nav">
           {step === LAST_QUESTION && goals.length === 0 && !goalText.trim() && <button type="button" className="btn-link" onClick={next}>Saltar por ahora</button>}
           <button type="button" className="onb-next" onClick={next} disabled={!valid} aria-label="Continuar">
-            <Icon d="M5 12h14M13 6l6 6-6 6" />
+            <ArrowRight size={22} strokeWidth={2.2} aria-hidden />
           </button>
         </footer>
       )}

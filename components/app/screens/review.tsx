@@ -10,7 +10,8 @@ import { newId, saveReview } from '@/lib/store/db'
 import { useBackLayer } from '@/lib/navigation/use-back'
 import type { AppData } from '../data'
 import { paragraphs, weekRange } from '../format'
-import { Flame, MentaxHead, Notice } from '../ui'
+import { Plus, X } from 'lucide-react'
+import { BackButton, Check, Flame, MentaxHead, Notice, Section } from '../ui'
 
 const DAY_LETTER = ['L', 'M', 'X', 'J', 'V', 'S', 'D']
 const MAX_GOALS = 6
@@ -20,26 +21,29 @@ type Draft = Omit<WeekReview, 'createdAt' | 'updatedAt'>
 function StatsView({ stats }: { stats: WeekStats }) {
   return (
     <>
-      <div className="stat-trio">
-        <div><b>{stats.pct === null ? '—' : `${stats.pct} %`}</b><span>de rutina</span></div>
-        <div><b className="with-icon">{stats.streak}<Flame size={18} /></b><span>{stats.streak === 1 ? 'día de racha' : 'días de racha'}</span></div>
+      <div className="stat-strip">
+        <div><b>{stats.pct === null ? '—' : `${stats.pct}\u00a0%`}</b><span>de rutina</span></div>
+        <div><b>{stats.streak}<Flame size={17} /></b><span>{stats.streak === 1 ? 'día de racha' : 'días de racha'}</span></div>
         <div><b>{stats.goalsTotal > 0 ? `${stats.goalsDone} de ${stats.goalsTotal}` : '—'}</b><span>objetivos</span></div>
       </div>
-      <section className="card">
-        <h3 className="card-mini-title">Tu rutina, día a día</h3>
-        <div className="week-bars" role="img" aria-label={`Rutina por día: ${stats.days.map((d, i) => `${DAY_LETTER[i]} ${d.pct === null ? 'sin datos' : `${d.pct} %`}`).join(', ')}`}>
-          {stats.days.map((d, i) => (
-            <div key={d.date} className="week-bar">
-              <div className="week-bar-track"><i className={d.pct === null ? 'none' : d.pct >= 50 ? 'good' : 'low'} style={{ height: `${d.pct === null ? 6 : Math.max(6, d.pct)}%` }} /></div>
-              <span>{DAY_LETTER[i]}</span>
-            </div>
-          ))}
+      <Section title="Tu rutina, día a día">
+        <div className="chart-card">
+          <div className="week-bars" role="img" aria-label={`Rutina por día: ${stats.days.map((d, i) => `${DAY_LETTER[i]} ${d.pct === null ? 'sin datos' : `${d.pct} %`}`).join(', ')}`}>
+            {stats.days.map((d, i) => (
+              <div key={d.date} className="week-bar">
+                <em>{d.pct === null ? '' : d.pct}</em>
+                <div className="week-bar-track"><i className={d.pct === null ? 'none' : d.pct >= 50 ? 'good' : 'low'} style={{ height: `${d.pct === null ? 0 : Math.max(4, d.pct)}%` }} /></div>
+                <span>{DAY_LETTER[i]}</span>
+              </div>
+            ))}
+          </div>
+          <p className="chart-note"><i />Cuenta para la racha<i className="low" />Menos de la mitad</p>
         </div>
-      </section>
+      </Section>
       {(stats.best || stats.worst) && (
-        <div className="best-worst">
-          {stats.best && <div className="card"><span>Lo que más has cumplido</span><b>{stats.best.title} · {stats.best.done}/{stats.best.of}</b></div>}
-          {stats.worst && <div className="card"><span>Lo que más te ha costado</span><b>{stats.worst.title} · {stats.worst.done}/{stats.worst.of}</b></div>}
+        <div className="list">
+          {stats.best && <div className="row"><span className="row-main"><span className="row-sub">Lo que más has cumplido</span><span className="row-title">{stats.best.title}</span></span><span className="row-trail num">{stats.best.done}/{stats.best.of}</span></div>}
+          {stats.worst && <div className="row"><span className="row-main"><span className="row-sub">Lo que más te ha costado</span><span className="row-title">{stats.worst.title}</span></span><span className="row-trail num">{stats.worst.done}/{stats.worst.of}</span></div>}
         </div>
       )}
     </>
@@ -48,7 +52,7 @@ function StatsView({ stats }: { stats: WeekStats }) {
 
 function CommentView({ comment }: { comment: NonNullable<WeekReview['comment']> }) {
   return (
-    <article className="reply-card">
+    <article className="reply">
       <MentaxHead label="Lo que opina Mentax" />
       {paragraphs(comment.comentario).map((p, i) => <p key={i}>{p}</p>)}
       <p className="reply-phrase">{comment.frase}</p>
@@ -165,27 +169,31 @@ export function ReviewFlow({ data, week, onClose, notify }: { data: AppData; wee
 
   const goalsStale = goalsFor !== nextText.trim()
 
+  let foot: React.ReactNode = null
+  if (step === 1) foot = <button type="button" className="btn-primary" disabled={!selfText.trim()} onClick={() => setStep(2)}>Ver mis datos</button>
+  else if (step === 2) foot = <button type="button" className="btn-primary" onClick={toStep3}>¿Qué opina Mentax?</button>
+  else if (step === 3) foot = <button type="button" className="btn-primary" disabled={commentBusy} onClick={() => setStep(4)}>{comment ? 'Siguiente' : 'Seguir sin su opinión'}</button>
+  else foot = <button type="button" className="btn-primary" disabled={goals.length === 0 || goalsBusy} onClick={() => setCommitting(true)}>Comprometerme</button>
+
   return (
     <div className="layer review" role="dialog" aria-modal="true" aria-label="Repaso de la semana">
       <header className="review-head">
-        <button type="button" className="icon-round" onClick={back} aria-label={step === 1 ? 'Cerrar' : 'Paso anterior'}>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 18l-6-6 6-6" /></svg>
-        </button>
-        <div className="review-steps" aria-label={`Paso ${step} de 4`}>
+        <BackButton onClick={back} label={step === 1 ? 'Cerrar' : 'Paso anterior'} />
+        <div className="review-steps" role="progressbar" aria-valuemin={1} aria-valuemax={4} aria-valuenow={step} aria-label={`Paso ${step} de 4`}>
           {[1, 2, 3, 4].map((n) => <i key={n} className={n <= step ? 'on' : ''} />)}
         </div>
-        <span className="review-count">{step} de 4</span>
       </header>
 
       <div className="layer-body" key={step}>
-        <p className="review-kicker">Repaso de la semana · {weekRange(week)}</p>
+        <p className="kicker">Repaso de la semana · {weekRange(week)}</p>
 
         {step === 1 && (
           <>
             <h1 className="review-title">¿Cómo crees que te ha ido la semana?</h1>
-            <p className="review-sub">Escríbelo como lo pienses. Sé realista: ni mejor ni peor de lo que fue.</p>
-            <textarea className="night-text" rows={7} value={selfText} onChange={(e) => setSelfText(e.target.value)} placeholder="Creo que…" maxLength={3000} autoFocus />
-            <button type="button" className="btn-primary" disabled={!selfText.trim()} onClick={() => setStep(2)}>Ver mis datos</button>
+            <p className="review-sub">Escríbelo como lo pienses. Ni mejor ni peor de lo que fue.</p>
+            <div className="write-paper">
+              <textarea className="night-text" aria-label="Cómo te ha ido la semana" rows={7} value={selfText} onChange={(e) => setSelfText(e.target.value)} placeholder="Creo que…" maxLength={3000} autoFocus />
+            </div>
           </>
         )}
 
@@ -193,7 +201,6 @@ export function ReviewFlow({ data, week, onClose, notify }: { data: AppData; wee
           <>
             <h1 className="review-title">Tus datos de la semana</h1>
             <StatsView stats={stats} />
-            <button type="button" className="btn-primary" onClick={toStep3}>¿Qué opina Mentax?</button>
           </>
         )}
 
@@ -201,60 +208,60 @@ export function ReviewFlow({ data, week, onClose, notify }: { data: AppData; wee
           <>
             <h1 className="review-title">Lo que opina Mentax</h1>
             {commentBusy && (
-              <div className="reply-card" role="status">
+              <div className="reply" role="status">
                 <MentaxHead label="Lo que opina Mentax" />
-                <p className="chat-line mentax typing" aria-label="Mentax está escribiendo"><i /><i /><i /></p>
+                <p className="chat-line typing" aria-label="Mentax está escribiendo"><i /><i /><i /></p>
               </div>
             )}
             {!commentBusy && comment && <CommentView comment={comment} />}
             {!commentBusy && commentError && <Notice text={commentError} action="Reintentar" onAction={() => void loadComment()} />}
-            <button type="button" className="btn-primary" disabled={commentBusy} onClick={() => setStep(4)}>{comment ? 'Siguiente' : 'Seguir sin su opinión'}</button>
           </>
         )}
 
         {step === 4 && (
           <>
             <h1 className="review-title">¿Qué quieres cumplir la semana que viene?</h1>
-            <textarea className="night-text" rows={4} value={nextText} onChange={(e) => setNextText(e.target.value)} placeholder="Por ejemplo: entrenar 3 días y acostarme antes de las 12 entre semana." maxLength={1500} />
+            <div className="write-paper">
+              <textarea className="night-text" style={{ minHeight: 96 }} aria-label="Qué quieres cumplir" rows={3} value={nextText} onChange={(e) => setNextText(e.target.value)} placeholder="Por ejemplo: entrenar 3 días y acostarme antes de las 12 entre semana." maxLength={1500} />
+            </div>
             {(goalsStale || goals.length === 0) && (
-              <button type="button" className="btn-soft" disabled={!nextText.trim() || goalsBusy} onClick={() => void collectGoals()}>
+              <button type="button" className="btn-secondary" style={{ marginTop: -12 }} disabled={!nextText.trim() || goalsBusy} onClick={() => void collectGoals()}>
                 {goalsBusy ? 'Mentax lo está mirando…' : goals.length ? 'Volver a recogerlo' : 'Que Mentax lo recoja'}
               </button>
             )}
 
             {!goalsBusy && goals.length > 0 && (
-              <section className="reply-card">
+              <>
                 {nextComment ? (
-                  <>
+                  <div className="reply">
                     <MentaxHead />
                     {paragraphs(nextComment).map((p, i) => <p key={i}>{p}</p>)}
-                  </>
-                ) : (
-                  goalsNote && <p className="fine">{goalsNote}</p>
-                )}
-                <ul className="goal-edit">
-                  {goals.map((g) => (
-                    <li key={g.id}>
-                      <span>{g.text}</span>
-                      <button type="button" onClick={() => setGoals((list) => list.filter((x) => x.id !== g.id))} aria-label={`Quitar «${g.text}»`}>
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6L6 18" /></svg>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                {goals.length < MAX_GOALS && (
-                  <div className="reply-input">
-                    <input aria-label="Añadir un objetivo" placeholder="Añadir otro…" value={newGoal} onChange={(e) => setNewGoal(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addGoal()} maxLength={90} />
-                    <button type="button" onClick={addGoal} disabled={!newGoal.trim()} aria-label="Añadir">+</button>
                   </div>
-                )}
-              </section>
+                ) : null}
+                <Section title="Tus objetivos de la semana" meta={`${goals.length} de ${MAX_GOALS}`} foot={!nextComment && goalsNote ? goalsNote.replace(/ Revísalo:$/, '') : undefined}>
+                  <div className="list">
+                    {goals.map((g) => (
+                      <div key={g.id} className="row">
+                        <span className="row-main"><span className="row-title">{g.text}</span></span>
+                        <button type="button" className="remove-btn" onClick={() => setGoals((list) => list.filter((x) => x.id !== g.id))} aria-label={`Quitar «${g.text}»`}>
+                          <X size={18} strokeWidth={2} aria-hidden />
+                        </button>
+                      </div>
+                    ))}
+                    {goals.length < MAX_GOALS && (
+                      <div className="row add-row">
+                        <input aria-label="Añadir un objetivo" placeholder="Añadir otro…" value={newGoal} onChange={(e) => setNewGoal(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addGoal()} maxLength={90} />
+                        <button type="button" onClick={addGoal} disabled={!newGoal.trim()} aria-label="Añadir"><Plus size={18} strokeWidth={2.4} aria-hidden /></button>
+                      </div>
+                    )}
+                  </div>
+                </Section>
+              </>
             )}
-
-            <button type="button" className="btn-primary" disabled={goals.length === 0 || goalsBusy} onClick={() => setCommitting(true)}>Comprometerme</button>
           </>
         )}
       </div>
+      <div className="layer-foot">{foot}</div>
     </div>
   )
 }
@@ -377,14 +384,12 @@ export function Commitment({ goals, onCommit, onDone, onBack }: { goals: string[
   return (
     <div className={`layer commitment ${phase === 'leaving' ? 'leaving' : ''}`} role="dialog" aria-modal="true" aria-label="Tu compromiso">
       {!covered && (
-        <button type="button" className="icon-round commit-back" onClick={onBack} aria-label="Volver al repaso" style={{ opacity: Math.max(0, 1 - p * 3) }}>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 18l-6-6 6-6" /></svg>
-        </button>
+        <span className="commit-back" style={{ opacity: Math.max(0, 1 - p * 3) }}><BackButton onClick={onBack} label="Volver al repaso" /></span>
       )}
       <div className="commit-intro" style={{ opacity: Math.max(0, 1 - p * 2.2) }}>
-        <p className="review-kicker">Tu compromiso</p>
-        <h1>¿Te comprometes a cumplir tus objetivos de esta semana?</h1>
-        <ul>{goals.map((g, i) => <li key={i}>{g}</li>)}</ul>
+        <p className="kicker">Tu compromiso</p>
+        <h1>¿Te comprometes a cumplir esto esta semana?</h1>
+        <div className="list">{goals.map((g, i) => <div key={i} className="row"><span className="row-main"><span className="row-title">{g}</span></span></div>)}</div>
       </div>
 
       <div className="commit-pad">
@@ -393,7 +398,7 @@ export function Commitment({ goals, onCommit, onDone, onBack }: { goals: string[
         <i className={`commit-disc ${phase === 'holding' ? 'holding' : ''}`} style={{ transform: `scale(${scale})` }} aria-hidden />
         <button
           type="button"
-          className="commit-print"
+          className={`commit-print ${p > 0.05 ? 'lit' : ''}`}
           aria-label="Mantén pulsado para comprometerte"
           onPointerDown={start}
           onPointerUp={stop}
@@ -410,17 +415,17 @@ export function Commitment({ goals, onCommit, onDone, onBack }: { goals: string[
           style={{ opacity: covered ? 0 : 1 }}
         >
           <svg width="96" height="115" viewBox="0 0 100 120" aria-hidden>
-            <g fill="none" stroke={p > 0.05 ? '#ffffff' : '#7560ee'} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+            <g fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
               {RIDGES.map((r, i) => <path key={i} d={r.d} opacity={r.o} />)}
             </g>
           </svg>
         </button>
-        <p className="commit-hint" style={{ color: p > 0.3 ? '#ffffff' : undefined, opacity: covered ? 0 : 1 }}>{phase === 'holding' ? 'Sigue, no sueltes…' : 'Mantén el dedo en la huella'}</p>
+        <p className={`commit-hint ${p > 0.3 ? 'lit' : ''}`} style={{ opacity: covered ? 0 : 1 }}>{phase === 'holding' ? 'Sigue, no sueltes…' : 'Mantén el dedo en la huella'}</p>
       </div>
 
       {covered && (
         <div className="commit-done" role="status">
-          <svg width="68" height="68" viewBox="0 0 24 24" aria-hidden fill="none" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><path d="M7 12.5l3.2 3.2L17 9" /></svg>
+          <svg width="68" height="68" viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><path d="M7 12.5l3.2 3.2L17 9" /></svg>
           <h2>Trato hecho</h2>
           <p>Tus objetivos ya están en tu plan.</p>
         </div>
@@ -433,22 +438,25 @@ export function Commitment({ goals, onCommit, onDone, onBack }: { goals: string[
 export function PastReview({ review }: { review: WeekReview }) {
   return (
     <div className="past-review">
-      <p className="review-kicker">{weekRange(review.weekStart)}</p>
       {review.selfText && (
         <article className="my-night">
-          <div className="my-night-head"><span>Lo que pensabas</span></div>
-          {paragraphs(review.selfText).map((p, i) => <p key={i}>{p}</p>)}
+          <div className="entry-head"><span className="entry-label">Lo que pensabas</span></div>
+          {paragraphs(review.selfText).map((p, i) => <p key={i} className="entry-text">{p}</p>)}
         </article>
       )}
       <StatsView stats={review.stats} />
       {review.comment && <CommentView comment={review.comment} />}
       {review.nextGoals.length > 0 && (
-        <section className="card">
-          <h3 className="card-mini-title">Te comprometiste a</h3>
-          <ul className="goal-list">
-            {review.nextGoals.map((g) => <li key={g.id} className={g.done ? 'done' : ''}>{g.done ? '✓ ' : ''}{g.text}</li>)}
-          </ul>
-        </section>
+        <Section title="Te comprometiste a" meta={`${review.nextGoals.filter((g) => g.done).length} de ${review.nextGoals.length}`}>
+          <div className="list with-lead">
+            {review.nextGoals.map((g) => (
+              <div key={g.id} className={`row ${g.done ? 'is-done' : ''}`}>
+                <span className="box">{g.done && <Check />}</span>
+                <span className="row-main"><span className="row-title">{g.text}</span></span>
+              </div>
+            ))}
+          </div>
+        </Section>
       )}
     </div>
   )

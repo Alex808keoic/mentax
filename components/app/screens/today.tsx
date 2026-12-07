@@ -1,44 +1,51 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import { Plus } from 'lucide-react'
 import { MOMENTS, MOMENT_LABEL, type Moment, type Task } from '@/lib/model'
-import { completionId, dayProgress, daysText, streak, tasksOn } from '@/lib/plan/schedule'
+import { completionId, dayProgress, streak, tasksOn } from '@/lib/plan/schedule'
 import { currentWeekGoals, reviewForGoalsOf, reviewWeekFor } from '@/lib/plan/review'
 import { ensureCookie } from '@/lib/ai/client'
 import { openCookie, toggleDone, toggleWeekGoal } from '@/lib/store/db'
 import type { AppData } from '../data'
+import { longDate } from '../format'
 import { FortuneCookie } from '../cookie'
 import { TaskSheet } from '../task-sheet'
-import { AppHeader, Check, Flame, Ring, Tag, type Tab, type TagKind } from '../ui'
+import { BrandLine, Check, Chevron, Flame, Ring, Section, tick, type Tab } from '../ui'
 
-const TAG_OF: Record<Task['origin'], TagKind> = { mine: 'mine', mentax: 'mentax', goal: 'goal' }
-
-/** «Domingo, 6 de diciembre» */
-function shortDate(date: string): string {
-  const text = new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(`${date}T12:00:00`))
-  return text.charAt(0).toUpperCase() + text.slice(1)
+/** Debajo del nombre, solo lo que aporta: tu descripción o el objetivo al que te acerca. */
+function subOf(task: Task): string {
+  if (task.origin === 'goal') return task.note ?? ''
+  return task.desc ?? ''
 }
 
-function metaOf(task: Task): string {
-  if (task.origin !== 'mine') return task.note ?? ''
-  return task.desc || (task.once ? 'Solo hoy' : daysText(task.days))
-}
-
-/** La frase bajo el saludo, según cómo va el día (como «Hoy, sin forzar.» en Axthletics). */
-function leadLine(pct: number, done: number, total: number): { bold: string; rest: string } {
+/** Una frase corta bajo el saludo: lo que queda, sin repetir el porcentaje. */
+function leadLine(done: number, total: number): string {
+  const left = total - done
   const hour = new Date().getHours()
-  if (total > 0 && done >= total) return { bold: 'Día completo.', rest: 'Lo has hecho todo. Disfruta del resto del día.' }
-  if (pct >= 50) return { bold: 'Vas muy bien.', rest: `Llevas ${done} de ${total}: ya cuenta para tu racha.` }
-  if (done > 0) return { bold: 'Ya estás en marcha.', rest: `Llevas ${done} de ${total}. Con la mitad, el día cuenta para tu racha.` }
-  if (hour >= 21 || hour < 6) return { bold: 'Aún estás a tiempo.', rest: 'Haz algo pequeño y escribe tu reflexión.' }
-  return { bold: 'Hoy, paso a paso.', rest: 'Empieza por lo fácil y deja que te arrastre.' }
+  if (total === 0) return 'Hoy no tienes nada en el plan.'
+  if (left <= 0) return 'Día completo. Disfruta del resto.'
+  if (done === 0 && (hour >= 21 || hour < 6)) return 'Aún estás a tiempo: algo pequeño y tu reflexión.'
+  return left === 1 ? 'Te queda una cosa para hoy.' : `Te quedan ${left} cosas para hoy.`
 }
 
-type SheetState ={ task?: Task; moment?: Moment } | null
+type SheetState = { task?: Task; moment?: Moment } | null
+
+/** Una casilla que, al marcarse, salta un poco (solo en ese momento, no al cargar). */
+function useJustChecked() {
+  const [id, setId] = useState<string | null>(null)
+  useEffect(() => {
+    if (!id) return
+    const t = setTimeout(() => setId(null), 400)
+    return () => clearTimeout(t)
+  }, [id])
+  return [id, setId] as const
+}
 
 export function Today({ data, notify, go, openReview }: { data: AppData; notify: (m: string) => void; go: (tab: Tab) => void; openReview: (week: string) => void }) {
   const { today, me, tasks, completions, days, nights, cookie, reviews } = data
   const [sheet, setSheet] = useState<SheetState>(null)
+  const [popped, setPopped] = useJustChecked()
 
   // La frase de hoy, lista antes de abrir la galleta: hecha por Mentax con conexión; si no, del banco local.
   useEffect(() => {
@@ -55,58 +62,67 @@ export function Today({ data, notify, go, openReview }: { data: AppData; notify:
   const progress = dayProgress(tasks, completions, today, { total: 1, done: nightWritten ? 1 : 0 })
   const run = streak(days, today)
   const pct = progress.pct ?? 0
-  const lead = leadLine(pct, progress.done, progress.total)
+
+  const check = (id: string, wasDone: boolean, toggle: () => Promise<unknown>) => {
+    if (!wasDone) {
+      setPopped(id)
+      tick()
+    }
+    void toggle()
+  }
 
   return (
     <div className="screen today">
-      <AppHeader name={me?.name ?? ''} onProfile={() => go('me')} />
-
-      <div className="hero">
-        <p className="hero-date">{shortDate(today)}</p>
+      <div className="title-block">
+        <BrandLine />
+        <p className="kicker">{longDate(today)}</p>
         <h1>Hola{me?.name ? `, ${me.name}` : ''}</h1>
-        <p className="hero-line"><b>{lead.bold}</b> {lead.rest}</p>
+        <p className="lead">{leadLine(progress.done, progress.total)}</p>
       </div>
 
-      <FortuneCookie phrase={cookie?.phrase ?? null} opened={!!cookie?.openedAt} onOpen={() => void openCookie(today)} />
-
-      {dueWeek && (
-        <button type="button" className="card review-prompt" onClick={() => openReview(dueWeek)}>
-          <span className="review-prompt-kicker">{new Date().getDay() === 0 ? 'Hoy es domingo' : 'Te quedó pendiente'}</span>
-          <b>Tu repaso de la semana</b>
-          <span>Unos minutos: cómo te ha ido, qué opina Mentax y a qué te comprometes.</span>
-        </button>
-      )}
-
-      <div className="stat-row">
-        <div className="stat">
-          <Ring pct={pct} label={`${pct}% del día hecho`} />
-          <div>
-            <b>{pct}%</b>
-            <span>de tu día</span>
+      <div className="today-top">
+        <div className="today-stats">
+          <div className="today-stat">
+            <Ring pct={pct} label={`${pct}% del día hecho`} />
+            <div>
+              <b>{pct}%</b>
+              <span>de tu día</span>
+            </div>
+          </div>
+          <div className="today-stat">
+            <div>
+              <b>{run}<Flame size={18} /></b>
+              <span>{run === 1 ? 'día de racha' : 'días de racha'}</span>
+            </div>
           </div>
         </div>
-        <div className="stat">
-          <span className="flame-badge"><Flame /></span>
-          <div>
-            <b>{run} {run === 1 ? 'día' : 'días'}</b>
-            <span>de racha</span>
+
+        <FortuneCookie phrase={cookie?.phrase ?? null} opened={!!cookie?.openedAt} onOpen={() => void openCookie(today)} />
+
+        {dueWeek && (
+          <div className="list">
+            <button type="button" className="row accent" onClick={() => openReview(dueWeek)}>
+              <span className="row-main">
+                <span className="row-title">Tu repaso de la semana</span>
+                <span className="row-sub">{new Date().getDay() === 0 ? 'Hoy es domingo · unos minutos' : 'Te quedó pendiente · unos minutos'}</span>
+              </span>
+              <Chevron />
+            </button>
           </div>
-        </div>
+        )}
       </div>
 
       {weekGoals.length > 0 && weekReview && (
-        <section className="card week-goals compact" aria-label="Objetivos de esta semana">
-          <div className="card-head">
-            <h2>Esta semana</h2>
-            <span>{weekGoals.filter((g) => g.done).length} de {weekGoals.length}</span>
+        <Section title="Esta semana" meta={`${weekGoals.filter((g) => g.done).length} de ${weekGoals.length}`} label="Objetivos de esta semana">
+          <div className="list with-lead">
+            {weekGoals.map((g) => (
+              <button key={g.id} type="button" className={`row ${g.done ? 'is-done' : ''}`} aria-pressed={g.done} onClick={() => check(g.id, g.done, () => toggleWeekGoal(weekReview.weekStart, g.id))}>
+                <span className={`box ${popped === g.id ? 'pop' : ''}`}>{g.done && <Check />}</span>
+                <span className="row-main"><span className="row-title">{g.text}</span></span>
+              </button>
+            ))}
           </div>
-          {weekGoals.map((g) => (
-            <button key={g.id} type="button" className={`week-goal ${g.done ? 'done' : ''}`} aria-pressed={g.done} onClick={() => void toggleWeekGoal(weekReview.weekStart, g.id)}>
-              <span className="box">{g.done && <Check />}</span>
-              {g.text}
-            </button>
-          ))}
-        </section>
+        </Section>
       )}
 
       {MOMENTS.map((moment) => {
@@ -116,44 +132,44 @@ export function Today({ data, notify, go, openReview }: { data: AppData; notify:
         const done = items.filter((t) => doneIds.has(t.id)).length + (isNight && nightWritten ? 1 : 0)
         if (count === 0) return null
         return (
-          <section key={moment} className="moment" aria-label={MOMENT_LABEL[moment]}>
-            <h2><span>{MOMENT_LABEL[moment]}</span><span className="count">{done}/{count}</span></h2>
-            {items.map((task) => {
-              const isDone = doneIds.has(task.id)
-              return (
-                <div key={task.id} className={`task ${isDone ? 'done' : ''}`}>
-                  <button type="button" className="task-check" aria-pressed={isDone} aria-label={isDone ? `Desmarcar «${task.title}»` : `Marcar «${task.title}» como hecha`} onClick={() => void toggleDone(task.id, today)}>
-                    <span className="box">{isDone && <Check />}</span>
+          <Section key={moment} title={MOMENT_LABEL[moment]} meta={`${done}/${count}`} label={MOMENT_LABEL[moment]}>
+            <div className="list with-lead">
+              {items.map((task) => {
+                const isDone = doneIds.has(task.id)
+                const sub = subOf(task)
+                return (
+                  <div key={task.id} className={`row task ${isDone ? 'is-done' : ''}`}>
+                    <button type="button" className="task-check" aria-pressed={isDone} aria-label={isDone ? `Desmarcar «${task.title}»` : `Marcar «${task.title}» como hecha`} onClick={() => check(task.id, isDone, () => toggleDone(task.id, today))}>
+                      <span className={`box ${popped === task.id ? 'pop' : ''}`}>{isDone && <Check />}</span>
+                    </button>
+                    <button type="button" className="task-body" onClick={() => setSheet({ task })}>
+                      <span className="row-main">
+                        <span className="row-title">{task.title}</span>
+                        {sub && <span className={`row-sub ${task.origin === 'goal' ? 'accent' : ''}`}>{sub}</span>}
+                      </span>
+                    </button>
+                  </div>
+                )
+              })}
+              {isNight && (
+                <div className={`row task ${nightWritten ? 'is-done' : ''}`} key={completionId('night', today)}>
+                  <button type="button" className="task-check" aria-pressed={nightWritten} aria-label="La reflexión se marca sola al escribirla" onClick={() => go('night')}>
+                    <span className="box">{nightWritten && <Check />}</span>
                   </button>
-                  <button type="button" className="task-body" onClick={() => setSheet({ task })}>
-                    <span className="task-text">
-                      <span className="task-title">{task.title}</span>
-                      {metaOf(task) && <span className="task-meta">{metaOf(task)}</span>}
-                    </span>
-                    <Tag kind={TAG_OF[task.origin]} />
+                  <button type="button" className="task-body" onClick={() => go('night')}>
+                    <span className="row-main"><span className="row-title">Reflexión de la noche</span></span>
+                    <Chevron />
                   </button>
                 </div>
-              )
-            })}
-            {isNight && (
-              <div className={`task ${nightWritten ? 'done' : ''}`} key={completionId('night', today)}>
-                <button type="button" className="task-check" aria-pressed={nightWritten} aria-label="La reflexión se marca sola al escribirla" onClick={() => go('night')}>
-                  <span className="box">{nightWritten && <Check />}</span>
-                </button>
-                <button type="button" className="task-body" onClick={() => go('night')}>
-                  <span className="task-text">
-                    <span className="task-title">Reflexión de la noche</span>
-                    <span className="task-meta">{nightWritten ? 'Hecha. Se marca sola al escribirla' : 'Tú eliges cuánto tiempo'}</span>
-                  </span>
-                  <Tag kind="mentax" />
-                </button>
-              </div>
-            )}
-          </section>
+              )}
+            </div>
+          </Section>
         )
       })}
 
-      <button type="button" className="add-task" onClick={() => setSheet({ moment: 'afternoon' })}>+ Añadir tarea tuya</button>
+      <button type="button" className="btn-link add-task" onClick={() => setSheet({ moment: 'afternoon' })}>
+        <Plus size={18} strokeWidth={2.2} aria-hidden />Añadir tarea
+      </button>
 
       {sheet && <TaskSheet key={sheet.task?.id ?? 'new'} task={sheet.task} defaultMoment={sheet.moment} today={today} onClose={() => setSheet(null)} notify={notify} />}
     </div>

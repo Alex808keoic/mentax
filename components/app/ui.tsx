@@ -1,59 +1,66 @@
 'use client'
 
 import { useEffect, useRef, type ReactNode } from 'react'
+import { ChevronLeft, ChevronRight, Flame as FlameIcon, Moon, Sun, Target, User } from 'lucide-react'
 import { helpLines } from '@/lib/safety'
 
 export type Tab = 'today' | 'night' | 'goals' | 'me'
 export const TABS: readonly Tab[] = ['today', 'night', 'goals', 'me']
 
 const TAB_LABEL: Record<Tab, string> = { today: 'Hoy', night: 'Reflexión', goals: 'Objetivos', me: 'Tú' }
+const TAB_ICON = { today: Sun, night: Moon, goals: Target, me: User }
 
-function TabIcon({ tab }: { tab: Tab }) {
-  const common = { width: 22, height: 22, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true }
-  if (tab === 'today') return <svg {...common}><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
-  if (tab === 'night') return <svg {...common}><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" /></svg>
-  if (tab === 'goals') return <svg {...common}><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1.5" /></svg>
-  return <svg {...common}><circle cx="12" cy="8" r="4" /><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6" /></svg>
-}
+/** Una sola familia de iconos (lucide), trazo 1,75; el de la pestaña activa, un poco más firme. */
+export const ICON = { size: 20, strokeWidth: 1.75 } as const
 
 export function BottomNav({ active, onPick }: { active: Tab; onPick: (tab: Tab) => void }) {
-  const index = TABS.indexOf(active)
   return (
     <nav className="bottom-nav" aria-label="Secciones">
       <div className="bottom-nav-row">
-        {/* Pastilla que se desliza hasta la pestaña activa, detrás de su icono (como Finax y Axthletics). */}
-        <span className="nav-pill-track" aria-hidden style={{ width: `${100 / TABS.length}%`, transform: `translateX(${index * 100}%)` }}>
-          <span className="nav-pill" />
-        </span>
-        {TABS.map((tab) => (
-          <button key={tab} type="button" className={tab === active ? 'active' : ''} aria-current={tab === active ? 'page' : undefined} onClick={() => onPick(tab)}>
-            <span className="nav-icon"><TabIcon tab={tab} /></span>
-            {TAB_LABEL[tab]}
-          </button>
-        ))}
+        {TABS.map((tab) => {
+          const Icon = TAB_ICON[tab]
+          const on = tab === active
+          return (
+            <button key={tab} type="button" className={on ? 'active' : ''} aria-current={on ? 'page' : undefined} onClick={() => onPick(tab)}>
+              <span className="nav-icon"><Icon size={23} strokeWidth={on ? 2.2 : 1.75} aria-hidden /></span>
+              {TAB_LABEL[tab]}
+            </button>
+          )
+        })}
       </div>
     </nav>
   )
 }
 
-/** Logo y nombre, arriba de cada pestaña: como Finax y Axthletics. */
-export function Brand() {
+/** El cerebro y el nombre: solo arriba de Hoy, discreto. */
+export function BrandLine() {
   return (
-    <span className="brand">
-      <img className="brand-mark" src="/mentax-cerebro.png" alt="" aria-hidden />
-      <span className="brand-name">mentax</span>
+    <span className="brand-line">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/mentax-cerebro.png" alt="" aria-hidden />
+      <span>mentax</span>
     </span>
   )
 }
 
-/** Cabecera común: logo a la izquierda y tu inicial a la derecha (lleva a «Tú»). */
-export function AppHeader({ name, onProfile }: { name: string; onProfile?: () => void }) {
+/** Un bloque con título y, debajo, su contenido (normalmente una lista agrupada). */
+export function Section({ title, meta, foot, children, label }: { title?: ReactNode; meta?: ReactNode; foot?: ReactNode; children: ReactNode; label?: string }) {
   return (
-    <header className="app-header">
-      <Brand />
-      <button type="button" className="avatar" onClick={onProfile} aria-label="Ir a Tú">{(name || 'M').charAt(0).toUpperCase()}</button>
-    </header>
+    <section className="section" aria-label={label}>
+      {(title || meta) && (
+        <div className="section-head">
+          {title && <h2>{title}</h2>}
+          {meta && <span className="meta">{meta}</span>}
+        </div>
+      )}
+      {children}
+      {foot && <p className="section-foot">{foot}</p>}
+    </section>
   )
+}
+
+export function Chevron() {
+  return <ChevronRight className="chev" size={18} strokeWidth={2} aria-hidden />
 }
 
 /** Hoja que sube desde abajo, con fondo oscurecido. Se cierra tocando fuera, con la X o con Escape. */
@@ -85,30 +92,26 @@ export function Sheet({ label, onClose, children }: { label: string; onClose: ()
   )
 }
 
-/** Anillo de progreso (0–100). */
-export function Ring({ pct, size = 40, stroke = 5, label }: { pct: number; size?: number; stroke?: number; label: string }) {
+/** Anillo de progreso (0–100). Los colores salen del tema. */
+export function Ring({ pct, size = 40, stroke = 4, label }: { pct: number; size?: number; stroke?: number; label?: string }) {
   const r = (size - stroke) / 2
   const c = 2 * Math.PI * r
   const filled = (Math.max(0, Math.min(100, pct)) / 100) * c
   return (
-    <svg className="progress-ring" width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={label}>
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#ece9fb" strokeWidth={stroke} />
-      <circle className="ring-value" cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#7560ee" strokeWidth={stroke} strokeLinecap="round" strokeDasharray={`${filled} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
+    <svg className="progress-ring" width={size} height={size} viewBox={`0 0 ${size} ${size}`} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
+      <circle className="ring-track" cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} />
+      {filled > 0 && <circle className="ring-value" cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} strokeLinecap="round" strokeDasharray={`${filled} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />}
     </svg>
   )
 }
 
-export function Flame({ size = 20 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden fill="none" stroke="#d9751e" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-7 1 1 2 2 3 2 0-2-1-3 0-5z" />
-    </svg>
-  )
+export function Flame({ size = 18 }: { size?: number }) {
+  return <FlameIcon className="flame" size={size} strokeWidth={2} aria-hidden />
 }
 
-export function Check({ size = 13 }: { size?: number }) {
+export function Check({ size = 13, color = '#fff' }: { size?: number; color?: string }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden fill="none" stroke={color} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
       <path d="M5 12l5 5 9-10" />
     </svg>
   )
@@ -123,15 +126,17 @@ export function Loading({ text }: { text: string }) {
   )
 }
 
-export type TagKind = 'mentax' | 'mine' | 'goal' | 'axthletics' | 'finax'
-const TAG_TEXT: Record<TagKind, string> = { mentax: 'Mentax', mine: 'Tuya', goal: 'Objetivo', axthletics: 'Axthletics', finax: 'Finax' }
-
-export function Tag({ kind }: { kind: TagKind }) {
-  return <span className={`tag tag-${kind}`}>{TAG_TEXT[kind]}</span>
+/** Una vibración muy corta al marcar algo como hecho (donde el móvil lo permita). */
+export function tick() {
+  try {
+    navigator.vibrate?.(8)
+  } catch {
+    // Sin vibración, nada.
+  }
 }
 
 /** Capa a pantalla completa (repaso, ajustes, una noche pasada…), con «atrás» arriba a la izquierda. */
-export function Layer({ title, onClose, children, className = '', bare = false }: { title?: string; onClose: () => void; children: ReactNode; className?: string; bare?: boolean }) {
+export function Layer({ title, onClose, children, className = '', bare = false, foot }: { title?: string; onClose: () => void; children: ReactNode; className?: string; bare?: boolean; foot?: ReactNode }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
@@ -143,14 +148,22 @@ export function Layer({ title, onClose, children, className = '', bare = false }
     <div className={`layer ${className}`} role="dialog" aria-modal="true" aria-label={title}>
       {!bare && (
         <header className="layer-head">
-          <button type="button" className="icon-round" onClick={onClose} aria-label="Volver">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 18l-6-6 6-6" /></svg>
-          </button>
-          {title && <h2>{title}</h2>}
+          <BackButton onClick={onClose} />
+          {title ? <h2>{title}</h2> : <span />}
+          <span />
         </header>
       )}
       <div className="layer-body">{children}</div>
+      {foot && <div className="layer-foot">{foot}</div>}
     </div>
+  )
+}
+
+export function BackButton({ onClick, label = 'Volver', className = '' }: { onClick: () => void; label?: string; className?: string }) {
+  return (
+    <button type="button" className={`icon-btn ${className}`} onClick={onClick} aria-label={label}>
+      <ChevronLeft size={24} strokeWidth={2} aria-hidden />
+    </button>
   )
 }
 

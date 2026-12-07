@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { X } from 'lucide-react'
 import { HORIZONS, HORIZON_LABEL, HORIZON_RANGE, type Horizon, type Objective } from '@/lib/model'
-import { deleteObjective, saveObjective, setObjectiveDone } from '@/lib/store/db'
+import { deleteObjective, saveObjective, setObjectiveDone, stepObjective } from '@/lib/store/db'
 import { useBackLayer } from '@/lib/navigation/use-back'
 import { Sheet } from './ui'
 
@@ -56,7 +56,7 @@ export function ObjectiveSheet({ objective, defaultHorizon = 'short', today, onC
     <Sheet label={editing ? 'Editar objetivo' : 'Nuevo objetivo'} onClose={onClose}>
       <div className="sheet-head">
         <div><h2>{editing ? 'Editar objetivo' : 'Nuevo objetivo'}</h2></div>
-        <button type="button" className="icon-round" onClick={onClose} aria-label="Cerrar"><X size={18} /></button>
+        <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar"><X size={22} strokeWidth={2} /></button>
       </div>
 
       <label className="field">
@@ -66,10 +66,10 @@ export function ObjectiveSheet({ objective, defaultHorizon = 'short', today, onC
 
       <div className="field">
         <span>Plazo</span>
-        <div className="seg3">
+        <div className="seg tall" role="radiogroup" aria-label="Plazo">
           {HORIZONS.map((h) => (
-            <button key={h} type="button" className={`chip-btn stacked ${horizon === h ? 'on' : ''}`} aria-pressed={horizon === h} onClick={() => setHorizon(h)}>
-              <b>{HORIZON_LABEL[h]}</b><small>{HORIZON_RANGE[h]}</small>
+            <button key={h} type="button" role="radio" className={horizon === h ? 'on' : ''} aria-checked={horizon === h} onClick={() => setHorizon(h)}>
+              <span>{HORIZON_LABEL[h]}</span><small>{HORIZON_RANGE[h]}</small>
             </button>
           ))}
         </div>
@@ -77,11 +77,22 @@ export function ObjectiveSheet({ objective, defaultHorizon = 'short', today, onC
 
       <div className="field">
         <span>¿Cómo sabrás que lo has conseguido?</span>
-        <div className="seg2">
-          <button type="button" className={`chip-btn stacked ${kind === 'date' ? 'on' : ''}`} aria-pressed={kind === 'date'} onClick={() => setKind('date')}><b>Lo marco yo</b><small>Aprobar, terminar algo…</small></button>
-          <button type="button" className={`chip-btn stacked ${kind === 'count' ? 'on' : ''}`} aria-pressed={kind === 'count'} onClick={() => setKind('count')}><b>Con una cifra</b><small>Leer 4 libros, 10 km…</small></button>
+        <div className="seg tall" role="radiogroup" aria-label="Cómo se mide">
+          <button type="button" role="radio" className={kind === 'date' ? 'on' : ''} aria-checked={kind === 'date'} onClick={() => setKind('date')}><span>Lo marco yo</span><small>Aprobar, terminar algo…</small></button>
+          <button type="button" role="radio" className={kind === 'count' ? 'on' : ''} aria-checked={kind === 'count'} onClick={() => setKind('count')}><span>Con una cifra</span><small>Leer 4 libros, 10 km…</small></button>
         </div>
       </div>
+
+      {editing && objective.kind === 'count' && kind === 'count' && objective.status === 'active' && (
+        <div className="field">
+          <span>Llevas</span>
+          <div className="stepper">
+            <button type="button" onClick={() => void stepObjective(objective.id, -1)} disabled={(objective.current ?? 0) <= 0} aria-label="Restar uno">−</button>
+            <span className="value">{objective.current ?? 0} de {objective.target ?? 1}</span>
+            <button type="button" onClick={() => void stepObjective(objective.id, 1)} aria-label="Sumar uno">+</button>
+          </div>
+        </div>
+      )}
 
       {kind === 'count' && (
         <div className="field">
@@ -100,7 +111,7 @@ export function ObjectiveSheet({ objective, defaultHorizon = 'short', today, onC
       </label>
 
       <button type="button" className="btn-primary" onClick={() => void save()} disabled={!canSave}>{editing ? 'Guardar cambios' : 'Crear objetivo'}</button>
-      {objective?.status === 'done' && <button type="button" className="btn-ghost" onClick={() => void reopen()}>Volver a activarlo</button>}
+      {objective?.status === 'done' && <button type="button" className="btn-secondary" onClick={() => void reopen()}>Volver a activarlo</button>}
       {editing && (
         <button type="button" className={`btn-danger ${confirmDelete ? 'confirm' : ''}`} onClick={() => void remove()}>
           {confirmDelete ? '¿Seguro? Toca otra vez para eliminarlo' : 'Eliminar objetivo'}

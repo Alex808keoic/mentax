@@ -118,7 +118,7 @@ export default function Page() {
 
   const minor = data.me.age < 18
   let overlay: React.ReactNode = null
-  if (layer?.kind === 'settings') overlay = <Layer title="Ajustes y tus datos" onClose={closeLayer}><SettingsScreen me={data.me} notify={notify} /></Layer>
+  if (layer?.kind === 'settings') overlay = <SettingsScreen me={data.me} notify={notify} onClose={closeLayer} />
   else if (layer?.kind === 'review') overlay = <ReviewFlow key={layer.week} data={data} week={layer.week} onClose={closeLayer} notify={notify} />
   else if (layer?.kind === 'night') {
     const night = data.nights.find((n) => n.date === layer.date)
