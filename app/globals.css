@@ -624,3 +624,10 @@ html[data-nav='left']::view-transition-new(mentax-screen) { animation-name: tab-
 .bottom-nav button .nav-icon { height: 24px; color: var(--text-3); transition: color 200ms ease, transform 200ms var(--ease-out); }
 .bottom-nav button.active { color: var(--brand-strong); font-weight: 700; }
 .bottom-nav button.active .nav-icon { color: var(--brand-strong); transform: scale(1.06); }
+
+/* Tareas que vienen de Axthletics y Finax: se marcan solas, al tocar se abre la otra app. */
+.row.task.linked { color: inherit; text-decoration: none; }
+.row.task.linked .task-check { cursor: default; }
+.row.task.linked .box { border-style: dashed; }
+.row.task.linked.is-done .box { border-style: solid; }
+.row.task.linked .row-trail-icon { flex: none; color: var(--text-3); margin-left: 8px; }

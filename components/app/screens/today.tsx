@@ -1,9 +1,10 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { Plus } from 'lucide-react'
+import { ExternalLink, Plus } from 'lucide-react'
 import { MOMENTS, MOMENT_LABEL, type Moment, type Task } from '@/lib/model'
 import { completionId, dayProgress, streak, tasksOn } from '@/lib/plan/schedule'
+import { extraFor, linkedTasksOn } from '@/lib/plan/links'
 import { currentWeekGoals, reviewForGoalsOf, reviewWeekFor } from '@/lib/plan/review'
 import { ensureCookie } from '@/lib/ai/client'
 import { openCookie, toggleDone, toggleWeekGoal } from '@/lib/store/db'
@@ -59,7 +60,8 @@ export function Today({ data, notify, go, openReview }: { data: AppData; notify:
   const nightWritten = !!nights.find((n) => n.date === today)?.text.trim()
   const list = useMemo(() => tasksOn(tasks, today), [tasks, today])
   const doneIds = useMemo(() => new Set(completions.filter((c) => c.date === today).map((c) => c.taskId)), [completions, today])
-  const progress = dayProgress(tasks, completions, today, { total: 1, done: nightWritten ? 1 : 0 })
+  const linked = useMemo(() => linkedTasksOn(data.links, today), [data.links, today])
+  const progress = dayProgress(tasks, completions, today, extraFor(today, nightWritten, data.links))
   const run = streak(days, today)
   const pct = progress.pct ?? 0
 
@@ -127,9 +129,10 @@ export function Today({ data, notify, go, openReview }: { data: AppData; notify:
 
       {MOMENTS.map((moment) => {
         const items = list.filter((t) => t.moment === moment)
+        const fromApps = linked.filter((t) => t.moment === moment)
         const isNight = moment === 'night'
-        const count = items.length + (isNight ? 1 : 0)
-        const done = items.filter((t) => doneIds.has(t.id)).length + (isNight && nightWritten ? 1 : 0)
+        const count = items.length + fromApps.length + (isNight ? 1 : 0)
+        const done = items.filter((t) => doneIds.has(t.id)).length + fromApps.filter((t) => t.done).length + (isNight && nightWritten ? 1 : 0)
         if (count === 0) return null
         return (
           <Section key={moment} title={MOMENT_LABEL[moment]} meta={`${done}/${count}`} label={MOMENT_LABEL[moment]}>
@@ -151,6 +154,18 @@ export function Today({ data, notify, go, openReview }: { data: AppData; notify:
                   </div>
                 )
               })}
+              {fromApps.map((t) => (
+                <a key={t.id} className={`row task linked ${t.done ? 'is-done' : ''}`} href={t.url} target="_blank" rel="noopener noreferrer">
+                  <span className="task-check" aria-hidden><span className="box">{t.done && <Check />}</span></span>
+                  <span className="task-body">
+                    <span className="row-main">
+                      <span className="row-title">{t.title}</span>
+                      <span className="row-sub">{t.done ? `Hecho en ${t.app === 'axthletics' ? 'Axthletics' : 'Finax'}` : `Se marca solo al hacerlo en ${t.app === 'axthletics' ? 'Axthletics' : 'Finax'}`}</span>
+                    </span>
+                    <ExternalLink size={16} strokeWidth={1.9} className="row-trail-icon" aria-hidden />
+                  </span>
+                </a>
+              ))}
               {isNight && (
                 <div className={`row task ${nightWritten ? 'is-done' : ''}`} key={completionId('night', today)}>
                   <button type="button" className="task-check" aria-pressed={nightWritten} aria-label="La reflexión se marca sola al escribirla" onClick={() => go('night')}>

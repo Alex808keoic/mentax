@@ -9,6 +9,7 @@ import { completionId, DAY_NAME, dayProgress, streak, tasksOn } from '../plan/sc
 import { currentWeekGoals, paceOf, PACE_TEXT, timeLeft } from '../plan/review'
 import { weekdayAverages } from '../plan/week'
 import { localPhrase } from '../plan/phrases'
+import { extraFor, linkedTasksOn, type Links } from '../plan/links'
 import { addNightChat, applyPlanTitles, db, getMe, saveCookie, saveInsights, saveNightReply, setDirectness } from '../store/db'
 import type { AIErrorCode, AIRequestBody, AIResponse, ChatResult, PlanProposal, PlanResult, InsightsContext, NightResult, PastNight, PersonContext, RoutineContext, WeekGoalsResult, WeekResult, WeekStatsContext } from './contract'
 
@@ -71,16 +72,17 @@ async function requireMe(): Promise<Me> {
 }
 
 async function routineOf(today: DayKey): Promise<RoutineContext> {
-  const [tasks, completions, logs, objectives, reviews, night] = await Promise.all([db.tasks.toArray(), db.completions.toArray(), db.days.toArray(), db.objectives.toArray(), db.reviews.toArray(), db.nights.get(today)])
+  const [tasks, completions, logs, objectives, reviews, night, linksRow] = await Promise.all([db.tasks.toArray(), db.completions.toArray(), db.days.toArray(), db.objectives.toArray(), db.reviews.toArray(), db.nights.get(today), db.settings.get('links')])
+  const links = linksRow?.value as Links | undefined
   const done = new Set(completions.map((c) => c.id))
   const byDate = new Map(logs.map((l) => [l.date, l]))
   const semana = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6)).map((d) => {
-    if (d === today) return dayProgress(tasks, completions, today, { total: 1, done: night?.text.trim() ? 1 : 0 }).pct
+    if (d === today) return dayProgress(tasks, completions, today, extraFor(today, !!night?.text.trim(), links)).pct
     const log = byDate.get(d)
     return log && log.total > 0 ? Math.round((log.done / log.total) * 100) : null
   })
   return {
-    hoy: tasksOn(tasks, today).map((t) => ({ tarea: t.title, hecha: done.has(completionId(t.id, today)) })),
+    hoy: [...tasksOn(tasks, today).map((t) => ({ tarea: t.title, hecha: done.has(completionId(t.id, today)) })), ...linkedTasksOn(links, today).map((t) => ({ tarea: `${t.title} (en ${t.app === 'axthletics' ? 'Axthletics' : 'Finax'})`, hecha: t.done }))],
     semana,
     racha: streak(logs, today),
     objetivos: objectives

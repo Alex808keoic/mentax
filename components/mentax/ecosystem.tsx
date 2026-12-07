@@ -19,6 +19,7 @@ import { db } from '@/lib/store/db'
 import { dayKey } from '@/lib/dates'
 import { buildWeeklySnapshots } from '@/lib/ecosystem/snapshot'
 import { isEcosystemSharing, type EcosystemSharing } from '@/lib/ecosystem/sharing'
+import { pullLinks } from '@/lib/ecosystem/links-pull'
 import { deleteSharedData, ecosystemClient, hasEcosystemSignal, pushSnapshots, signInWithGoogle, signOutOfEcosystem, watchEcosystemSession } from '@/lib/ecosystem/client'
 import { mentaxSyncAdapter } from '@/lib/ecosystem/mentax-sync'
 import { markRestorePending, useCloudSync, type CloudSyncApi } from '@/lib/ecosystem/use-cloud-sync'
@@ -129,6 +130,23 @@ export function EcosystemProvider({ children }: { children: ReactNode }) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoKey, push])
+
+  // Con la sesión de AXIS, lo que comparten Axthletics y Finax (el entreno del día, los gastos) entra en el plan
+  // de hoy: al abrir, al volver a la app y cada minuto a la vista (D-028 de AXIS). No depende de lo que comparte Mentax.
+  const signedIn = !!session
+  useEffect(() => {
+    if (!signedIn) return
+    const pull = () => {
+      if (document.visibilityState === 'visible') void pullLinks().catch(() => {})
+    }
+    pull()
+    document.addEventListener('visibilitychange', pull)
+    const timer = window.setInterval(pull, PUSH_CHECK_MS)
+    return () => {
+      document.removeEventListener('visibilitychange', pull)
+      window.clearInterval(timer)
+    }
+  }, [signedIn])
 
   // Navega a Google; la sesión se recoge al volver (`hasEcosystemSignal` ve el `?code=`).
   const signIn = useCallback(() => signInWithGoogle(), [])
