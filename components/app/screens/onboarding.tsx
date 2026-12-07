@@ -116,7 +116,7 @@ export function Onboarding() {
       <section key={step} className={`onb-step ${anim}`}>
         {step === 0 && (
           <div className="onb-hello">
-            <div className="onb-logo" aria-hidden><span className="halo" /><span className="halo h2" /><b>M</b></div>
+            <div className="onb-logo" aria-hidden><span className="halo" /><span className="halo h2" /><img src="/mentax-cerebro.png" alt="" /></div>
             <h1>Hola, soy Mentax</h1>
             <p>Te ayudo a tener una rutina que te haga mejor, a conocerte de verdad y a ver la vida con otros ojos.</p>
             <span className="onb-pill">5 preguntas · unos 5 minutos</span>
@@ -210,7 +210,7 @@ export function Onboarding() {
 
         {step === 6 && (
           <div className="onb-center">
-            <div className="onb-spinner" aria-hidden><b>M</b></div>
+            <div className="onb-spinner" aria-hidden><img src="/mentax-cerebro.png" alt="" /></div>
             <h1>Preparando tu plan, {cleanName}…</h1>
             <div className="onb-checks" role="status">
               {CHECKS.map((label, i) => (

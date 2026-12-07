@@ -372,7 +372,7 @@ export function Commitment({ goals, onCommit, onDone, onBack }: { goals: string[
   }
 
   const covered = phase === 'full' || phase === 'leaving'
-  const scale = covered ? 14 : 1 + p * 13
+  const scale = covered ? 14 : p * 14
 
   return (
     <div className={`layer commitment ${phase === 'leaving' ? 'leaving' : ''}`} role="dialog" aria-modal="true" aria-label="Tu compromiso">

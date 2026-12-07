@@ -27,6 +27,8 @@ export function reflectionDate(today: string, now: Date = new Date()): string {
   return now.getHours() < 5 ? addDays(today, -1) : today
 }
 
+const MOOD_WORD: Record<number, string> = { 1: 'Día duro', 2: 'Regular', 3: 'Normal', 4: 'Buen día', 5: 'Gran día' }
+
 const draftKey = (date: string) => `mentax.draft.${date}`
 
 function readDraft(date: string): string {
@@ -267,8 +269,12 @@ export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: 
           <h2 className="section-title">Noches anteriores</h2>
           {past.map((n) => (
             <button key={n.date} type="button" className="past-night" onClick={() => openNight(n.date)}>
-              <span className="past-date">{shortDate(n.date)}</span>
+              <span className="past-top">
+                <span className="past-date">{shortDate(n.date)}</span>
+                {n.reply?.animo && <span className={`mood-dot m${n.reply.animo}`} aria-label={`Ánimo ${n.reply.animo} de 5`}>{MOOD_WORD[n.reply.animo]}</span>}
+              </span>
               <span className="past-text">{n.text}</span>
+              {n.reply?.frase && <span className="past-phrase">{n.reply.frase}</span>}
             </button>
           ))}
         </section>
