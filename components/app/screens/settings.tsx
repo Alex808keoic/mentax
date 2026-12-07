@@ -1,7 +1,9 @@
 'use client'
 
+import { Chips, Choice } from '../choices'
+import { BARRIERS, DAILY_MINUTES, ENERGIES, hasAbout, MOTIVATORS, OCCUPATIONS, STRENGTHS, STRUGGLES } from '@/lib/plan/profile'
 import { useEffect, useState } from 'react'
-import { Cloud, Download, History, Trash2, UserRound } from 'lucide-react'
+import { Cloud, Download, History, Sparkles, Trash2, UserRound } from 'lucide-react'
 import { AREA_IDS, AREA_LABEL, type AreaId, type Me } from '@/lib/model'
 import { clearAll, saveMe } from '@/lib/store/db'
 import { deleteLegacy, downloadText, exportAll, exportLegacy, hasLegacyData } from '@/lib/store/legacy'
@@ -10,12 +12,13 @@ import { DEFAULT_METRICS, MENTAX_METRICS, METRIC_LABELS, type MentaxMetric } fro
 import { useEcosystem } from '@/components/mentax/ecosystem'
 import { useBackLayer } from '@/lib/navigation/use-back'
 import { dayKey } from '@/lib/dates'
-import { readTheme, setTheme, THEME_LABEL, THEMES, type Theme } from '@/lib/theme'
+import { DEFAULT_THEME, readTheme, setTheme, THEME_LABEL, THEMES, type Theme } from '@/lib/theme'
 import { dayMonthOf } from '../format'
 import { Check, Chevron, Layer, Section } from '../ui'
 
-type View = 'root' | 'profile' | 'cloud' | 'legacy'
-const VIEW_TITLE: Record<View, string> = { root: 'Ajustes', profile: 'Perfil', cloud: 'AXIS y copia en la nube', legacy: 'Mentax anterior' }
+export type SettingsView = 'root' | 'profile' | 'about' | 'cloud' | 'legacy'
+type View = SettingsView
+const VIEW_TITLE: Record<View, string> = { root: 'Ajustes', profile: 'Perfil', about: 'Sobre ti', cloud: 'AXIS y copia en la nube', legacy: 'Mentax anterior' }
 const ICON = { size: 20, strokeWidth: 1.75, 'aria-hidden': true } as const
 
 /** Pide un segundo toque antes de algo que no se puede deshacer. Se desarma solo a los 5 s. */
@@ -92,6 +95,54 @@ function ProfileView({ me, notify, done }: { me: Me; notify: (m: string) => void
       </div>
       {changed && <button type="button" className="btn-primary" disabled={!valid} onClick={() => void save()}>Guardar cambios</button>}
     </>
+  )
+}
+
+/** Las respuestas de las preguntas iniciales, para cambiarlas (o contestarlas, si empezaste antes de que existieran). */
+function AboutView({ me, notify, done }: { me: Me; notify: (m: string) => void; done: () => void }) {
+  const [occupation, setOccupation] = useState(me.occupation)
+  const [energy, setEnergy] = useState(me.energy)
+  const [dailyMinutes, setDailyMinutes] = useState(me.dailyMinutes)
+  const [struggles, setStruggles] = useState<string[]>(me.struggles ?? [])
+  const [barriers, setBarriers] = useState<string[]>(me.barriers ?? [])
+  const [motivators, setMotivators] = useState<string[]>(me.motivators ?? [])
+  const [strengths, setStrengths] = useState<string[]>(me.strengths ?? [])
+  const [about, setAbout] = useState(me.about ?? '')
+  const draft = { occupation, energy, dailyMinutes, struggles, barriers, motivators, strengths, about: about.trim() }
+  const before = { occupation: me.occupation, energy: me.energy, dailyMinutes: me.dailyMinutes, struggles: me.struggles ?? [], barriers: me.barriers ?? [], motivators: me.motivators ?? [], strengths: me.strengths ?? [], about: me.about ?? '' }
+  const changed = JSON.stringify(draft) !== JSON.stringify(before)
+
+  const save = async () => {
+    await saveMe({ ...me, ...draft })
+    notify('Guardado. Mentax lo tendrá en cuenta.')
+    done()
+  }
+
+  return (
+    <div className="about-view">
+      <p className="lead">Lo que Mentax sabe de ti para prepararte el plan y hablarte como te ayuda. Cámbialo cuando quieras.</p>
+      <h3>¿A qué te dedicas?</h3>
+      <Choice options={OCCUPATIONS} value={occupation} onPick={setOccupation} />
+      <h3>¿Cuándo tienes más energía?</h3>
+      <Choice options={ENERGIES} value={energy} onPick={setEnergy} />
+      <h3>¿Cuánto tiempo al día para tu rutina?</h3>
+      <Choice options={DAILY_MINUTES} value={dailyMinutes} onPick={setDailyMinutes} />
+      <h3>¿Qué te está costando más ahora?</h3>
+      <Chips options={STRUGGLES} value={struggles} onChange={setStruggles} max={3} />
+      <h3>¿Qué te ha hecho dejar rutinas otras veces?</h3>
+      <Chips options={BARRIERS} value={barriers} onChange={setBarriers} max={3} />
+      <h3>¿Qué te mueve a seguir?</h3>
+      <Chips options={MOTIVATORS} value={motivators} onChange={setMotivators} max={3} />
+      <h3>¿En qué eres bueno?</h3>
+      <Chips options={STRENGTHS} value={strengths} onChange={setStrengths} max={4} />
+      <h3>Algo más sobre ti</h3>
+      <textarea className="onb-input onb-textarea" aria-label="Algo más sobre ti" value={about} onChange={(e) => setAbout(e.target.value)} placeholder="Algo que te importe, algo que estés pasando…" maxLength={600} rows={4} />
+      {changed && (
+        <div className="layer-foot">
+          <button type="button" className="btn-primary" onClick={() => void save()}>Guardar</button>
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -236,10 +287,10 @@ function LegacyView({ notify, gone }: { notify: (m: string) => void; gone: () =>
   )
 }
 
-export function SettingsScreen({ me, notify, onClose }: { me: Me; notify: (m: string) => void; onClose: () => void }) {
-  const [view, setView] = useState<View>('root')
+export function SettingsScreen({ me, notify, onClose, initialView = 'root' }: { me: Me; notify: (m: string) => void; onClose: () => void; initialView?: SettingsView }) {
+  const [view, setView] = useState<View>(initialView)
   const [legacy, setLegacy] = useState(false)
-  const [theme, setThemeState] = useState<Theme>('auto')
+  const [theme, setThemeState] = useState<Theme>(DEFAULT_THEME)
   const eco = useEcosystem()
   useEffect(() => {
     void hasLegacyData().then(setLegacy)
@@ -279,6 +330,11 @@ export function SettingsScreen({ me, notify, onClose }: { me: Me; notify: (m: st
                   <span className="row-main"><span className="row-title">Perfil</span><span className="row-sub">{me.name} · {me.age} años · {me.wake}–{me.sleep}</span></span>
                   <Chevron />
                 </button>
+                <button type="button" className="row" onClick={() => setView('about')}>
+                  <span className="row-lead"><Sparkles {...ICON} /></span>
+                  <span className="row-main"><span className="row-title">Sobre ti</span><span className="row-sub">{hasAbout(me) ? 'Lo que te cuesta y lo que te mueve' : 'Cuéntale más a Mentax · 1 minuto'}</span></span>
+                  <Chevron />
+                </button>
                 <button type="button" className="row" onClick={() => setView('cloud')}>
                   <span className="row-lead"><Cloud {...ICON} /></span>
                   <span className="row-main"><span className="row-title">AXIS y copia en la nube</span></span>
@@ -288,7 +344,7 @@ export function SettingsScreen({ me, notify, onClose }: { me: Me; notify: (m: st
               </div>
             </Section>
 
-            <Section title="Apariencia" foot={theme === 'auto' ? 'Clara u oscura según tengas el móvil.' : theme === 'light' ? 'Siempre en blanco, aunque el móvil esté en oscuro.' : 'Siempre en oscuro.'}>
+            <Section title="Apariencia" foot={theme === 'auto' ? 'Clara u oscura según tengas el móvil.' : theme === 'light' ? 'Siempre en blanco.' : 'Siempre en oscuro.'}>
               <div className="seg" role="radiogroup" aria-label="Apariencia">
                 {THEMES.map((t) => (
                   <button key={t} type="button" role="radio" className={theme === t ? 'on' : ''} aria-checked={theme === t} onClick={() => pickTheme(t)}>{THEME_LABEL[t]}</button>
@@ -320,6 +376,7 @@ export function SettingsScreen({ me, notify, onClose }: { me: Me; notify: (m: st
           </>
         )}
         {view === 'profile' && <ProfileView me={me} notify={notify} done={toRoot} />}
+        {view === 'about' && <AboutView me={me} notify={notify} done={initialView === 'about' ? onClose : toRoot} />}
         {view === 'cloud' && <CloudView notify={notify} />}
         {view === 'legacy' && <LegacyView notify={notify} gone={() => { setLegacy(false); toRoot() }} />}
       </div>

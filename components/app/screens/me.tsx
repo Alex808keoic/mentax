@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowUp, Check as CheckIcon, Settings } from 'lucide-react'
 import { addDays } from '@/lib/dates'
 import { localPatterns, reviewWeekFor, weeksSince } from '@/lib/plan/review'
+import { hasAbout, MOTIVATORS, STRENGTHS, STRUGGLES, type Option, type Profile } from '@/lib/plan/profile'
 import { AIUnavailableError, INSIGHTS_MIN_NIGHTS, insightsDue, refreshInsights } from '@/lib/ai/client'
 import type { DayLog, Night, WeekReview } from '@/lib/model'
 import type { AppData } from '../data'
@@ -95,7 +96,7 @@ function DaysMap({ days, today }: { days: DayLog[]; today: string }) {
   )
 }
 
-export function MeScreen({ data, openSettings, openReview, openPastReview }: { data: AppData; openSettings: () => void; openReview: (week: string) => void; openPastReview: (week: string) => void }) {
+export function MeScreen({ data, openSettings, openReview, openPastReview }: { data: AppData; openSettings: (view?: 'about') => void; openReview: (week: string) => void; openPastReview: (week: string) => void }) {
   const { me, nights, insights, reviews, days, today } = data
   const written = nights.filter((n) => n.text.trim()).length
   const [busy, setBusy] = useState(false)
@@ -130,7 +131,7 @@ export function MeScreen({ data, openSettings, openReview, openPastReview }: { d
 
   return (
     <div className="screen me">
-      <AppHeader right={<button type="button" className="round-btn" onClick={openSettings} aria-label="Ajustes y tus datos"><Settings size={19} strokeWidth={1.9} aria-hidden /></button>} />
+      <AppHeader right={<button type="button" className="round-btn" onClick={() => openSettings()} aria-label="Ajustes y tus datos"><Settings size={19} strokeWidth={1.9} aria-hidden /></button>} />
       <section className="me-hero">
         <div className="me-avatar" aria-hidden>{initial}</div>
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -138,6 +139,18 @@ export function MeScreen({ data, openSettings, openReview, openPastReview }: { d
           <p>{me.age} años · {weeksText(weeksSince(me.createdAt))}</p>
         </div>
       </section>
+
+      {!hasAbout(me) && (
+        <div className="list">
+          <button type="button" className="row accent" onClick={() => openSettings('about')}>
+            <span className="row-main">
+              <span className="row-title">Cuéntale más a Mentax</span>
+              <span className="row-sub">Qué te cuesta, qué te mueve, en qué eres bueno · 1 minuto</span>
+            </span>
+            <Chevron />
+          </button>
+        </div>
+      )}
 
       {dueWeek && (
         <div className="list">
@@ -151,7 +164,7 @@ export function MeScreen({ data, openSettings, openReview, openPastReview }: { d
         </div>
       )}
 
-      {(nights.some((n) => n.reply?.animo) || days.length > 0) && (
+      {(nights.filter((n) => n.reply?.animo).length >= 3 || days.filter((d) => d.total > 0).length >= 5) && (
         <Section title="Cómo vas">
           <MoodChart nights={nights} />
           <DaysMap days={days} today={today} />
@@ -194,6 +207,8 @@ export function MeScreen({ data, openSettings, openReview, openPastReview }: { d
         </div>
       )}
 
+      {!insights && hasAbout(me) && <ToldMe me={me} onEdit={() => openSettings('about')} />}
+
       {busy && <p className="fine center" role="status">Mentax está repasando tus noches…</p>}
       {error && !busy && <Notice text={error} action={written >= INSIGHTS_MIN_NIGHTS ? 'Reintentar' : undefined} onAction={() => void refresh()} />}
       {insights && !busy && written > insights.nights && (
@@ -223,5 +238,29 @@ export function MeScreen({ data, openSettings, openReview, openPastReview }: { d
         </Section>
       )}
     </div>
+  )
+}
+
+/** Mientras Mentax te conoce: lo que contaste al empezar, para que «Tú» no empiece vacío. */
+function ToldMe({ me, onEdit }: { me: Profile; onEdit: () => void }) {
+  const labels = (ids: string[] | undefined, options: readonly Option[]) => (ids ?? []).map((id) => options.find((o) => o.id === id)?.label).filter((l): l is string => !!l)
+  const groups = [
+    { title: 'Dices que eres', items: labels(me.strengths, STRENGTHS) },
+    { title: 'Te está costando', items: labels(me.struggles, STRUGGLES) },
+    { title: 'Te mueve', items: labels(me.motivators, MOTIVATORS) },
+  ].filter((g) => g.items.length > 0)
+  if (!groups.length) return null
+  return (
+    <Section title="Lo que me contaste" foot="Con esto Mentax prepara tu plan y te habla. Tus noches lo irán completando.">
+      <div className="card told">
+        {groups.map((g) => (
+          <div key={g.title}>
+            <span className="told-title">{g.title}</span>
+            <div className="told-tags">{g.items.map((t) => <span key={t}>{t}</span>)}</div>
+          </div>
+        ))}
+        <button type="button" className="btn-link" onClick={onEdit}>Cambiar</button>
+      </div>
+    </Section>
   )
 }

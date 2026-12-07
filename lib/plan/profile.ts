@@ -168,3 +168,8 @@ export function areaProposalsFor(me: Pick<Me, 'dailyMinutes'>, max = 3): number 
   const limit = me.dailyMinutes === '10' ? 1 : me.dailyMinutes === '25' ? 2 : max
   return Math.min(limit, max)
 }
+
+/** Ha contestado las preguntas de «Sobre ti» (quien empezó antes de que existieran, no). */
+export function hasAbout(me: Profile): boolean {
+  return !!(me.occupation || me.energy || me.dailyMinutes || me.struggles?.length)
+}

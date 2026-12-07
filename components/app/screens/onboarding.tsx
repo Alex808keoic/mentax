@@ -19,12 +19,12 @@ import {
   type DailyMinutes,
   type Energy,
   type Occupation,
-  type Option,
   type Support,
 } from '@/lib/plan/profile'
 import { FIRST_TASKS_MAX, finishOnboarding } from '@/lib/store/db'
 import { useBackLayer } from '@/lib/navigation/use-back'
 import { Check } from '../ui'
+import { Chips, Choice } from '../choices'
 import { useEcosystem } from '@/components/mentax/ecosystem'
 
 const AREA_ICON: Record<AreaId, string> = {
@@ -41,11 +41,11 @@ const AREA_ICON: Record<AreaId, string> = {
 
 /** Lo que hace Mentax, como en la bienvenida de Finax y Axthletics. */
 const INTRO_POINTS = [
-  { icon: CalendarCheck, title: 'Tu plan de cada día', text: 'Tareas pensadas para ti en mañana, tarde y noche, que cambian según cómo vas.' },
-  { icon: Moon, title: 'Tu reflexión de la noche', text: 'Cuentas tu día con tus palabras y Mentax te contesta como alguien que te conoce.' },
-  { icon: UserRound, title: 'Conocerte de verdad', text: 'Tus virtudes, lo que puedes mejorar y lo que se repite en tus días, sin adornos.' },
-  { icon: Target, title: 'Tus objetivos', text: 'Pasos concretos cada día y un repaso el domingo para ver cómo vas.' },
-  { icon: Lock, title: 'Tus datos, tuyos', text: 'Todo se guarda en tu móvil. Si entras con Google, también en tu cuenta.' },
+  { icon: CalendarCheck, title: 'Tu plan de cada día', text: 'Tareas para mañana, tarde y noche que cambian según cómo vas.' },
+  { icon: Moon, title: 'Tu reflexión de la noche', text: 'Cuentas tu día y Mentax te contesta como alguien que te conoce.' },
+  { icon: UserRound, title: 'Conocerte de verdad', text: 'Tus virtudes, lo que puedes mejorar y tus patrones, sin adornos.' },
+  { icon: Target, title: 'Tus objetivos', text: 'Un paso cada día y un repaso el domingo para ver cómo vas.' },
+  { icon: Lock, title: 'Tus datos, tuyos', text: 'Se guardan en tu móvil, y en tu cuenta si entras con Google.' },
 ]
 
 /** Las preguntas, por bloques. El bloque sale encima de cada una, como antetítulo. */
@@ -462,7 +462,7 @@ export function Onboarding() {
         {question === 'about' && (
           <Ask title={`¿Algo más que quieras que sepa de ti, ${cleanName}?`} sub="Lo que quieras: algo que te importe, algo que estés pasando… Solo lo usa Mentax para entenderte mejor.">
             <textarea className="onb-input onb-textarea" aria-label="Algo más sobre ti" value={about} onChange={(e) => setAbout(e.target.value)} placeholder="Por ejemplo: este año tengo selectividad y me agobio fácil" maxLength={600} rows={4} />
-            <p className="onb-note"><Sparkles size={14} strokeWidth={2} aria-hidden /> Se queda en tu móvil.</p>
+            <p className="onb-note"><Sparkles size={14} strokeWidth={2} aria-hidden /> Se guarda en tu móvil y solo sale para que Mentax te conteste; no se guarda en ningún servidor.</p>
           </Ask>
         )}
       </section>
@@ -483,44 +483,6 @@ function Ask({ title, sub, children }: { title: string; sub: string; children: R
       <h1>{title}</h1>
       <p className="onb-sub">{sub}</p>
       {children}
-    </>
-  )
-}
-
-/** Una sola opción, en tarjetas. */
-function Choice<T extends string>({ options, value, onPick }: { options: readonly Option<T>[]; value: T | undefined; onPick: (v: T) => void }) {
-  return (
-    <div className="onb-options" role="radiogroup">
-      {options.map((o, i) => (
-        <button key={o.id} type="button" role="radio" aria-checked={value === o.id} className={value === o.id ? 'on' : ''} style={{ animationDelay: `${0.1 + i * 0.04}s` }} onClick={() => onPick(o.id)}>
-          <span className="onb-option-text">
-            <b>{o.label}</b>
-            {o.sub && <span>{o.sub}</span>}
-          </span>
-          <span className="onb-radio" aria-hidden>{value === o.id && <Check size={11} />}</span>
-        </button>
-      ))}
-    </div>
-  )
-}
-
-/** Varias opciones, en fichas, hasta `max`. */
-function Chips({ options, value, onChange, max }: { options: readonly Option[]; value: string[]; onChange: (v: string[]) => void; max: number }) {
-  const full = value.length >= max
-  return (
-    <>
-      <div className="onb-chips">
-        {options.map((o, i) => {
-          const on = value.includes(o.id)
-          return (
-            <button key={o.id} type="button" aria-pressed={on} className={on ? 'on' : ''} disabled={!on && full} style={{ animationDelay: `${0.1 + i * 0.03}s` }} onClick={() => onChange(on ? value.filter((v) => v !== o.id) : [...value, o.id])}>
-              {on && <Check size={12} />}
-              {o.label}
-            </button>
-          )
-        })}
-      </div>
-      <p className="onb-hint">{value.length === 0 ? `Hasta ${max}` : `${value.length} de ${max}`}</p>
     </>
   )
 }

@@ -9,7 +9,7 @@ import { NightScreen, PastNight } from '@/components/app/screens/night'
 import { GoalsScreen } from '@/components/app/screens/goals'
 import { MeScreen } from '@/components/app/screens/me'
 import { PastReview, ReviewFlow } from '@/components/app/screens/review'
-import { SettingsScreen } from '@/components/app/screens/settings'
+import { SettingsScreen, type SettingsView } from '@/components/app/screens/settings'
 import { Onboarding } from '@/components/app/screens/onboarding'
 import { Layer } from '@/components/app/ui'
 import { weekTitle } from '@/components/app/format'
@@ -29,7 +29,7 @@ const HOME: Route = { tab: 'today' }
 const sameRoute = (a: Route, b: Route) => a.tab === b.tab
 
 /** Lo que se abre a pantalla completa por encima de las pestañas. */
-type LayerState = { kind: 'settings' } | { kind: 'review'; week: string } | { kind: 'night'; date: string } | { kind: 'pastReview'; week: string } | null
+type LayerState = { kind: 'settings'; view?: SettingsView } | { kind: 'review'; week: string } | { kind: 'night'; date: string } | { kind: 'pastReview'; week: string } | null
 
 /** Entre pestañas, la nueva entra desde su lado (globals.css). Sin View Transitions o con «reducir movimiento», sin animación. */
 function animateScreenChange({ from, to }: ScreenChange<Route>, update: () => void) {
@@ -114,12 +114,12 @@ export default function Page() {
     today: <Today data={data} notify={notify} go={go} openReview={openReview} />,
     night: <NightScreen data={data} go={go} openNight={(date) => setLayer({ kind: 'night', date })} />,
     goals: <GoalsScreen data={data} notify={notify} go={go} openReview={openReview} />,
-    me: <MeScreen data={data} openSettings={() => setLayer({ kind: 'settings' })} openReview={openReview} openPastReview={(week) => setLayer({ kind: 'pastReview', week })} />,
+    me: <MeScreen data={data} openSettings={(view?: SettingsView) => setLayer({ kind: 'settings', view })} openReview={openReview} openPastReview={(week) => setLayer({ kind: 'pastReview', week })} />,
   }[route.tab]
 
   const minor = data.me.age < 18
   let overlay: React.ReactNode = null
-  if (layer?.kind === 'settings') overlay = <SettingsScreen me={data.me} notify={notify} onClose={closeLayer} />
+  if (layer?.kind === 'settings') overlay = <SettingsScreen me={data.me} notify={notify} onClose={closeLayer} initialView={layer.view} />
   else if (layer?.kind === 'review') overlay = <ReviewFlow key={layer.week} data={data} week={layer.week} onClose={closeLayer} notify={notify} />
   else if (layer?.kind === 'night') {
     const night = data.nights.find((n) => n.date === layer.date)

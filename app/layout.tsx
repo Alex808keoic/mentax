@@ -26,10 +26,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   colorScheme: 'light dark',
-  themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#f4f5f7' },
-    { media: '(prefers-color-scheme: dark)', color: '#0e1113' },
-  ],
+  // Claro de serie; si eliges oscuro, la app lo cambia al abrir (lib/theme.ts).
+  themeColor: '#f1f5f6',
 }
 
 export default function RootLayout({

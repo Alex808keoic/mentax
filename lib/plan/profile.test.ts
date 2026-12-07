@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { areaProposalsFor, firstTasksFor, profileLines } from './profile'
+import { areaProposalsFor, firstTasksFor, hasAbout, profileLines } from './profile'
 
 describe('las respuestas iniciales', () => {
   it('llegan a la IA como frases, solo lo respondido', () => {
@@ -18,5 +18,11 @@ describe('las respuestas iniciales', () => {
     assert.equal(firstTasksFor({}), 4)
     assert.equal(areaProposalsFor({ dailyMinutes: '25' }), 2)
     assert.equal(areaProposalsFor({}), 3)
+  })
+
+  it('sabe si quien empezó antes ya contestó «Sobre ti»', () => {
+    assert.equal(hasAbout({}), false)
+    assert.equal(hasAbout({ struggles: [] }), false)
+    assert.equal(hasAbout({ energy: 'morning' }), true)
   })
 })

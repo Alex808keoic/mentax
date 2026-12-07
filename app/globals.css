@@ -447,7 +447,6 @@ button.cookie:active:not(:disabled) { background: var(--fill); }
 
 /* â”€â”€ Preguntas iniciales â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .onb { flex: 1; display: flex; flex-direction: column; padding: calc(16px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom)); min-height: 100dvh; }
-.onb-top { display: flex; align-items: center; gap: 12px; margin: 0 -10px 28px; }
 .onb-bar { flex: 1; height: 4px; border-radius: 9px; background: var(--fill); overflow: hidden; }
 .onb-bar i { display: block; height: 100%; border-radius: inherit; background: var(--brand); transition: width .5s var(--ease-out); }
 .onb-count { font-size: 13px; font-weight: 500; color: var(--text-3); min-width: 40px; text-align: right; font-variant-numeric: tabular-nums; padding-right: 10px; }
@@ -510,10 +509,6 @@ button.cookie:active:not(:disabled) { background: var(--fill); }
 .onb-done-badge { width: 56px; height: 56px; border-radius: 50%; background: var(--brand-fill); display: grid; place-items: center; animation: pop .5s var(--spring); }
 .onb-preview { margin: 4px 0 auto; }
 .onb-done .btn-primary { margin-top: 20px; }
-.onb-nav { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding-top: 16px; }
-.onb-next { width: 56px; height: 56px; border: 0; border-radius: 50%; background: var(--brand-strong); color: var(--brand-ink); display: grid; place-items: center; transition: transform 120ms var(--ease-out), opacity 150ms ease; }
-.onb-next:active:not(:disabled) { transform: scale(.92); }
-.onb-next:disabled { opacity: .3; }
 
 /* â”€â”€ Ayuda (no depende de la IA) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .crisis-card { border: 1px solid color-mix(in srgb, var(--danger) 25%, transparent); background: color-mix(in srgb, var(--danger) 6%, var(--surface)); border-radius: var(--r-surface); padding: 16px; }
@@ -609,7 +604,6 @@ html[data-nav='left']::view-transition-new(mentax-screen) { animation-name: tab-
 .btn-primary:disabled { box-shadow: none; }
 .btn-secondary, .btn-ghost, .notice button { border-radius: 999px; }
 .btn-ghost { background: var(--surface); }
-.onb-next { box-shadow: var(--shadow-action); }
 .seg { border-radius: 14px; }
 .seg button { border-radius: 11px; }
 .onb-horizons { border-radius: 14px; }
@@ -651,7 +645,7 @@ html[data-nav='left']::view-transition-new(mentax-screen) { animation-name: tab-
 .onb h1 { font-weight: 800; letter-spacing: -.03em; text-wrap: balance; }
 .onb-sub { margin: -4px 0 10px; text-wrap: pretty; }
 
-.onb-intro { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 24px 0; }
+.onb-intro { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 8px 0; }
 .onb-intro.from-right { animation: from-right .4s var(--ease-out); }
 .onb-intro.from-left { animation: from-left .4s var(--ease-out); }
 .onb-hello { flex: none; gap: 0; }
@@ -659,13 +653,13 @@ html[data-nav='left']::view-transition-new(mentax-screen) { animation-name: tab-
 .onb-hello .onb-logo img { width: 64px; height: 64px; }
 .onb-hello h1 { margin-bottom: 12px; }
 .onb-what h1 { margin-bottom: 8px; }
-.onb-points { list-style: none; margin: 18px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-.onb-points li { display: flex; align-items: flex-start; gap: 14px; padding: 14px 16px; background: var(--surface); border-radius: 20px; box-shadow: var(--shadow-card); animation: rise .4s var(--ease-out) both; }
+.onb-points { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.onb-points li { display: flex; align-items: center; gap: 12px; padding: 11px 14px; background: var(--surface); border-radius: 20px; box-shadow: var(--shadow-card); animation: rise .4s var(--ease-out) both; }
 .onb-points li:nth-child(2) { animation-delay: .05s; } .onb-points li:nth-child(3) { animation-delay: .1s; } .onb-points li:nth-child(4) { animation-delay: .15s; } .onb-points li:nth-child(5) { animation-delay: .2s; }
-.onb-point-icon { flex: none; width: 40px; height: 40px; border-radius: 14px; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand-strong); }
+.onb-point-icon { flex: none; width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand-strong); }
 .onb-points li > span:last-child { display: flex; flex-direction: column; gap: 2px; }
 .onb-points b { font-size: 15px; font-weight: 700; }
-.onb-points li span span { font-size: 13px; line-height: 1.4; color: var(--text-2); }
+.onb-points li span span { font-size: 12.5px; line-height: 1.35; color: var(--text-2); }
 
 .onb-foot { flex: none; display: flex; flex-direction: column; gap: 8px; padding-top: 20px; }
 .onb-foot .btn-primary { width: 100%; min-height: 54px; gap: 8px; }
@@ -700,4 +694,20 @@ html[data-nav='left']::view-transition-new(mentax-screen) { animation-name: tab-
 .onb-moods button.on .face { filter: none; transform: scale(1.12); }
 
 .onb-textarea { min-height: 120px; padding: 14px 16px; line-height: 1.5; resize: none; font-family: inherit; }
-.onb-note svg { vertical-align: -2px; margin-right: 2px; color: var(--brand-strong); }
+.onb-note svg { display: inline; vertical-align: -2px; margin-right: 2px; color: var(--brand-strong); }
+/* El botón de seguir, siempre a la vista aunque la pregunta sea larga. */
+.onb-foot { position: sticky; bottom: 0; z-index: 2; margin: 0 -24px calc(-24px - env(safe-area-inset-bottom)); padding: 16px 24px calc(20px + env(safe-area-inset-bottom)); background: linear-gradient(to bottom, transparent, var(--page) 22px); }
+
+/* «Sobre ti» en Ajustes: las mismas opciones que al empezar. */
+.about-view { display: flex; flex-direction: column; gap: 10px; padding-bottom: 8px; }
+.about-view .lead { margin: 0 0 6px; }
+.about-view h3 { margin: 14px 0 2px; font-size: 15px; font-weight: 700; letter-spacing: -.01em; }
+.about-view .onb-hint { display: none; }
+
+/* «Lo que me contaste», en Tú. */
+.card.told { display: flex; flex-direction: column; gap: 14px; }
+.told-title { display: block; margin-bottom: 6px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); }
+.told-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.told-tags span { padding: 5px 11px; border-radius: 999px; background: var(--brand-soft); color: var(--brand-strong); font-size: 13px; font-weight: 600; }
+.card.told .btn-link { align-self: flex-start; padding: 0; min-height: 32px; }
+.onb-intro ~ .onb-foot { position: static; margin: 0; padding: 20px 0 0; background: none; }
