@@ -14,9 +14,14 @@ const TAB_ICON = { today: Sun, night: Moon, goals: Target, me: User }
 export const ICON = { size: 20, strokeWidth: 1.75 } as const
 
 export function BottomNav({ active, onPick }: { active: Tab; onPick: (tab: Tab) => void }) {
+  const index = TABS.indexOf(active)
   return (
     <nav className="bottom-nav" aria-label="Secciones">
       <div className="bottom-nav-row">
+        {/* Pastilla que se desliza hasta la pestaña activa, detrás de su icono (como Finax y Axthletics). */}
+        <span className="nav-pill-track" aria-hidden style={{ width: `${100 / TABS.length}%`, transform: `translateX(${index * 100}%)` }}>
+          <span className="nav-pill" />
+        </span>
         {TABS.map((tab) => {
           const Icon = TAB_ICON[tab]
           const on = tab === active
@@ -32,15 +37,23 @@ export function BottomNav({ active, onPick }: { active: Tab; onPick: (tab: Tab) 
   )
 }
 
-/** El cerebro y el nombre: solo arriba de Hoy, discreto. */
-export function BrandLine() {
+/** Cabecera de la familia AXIS: el cerebro y «mentax» a la izquierda (como el logo de Finax y Axthletics) y un botón redondo a la derecha. */
+export function AppHeader({ right }: { right?: ReactNode }) {
   return (
-    <span className="brand-line">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/mentax-cerebro.png" alt="" aria-hidden />
-      <span>mentax</span>
-    </span>
+    <header className="app-header">
+      <span className="wordmark">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/mentax-cerebro.png" alt="" aria-hidden />
+        <span>mentax</span>
+      </span>
+      {right}
+    </header>
   )
+}
+
+/** Tu inicial en un círculo: lleva a «Tú». */
+export function AvatarButton({ name, onClick }: { name: string; onClick: () => void }) {
+  return <button type="button" className="round-btn" onClick={onClick} aria-label="Ir a Tú">{(name.trim() || 'M').charAt(0).toUpperCase()}</button>
 }
 
 /** Un bloque con título y, debajo, su contenido (normalmente una lista agrupada). */

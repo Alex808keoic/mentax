@@ -8,7 +8,7 @@ import { AIUnavailableError, INSIGHTS_MIN_NIGHTS, insightsDue, refreshInsights }
 import type { DayLog, Night, WeekReview } from '@/lib/model'
 import type { AppData } from '../data'
 import { weekTitle } from '../format'
-import { Chevron, Notice, Section } from '../ui'
+import { AppHeader, Chevron, Notice, Section } from '../ui'
 
 function weeksText(n: number): string {
   if (n === 0) return 'con Mentax desde esta semana'
@@ -129,13 +129,13 @@ export function MeScreen({ data, openSettings, openReview, openPastReview }: { d
 
   return (
     <div className="screen me">
+      <AppHeader right={<button type="button" className="round-btn" onClick={openSettings} aria-label="Ajustes y tus datos"><Settings size={19} strokeWidth={1.9} aria-hidden /></button>} />
       <section className="me-hero">
         <div className="me-avatar" aria-hidden>{initial}</div>
         <div style={{ flex: 1, minWidth: 0 }}>
           <h1>{me.name}</h1>
           <p>{me.age} años · {weeksText(weeksSince(me.createdAt))}</p>
         </div>
-        <button type="button" className="icon-btn" onClick={openSettings} aria-label="Ajustes y tus datos"><Settings size={22} strokeWidth={1.75} aria-hidden /></button>
       </section>
 
       {dueWeek && (

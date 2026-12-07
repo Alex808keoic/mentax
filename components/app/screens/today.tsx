@@ -11,7 +11,7 @@ import type { AppData } from '../data'
 import { longDate } from '../format'
 import { FortuneCookie } from '../cookie'
 import { TaskSheet } from '../task-sheet'
-import { BrandLine, Check, Chevron, Flame, Ring, Section, tick, type Tab } from '../ui'
+import { AppHeader, AvatarButton, Check, Chevron, Flame, Ring, Section, tick, type Tab } from '../ui'
 
 /** Debajo del nombre, solo lo que aporta: tu descripción o el objetivo al que te acerca. */
 function subOf(task: Task): string {
@@ -73,8 +73,8 @@ export function Today({ data, notify, go, openReview }: { data: AppData; notify:
 
   return (
     <div className="screen today">
+      <AppHeader right={<AvatarButton name={me?.name ?? ''} onClick={() => go('me')} />} />
       <div className="title-block">
-        <BrandLine />
         <p className="kicker">{longDate(today)}</p>
         <h1>Hola{me?.name ? `, ${me.name}` : ''}</h1>
         <p className="lead">{leadLine(progress.done, progress.total)}</p>

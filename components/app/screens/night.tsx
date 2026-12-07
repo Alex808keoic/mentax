@@ -9,7 +9,7 @@ import { saveNightText } from '@/lib/store/db'
 import type { AppData } from '../data'
 import { longDate, paragraphs, shortDate } from '../format'
 import { ArrowUp } from 'lucide-react'
-import { Chevron, CrisisCard, MentaxHead, Notice, Section, type Tab } from '../ui'
+import { AppHeader, AvatarButton, Chevron, CrisisCard, MentaxHead, Notice, Section, type Tab } from '../ui'
 
 const MINUTE_OPTIONS: { value: NightMinutes; label: string }[] = [
   { value: 2, label: '2 min' },
@@ -186,6 +186,7 @@ export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: 
 
   return (
     <div className="screen night">
+      <AppHeader right={<AvatarButton name={me?.name ?? ''} onClick={() => go('me')} />} />
       <div className="title-block">
         <p className="kicker">{date === data.today ? longDate(date) : `${longDate(date)} · anoche`}</p>
         <h1>{hasText && !editing ? 'Tu noche' : '¿Cómo ha ido hoy?'}</h1>

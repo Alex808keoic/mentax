@@ -1,27 +1,27 @@
-@import 'tailwindcss';
+﻿@import 'tailwindcss';
 
-/* ════════════════════════════════════════════════════════════
-   Mentax · sistema de diseño v3
+/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+   Mentax Â· sistema de diseÃ±o v3
    Un solo color de marca: el turquesa del cerebro (#18b0c0).
    Escala de texto 28 / 20 / 17 / 15 / 13 / 12. Espacios de 4 en 4.
    Radios: 12 superficies, 10 controles, 20 hojas. Sin sombras salvo
    lo que flota. Claro y oscuro (sigue al sistema).
-   ════════════════════════════════════════════════════════════ */
+   â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
 :root {
   color-scheme: light dark;
 
   /* Marca */
-  --brand: #18b0c0;            /* gráficos: anillos, barras, iconos activos */
+  --brand: #18b0c0;            /* grÃ¡ficos: anillos, barras, iconos activos */
   --brand-fill: #12a3b3;       /* casillas marcadas (icono blanco encima) */
   --brand-strong: #0a7f8b;     /* botones y texto en turquesa (contraste AA) */
   --brand-ink: #ffffff;        /* texto sobre --brand-strong */
-  --brand-soft: #e5f6f8;       /* fondos tintados, con mucha moderación */
+  --brand-soft: #e5f6f8;       /* fondos tintados, con mucha moderaciÃ³n */
 
   /* Neutros */
   --ink: #111418;
   --text-2: #5f6670;           /* secundario */
   --text-3: #7b828b;           /* terciario: solo datos de apoyo */
-  --page: #f4f5f7;
+  --page: #f1f5f6;            /* canvas tintado de turquesa, como Finax (verde) y Axthletics (azul) */
   --surface: #ffffff;
   --raised: #ffffff;           /* la pieza elegida de un segmentado */
   --fill: #eceef1;             /* controles sin elegir */
@@ -41,19 +41,23 @@
   --mood-4: #3fb68b;
   --mood-5: #18b0c0;
 
-  --r-surface: 12px;
-  --r-ctl: 10px;
-  --r-sheet: 20px;
+  --r-surface: 20px;
+  --r-ctl: 14px;
+  --r-sheet: 28px;
+  --shadow-card: 0 1px 2px rgb(16 32 36 / .04), 0 6px 18px rgb(16 32 36 / .05);
+  --shadow-action: 0 8px 18px -6px rgb(10 127 139 / .45);
   --ease-out: cubic-bezier(.2, .8, .2, 1);
   --sheet-ease: cubic-bezier(.2, .9, .3, 1);
   --spring: cubic-bezier(.3, 1.4, .5, 1);
 }
 
-/* Oscuro: el del sistema (salvo que elijas «Claro» en Ajustes) o el elegido a mano. */
+/* Oscuro: el del sistema (salvo que elijas Â«ClaroÂ» en Ajustes) o el elegido a mano. */
 :root[data-theme='light'] { color-scheme: light; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     color-scheme: dark;
+    --shadow-card: none;
+    --shadow-action: none;
     --brand: #2cc3d3;
     --brand-fill: #22b6c6;
     --brand-strong: #2cc3d3;
@@ -78,6 +82,8 @@
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
+  --shadow-card: none;
+  --shadow-action: none;
   --brand: #2cc3d3;
   --brand-fill: #22b6c6;
   --brand-strong: #2cc3d3;
@@ -109,12 +115,12 @@ button:disabled { cursor: default; }
 ::placeholder { color: var(--text-3); opacity: 1; }
 .num { font-variant-numeric: tabular-nums; }
 
-/* ── Armazón ─────────────────────────────────────────────── */
+/* â”€â”€ ArmazÃ³n â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .app-shell { min-height: 100dvh; display: flex; justify-content: center; }
 .phone-frame { position: relative; display: flex; flex-direction: column; flex: none; width: min(100%, 430px); min-height: 100dvh; background: var(--page); overflow: clip; }
 .screen { flex: 1; display: flex; flex-direction: column; gap: 32px; padding: calc(20px + env(safe-area-inset-top)) 20px 32px; view-transition-name: mentax-screen; }
 
-/* Título grande de cada pestaña */
+/* TÃ­tulo grande de cada pestaÃ±a */
 .title-block { display: flex; flex-direction: column; gap: 4px; }
 .title-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
 .kicker { margin: 0; font-size: 13px; font-weight: 500; color: var(--text-2); }
@@ -125,7 +131,7 @@ button:disabled { cursor: default; }
 .brand-line img { width: 24px; height: 24px; object-fit: contain; }
 .brand-line span { font-size: 16px; font-weight: 700; letter-spacing: -.03em; }
 
-/* ── Secciones y listas agrupadas ────────────────────────── */
+/* â”€â”€ Secciones y listas agrupadas â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .section { display: flex; flex-direction: column; gap: 10px; }
 .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 0 4px; }
 .section-head h2 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
@@ -167,7 +173,7 @@ button.row:active:not(:disabled), a.row:active { background: var(--fill); }
 .task-body { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; border: 0; background: transparent; text-align: left; padding: 0 16px 0 0; color: inherit; transition: background-color 120ms ease; }
 .task-body:active { background: var(--fill); }
 
-/* ── Botones ─────────────────────────────────────────────── */
+/* â”€â”€ Botones â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 50px; width: 100%; padding: 0 20px; border: 0; border-radius: 12px; background: var(--brand-strong); color: var(--brand-ink); font-size: 16px; font-weight: 600; letter-spacing: -.01em; transition: transform 120ms var(--ease-out), opacity 150ms ease, filter 150ms ease; }
 .btn-primary:active:not(:disabled) { transform: scale(.985); filter: brightness(.92); }
 .btn-primary:disabled { opacity: .35; }
@@ -189,8 +195,8 @@ button.row:active:not(:disabled), a.row:active { background: var(--fill); }
 .fine { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-3); }
 .center { text-align: center; }
 
-/* ── Selectores ──────────────────────────────────────────── */
-/* Una sola opción: control segmentado. */
+/* â”€â”€ Selectores â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+/* Una sola opciÃ³n: control segmentado. */
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 3px; border-radius: var(--r-ctl); background: var(--fill); }
 .seg button { min-height: 38px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--text-2); font-size: 14px; font-weight: 500; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease; }
 .seg button.on { background: var(--raised); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(17, 20, 24, .1), 0 0 0 .5px rgba(17, 20, 24, .05); }
@@ -205,7 +211,7 @@ button.row:active:not(:disabled), a.row:active { background: var(--fill); }
 .day-btn { width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; background: var(--fill); color: var(--text-2); font-size: 13px; font-weight: 600; transition: background-color 150ms ease, color 150ms ease; }
 .day-btn.on { background: var(--brand-strong); color: var(--brand-ink); }
 
-/* ── Campos ──────────────────────────────────────────────── */
+/* â”€â”€ Campos â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .field { display: flex; flex-direction: column; gap: 8px; }
 .field > span:first-child { font-size: 13px; font-weight: 500; color: var(--text-2); padding: 0 2px; }
 .field > span:first-child em { font-style: normal; color: var(--text-3); }
@@ -221,7 +227,7 @@ button.row:active:not(:disabled), a.row:active { background: var(--fill); }
 .stepper input { width: 96px; text-align: center; }
 .stepper .value { min-width: 72px; text-align: center; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
 
-/* ── Barra de abajo ──────────────────────────────────────── */
+/* â”€â”€ Barra de abajo â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .bottom-nav { position: sticky; bottom: 0; z-index: 6; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid var(--hair); background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: saturate(1.6) blur(16px); -webkit-backdrop-filter: saturate(1.6) blur(16px); view-transition-name: mentax-nav; }
 .bottom-nav-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .bottom-nav button { display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 48px; padding-top: 4px; border: 0; background: transparent; color: var(--text-3); font-size: 11px; font-weight: 500; transition: color 150ms ease; }
@@ -229,7 +235,7 @@ button.row:active:not(:disabled), a.row:active { background: var(--fill); }
 .nav-icon { display: grid; place-items: center; height: 24px; }
 .phone-frame:has(.sheet-backdrop) .bottom-nav, .phone-frame:has(.layer) .bottom-nav { display: none; }
 
-/* ── Avisos ──────────────────────────────────────────────── */
+/* â”€â”€ Avisos â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .toast { position: fixed; left: 50%; bottom: calc(88px + env(safe-area-inset-bottom)); z-index: 30; width: min(calc(100% - 40px), 390px); transform: translateX(-50%); padding: 13px 16px; border-radius: 12px; background: #1d2226; color: #fff; font-size: 14px; line-height: 1.4; box-shadow: 0 10px 30px rgba(0, 0, 0, .22); animation: toast-in .32s var(--spring); view-transition-name: mentax-toast; }
 .offline-notice { position: sticky; top: 0; z-index: 15; display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0; padding: calc(6px + env(safe-area-inset-top)) 12px 6px; background: var(--fill); color: var(--text-2); font-size: 12px; font-weight: 600; }
 .loading { display: flex; align-items: center; gap: 10px; color: var(--text-2); font-size: 14px; padding: 40px 0; justify-content: center; }
@@ -237,7 +243,7 @@ button.row:active:not(:disabled), a.row:active { background: var(--fill); }
 .notice { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px 12px 16px; border-radius: var(--r-surface); background: var(--surface); border: 1px solid var(--hair); font-size: 14px; line-height: 1.45; color: var(--text-2); }
 .notice button { flex: none; min-height: 36px; padding: 0 14px; border: 0; border-radius: 8px; background: var(--fill); color: var(--ink); font-weight: 600; font-size: 14px; }
 
-/* ── Hoy ─────────────────────────────────────────────────── */
+/* â”€â”€ Hoy â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .today-stats { display: grid; grid-template-columns: 1fr 1fr; background: var(--surface); border: 1px solid var(--hair); border-radius: var(--r-surface); }
 .today-stat { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
 .today-stat + .today-stat { border-left: 1px solid var(--sep); }
@@ -267,7 +273,7 @@ button.cookie:active:not(:disabled) { background: var(--fill); }
 .cookie-open .cookie-text > span { font-size: 12px; color: var(--text-3); font-weight: 500; }
 .cookie-phrase { margin: 0; font-size: 15px; line-height: 1.45; font-weight: 600; color: var(--ink); }
 
-/* ── Hojas ───────────────────────────────────────────────── */
+/* â”€â”€ Hojas â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .sheet-backdrop { position: fixed; inset: 0; z-index: 20; display: flex; justify-content: center; background: var(--scrim); animation: fade .2s ease-out; }
 .sheet-dismiss { position: absolute; inset: 0; border: 0; background: transparent; cursor: default; }
 .sheet { position: absolute; bottom: 0; width: min(100%, 430px); max-height: 92dvh; overflow-y: auto; background: var(--surface); border-radius: var(--r-sheet) var(--r-sheet) 0 0; padding: 8px 20px calc(24px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 20px; box-shadow: 0 -8px 30px rgba(0, 0, 0, .12); animation: sheet-up .34s var(--sheet-ease); }
@@ -279,7 +285,7 @@ button.cookie:active:not(:disabled) { background: var(--fill); }
 .sheet .btn-danger { margin-top: -12px; }
 .sheet .input, .sheet .field input, .sheet .field textarea { background: var(--fill); }
 
-/* ── Capas a pantalla completa ───────────────────────────── */
+/* â”€â”€ Capas a pantalla completa â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .layer { position: fixed; top: 0; bottom: 0; left: max(0px, calc(50% - 215px)); right: max(0px, calc(50% - 215px)); z-index: 20; display: flex; flex-direction: column; background: var(--page); animation: layer-in .34s var(--sheet-ease); }
 .layer-head { display: grid; grid-template-columns: 40px 1fr 40px; align-items: center; gap: 4px; padding: calc(8px + env(safe-area-inset-top)) 10px 4px; }
 .layer-head h2 { margin: 0; text-align: center; font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -287,7 +293,7 @@ button.cookie:active:not(:disabled) { background: var(--fill); }
 .layer-body::-webkit-scrollbar { display: none; }
 .layer-foot { position: relative; z-index: 1; margin-top: -20px; padding: 20px 20px calc(14px + env(safe-area-inset-bottom)); background: linear-gradient(to bottom, transparent, var(--page) 20px); display: flex; flex-direction: column; gap: 4px; }
 
-/* ── Reflexión ───────────────────────────────────────────── */
+/* â”€â”€ ReflexiÃ³n â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .write { display: flex; flex-direction: column; gap: 12px; }
 .write-paper { background: var(--surface); border: 1px solid var(--hair); border-radius: var(--r-surface); padding: 16px 16px 12px; display: flex; flex-direction: column; gap: 10px; transition: border-color 150ms ease; }
 .write-paper:focus-within { border-color: color-mix(in srgb, var(--brand) 55%, transparent); }
@@ -337,7 +343,7 @@ button.cookie:active:not(:disabled) { background: var(--fill); }
 .mood.m5 { --mood-c: var(--mood-5); }
 .past-night-view, .past-review { display: flex; flex-direction: column; gap: 24px; }
 
-/* ── Objetivos ───────────────────────────────────────────── */
+/* â”€â”€ Objetivos â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .objective { padding-right: 12px; }
 .objective-main { flex: 1; min-width: 0; display: flex; align-items: center; border: 0; background: transparent; padding: 0; text-align: left; color: inherit; align-self: stretch; }
 .objective-progress { flex: none; position: relative; width: 40px; height: 40px; display: grid; place-items: center; }
@@ -356,7 +362,7 @@ button.cookie:active:not(:disabled) { background: var(--fill); }
 .card-text { margin: 0; font-size: 14px; line-height: 1.55; color: var(--text-2); }
 .card > b { font-size: 15px; font-weight: 600; }
 
-/* ── Tú ──────────────────────────────────────────────────── */
+/* â”€â”€ TÃº â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .me-hero { display: flex; align-items: center; gap: 16px; }
 .me-avatar { flex: none; width: 60px; height: 60px; border-radius: 50%; background: var(--brand-soft); color: var(--brand-strong); display: grid; place-items: center; font-size: 24px; font-weight: 700; }
 .me-hero h1 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -.025em; line-height: 1.15; }
@@ -388,7 +394,7 @@ button.cookie:active:not(:disabled) { background: var(--fill); }
 .trait-icon.improve { background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); }
 .list.traits { --sep-inset: 56px; }
 
-/* ── Repaso del domingo ──────────────────────────────────── */
+/* â”€â”€ Repaso del domingo â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .review-head { display: flex; align-items: center; gap: 12px; padding: calc(8px + env(safe-area-inset-top)) 20px 4px 10px; }
 .review-steps { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
 .review-steps i { height: 4px; border-radius: 9px; background: var(--fill); transition: background-color .3s ease; }
@@ -414,7 +420,7 @@ button.cookie:active:not(:disabled) { background: var(--fill); }
 .chart-note i:first-child { margin-left: 0; }
 .chart-note i.low { background: color-mix(in srgb, var(--brand) 40%, var(--fill)); }
 
-/* ── El compromiso con la huella ─────────────────────────── */
+/* â”€â”€ El compromiso con la huella â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .commitment { background: var(--page); overflow: hidden; transition: transform .85s cubic-bezier(.7, 0, .25, 1); }
 .commitment.leaving { transform: translateY(-104%); }
 .commit-back { position: absolute; top: calc(8px + env(safe-area-inset-top)); left: 10px; z-index: 3; }
@@ -436,10 +442,10 @@ button.cookie:active:not(:disabled) { background: var(--fill); }
 .commit-done h2 { margin: 0; font-size: 30px; font-weight: 700; letter-spacing: -.02em; }
 .commit-done p { margin: 0; font-size: 15px; line-height: 1.55; opacity: .85; }
 
-/* ── Ajustes ─────────────────────────────────────────────── */
+/* â”€â”€ Ajustes â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .settings { display: flex; flex-direction: column; gap: 28px; }
 
-/* ── Preguntas iniciales ─────────────────────────────────── */
+/* â”€â”€ Preguntas iniciales â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .onb { flex: 1; display: flex; flex-direction: column; padding: calc(16px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom)); min-height: 100dvh; }
 .onb-top { display: flex; align-items: center; gap: 12px; margin: 0 -10px 28px; }
 .onb-bar { flex: 1; height: 4px; border-radius: 9px; background: var(--fill); overflow: hidden; }
@@ -509,7 +515,7 @@ button.cookie:active:not(:disabled) { background: var(--fill); }
 .onb-next:active:not(:disabled) { transform: scale(.92); }
 .onb-next:disabled { opacity: .3; }
 
-/* ── Ayuda (no depende de la IA) ─────────────────────────── */
+/* â”€â”€ Ayuda (no depende de la IA) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .crisis-card { border: 1px solid color-mix(in srgb, var(--danger) 25%, transparent); background: color-mix(in srgb, var(--danger) 6%, var(--surface)); border-radius: var(--r-surface); padding: 16px; }
 .crisis-card > b { display: block; font-size: 15px; font-weight: 600; margin-bottom: 6px; }
 .crisis-card > p { margin: 0 0 8px; font-size: 14px; line-height: 1.55; color: var(--text-2); }
@@ -518,7 +524,7 @@ button.cookie:active:not(:disabled) { background: var(--fill); }
 .crisis-line em { font-style: normal; font-weight: 600; font-size: 15px; color: var(--danger); }
 .crisis-line small { font-size: 13px; color: var(--text-2); }
 
-/* ── Movimiento ──────────────────────────────────────────── */
+/* â”€â”€ Movimiento â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 ::view-transition-group(root) { animation: none; }
 ::view-transition-old(root) { display: none; }
 ::view-transition-new(root) { animation: none; }
@@ -551,7 +557,7 @@ html[data-nav='left']::view-transition-new(mentax-screen) { animation-name: tab-
 @keyframes commit-pulse { 0% { transform: scale(1); opacity: .55; } 100% { transform: scale(1.7); opacity: 0; } }
 @keyframes commit-pop { 0% { transform: scale(.6); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
 
-/* ── En el ordenador: el móvil, con marco fino ───────────── */
+/* â”€â”€ En el ordenador: el mÃ³vil, con marco fino â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 @media (min-width: 640px) {
   .app-shell { align-items: center; height: 100dvh; padding: 24px 0; }
   .phone-frame { height: min(calc(100dvh - 48px), 860px); min-height: 0; width: auto; aspect-ratio: 74.5 / 155.7; border-radius: 32px; border: 1px solid var(--hair); box-shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 24px 64px rgba(17, 20, 24, .14); overflow: hidden; }
@@ -572,3 +578,49 @@ html[data-nav='left']::view-transition-new(mentax-screen) { animation-name: tab-
   *, ::before, ::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
+
+/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+   Familia AXIS (D-077 de Axthletics): lo que comparten Finax,
+   Axthletics y Mentax para reconocerse como del mismo pack.
+   Cada una con su color; la estructura, la misma.
+   â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
+
+/* Cabecera: el logo con el nombre en minÃºscula, y un botÃ³n redondo a la derecha. */
+.app-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: -12px; }
+.wordmark { display: flex; align-items: center; gap: 8px; }
+.wordmark img { width: 28px; height: 28px; object-fit: contain; }
+.wordmark span { font-size: 20px; font-weight: 800; letter-spacing: -.035em; color: var(--ink); }
+.round-btn { flex: none; width: 40px; height: 40px; margin-right: -2px; border: 1px solid var(--hair); border-radius: 50%; background: var(--surface); color: var(--ink); display: grid; place-items: center; font-size: 14px; font-weight: 700; box-shadow: var(--shadow-card); transition: transform 130ms var(--ease-out); }
+.round-btn:active { transform: scale(.94); }
+.round-btn.brand { background: var(--brand-strong); color: var(--brand-ink); border-color: transparent; box-shadow: var(--shadow-action); }
+
+/* AntetÃ­tulo en mayÃºsculas y en el color de la app; tÃ­tulos en extranegrita. */
+.title-block .kicker, .review .kicker, .commit-intro .kicker, .past-night-view > .kicker { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--brand-strong); }
+.title-block h1, .page-title, .me-hero h1, .review-title, .onb h1, .commit-intro h1 { font-weight: 800; letter-spacing: -.03em; }
+.title-block { gap: 6px; }
+.section-head h2 { font-size: 17px; font-weight: 800; letter-spacing: -.02em; }
+.sheet-head h2 { font-weight: 800; }
+
+/* Tarjetas blancas, muy redondeadas, con sombra suave sobre el canvas. */
+.list, .card, .chart-card, .today-stats, .cookie, .stat-strip, .my-night, .write-paper, .empty, .notice, .onb-time, .onb-areas button, .onb-goal-row, .onb-logo, .crisis-line { border-color: var(--hair); box-shadow: var(--shadow-card); }
+
+/* Botones en pÃ­ldora; el principal, con la sombra de su color. */
+.btn-primary { border-radius: 999px; box-shadow: var(--shadow-action); font-weight: 700; }
+.btn-primary:disabled { box-shadow: none; }
+.btn-secondary, .btn-ghost, .notice button { border-radius: 999px; }
+.btn-ghost { background: var(--surface); }
+.onb-next { box-shadow: var(--shadow-action); }
+.seg { border-radius: 14px; }
+.seg button { border-radius: 11px; }
+.onb-horizons { border-radius: 14px; }
+.onb-horizons button { border-radius: 11px; }
+
+/* Barra de abajo: la pastilla que se desliza hasta la pestaÃ±a activa. */
+.bottom-nav { padding-top: 8px; }
+.bottom-nav-row { position: relative; }
+.nav-pill-track { position: absolute; left: 0; top: 0; display: flex; justify-content: center; pointer-events: none; transition: transform 380ms cubic-bezier(.34, 1.36, .64, 1); }
+.nav-pill { width: 56px; height: 30px; margin-top: -3px; border-radius: 999px; background: var(--brand-soft); }
+.bottom-nav button { position: relative; padding-top: 0; color: var(--text-2); font-weight: 600; }
+.bottom-nav button .nav-icon { height: 24px; color: var(--text-3); transition: color 200ms ease, transform 200ms var(--ease-out); }
+.bottom-nav button.active { color: var(--brand-strong); font-weight: 700; }
+.bottom-nav button.active .nav-icon { color: var(--brand-strong); transform: scale(1.06); }

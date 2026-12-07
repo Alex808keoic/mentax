@@ -9,7 +9,7 @@ import { setObjectiveDone, stepObjective, toggleWeekGoal } from '@/lib/store/db'
 import type { AppData } from '../data'
 import { dayMonth, dayMonthOf } from '../format'
 import { ObjectiveSheet } from '../objective-sheet'
-import { Check, Chevron, Ring, Section, tick, type Tab } from '../ui'
+import { AppHeader, AvatarButton, Check, Chevron, Ring, Section, tick, type Tab } from '../ui'
 
 type SheetState = { objective?: Objective } | null
 
@@ -18,8 +18,8 @@ function dueText(o: Objective, today: string): string {
   return `${o.kind === 'count' ? 'Hasta el' : 'Antes del'} ${dayMonth(o.due)} · ${timeLeft(o.due, today)}`
 }
 
-export function GoalsScreen({ data, notify, openReview }: { data: AppData; notify: (m: string) => void; go: (tab: Tab) => void; openReview: (week: string) => void }) {
-  const { today, objectives, reviews, tasks } = data
+export function GoalsScreen({ data, notify, go, openReview }: { data: AppData; notify: (m: string) => void; go: (tab: Tab) => void; openReview: (week: string) => void }) {
+  const { today, me, objectives, reviews, tasks } = data
   const [tab, setTab] = useState<Horizon>('short')
   const [sheet, setSheet] = useState<SheetState>(null)
   const weekGoals = currentWeekGoals(today, reviews)
@@ -48,10 +48,11 @@ export function GoalsScreen({ data, notify, openReview }: { data: AppData; notif
 
   return (
     <div className="screen goals">
+      <AppHeader right={<AvatarButton name={me?.name ?? ''} onClick={() => go('me')} />} />
       <div className="title-row">
         <h1 className="page-title">Objetivos</h1>
-        <button type="button" className="icon-btn brand" onClick={() => setSheet({})} aria-label="Añadir objetivo">
-          <Plus size={26} strokeWidth={2} aria-hidden />
+        <button type="button" className="round-btn brand" onClick={() => setSheet({})} aria-label="Añadir objetivo">
+          <Plus size={22} strokeWidth={2.4} aria-hidden />
         </button>
       </div>
 
