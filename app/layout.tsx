@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from 'next'
 import { Plus_Jakarta_Sans } from 'next/font/google'
 import { EcosystemProvider } from '@/components/mentax/ecosystem'
 import { ServiceWorkerRegistrar } from '@/components/service-worker'
+import { THEME_BOOT } from '@/lib/theme'
 import './globals.css'
 
 // Plus Jakarta Sans: la fuente de la familia AXIS, la misma que Finax y Axthletics.
@@ -37,8 +38,9 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="es" className={jakarta.variable}>
+    <html lang="es" className={jakarta.variable} suppressHydrationWarning>
       <body className="antialiased">
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
         <EcosystemProvider>{children}</EcosystemProvider>
         {process.env.NODE_ENV === 'production' && <Analytics />}
         <ServiceWorkerRegistrar />

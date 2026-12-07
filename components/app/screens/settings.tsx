@@ -10,6 +10,7 @@ import { DEFAULT_METRICS, MENTAX_METRICS, METRIC_LABELS, type MentaxMetric } fro
 import { useEcosystem } from '@/components/mentax/ecosystem'
 import { useBackLayer } from '@/lib/navigation/use-back'
 import { dayKey } from '@/lib/dates'
+import { readTheme, setTheme, THEME_LABEL, THEMES, type Theme } from '@/lib/theme'
 import { dayMonthOf } from '../format'
 import { Check, Chevron, Layer, Section } from '../ui'
 
@@ -238,10 +239,16 @@ function LegacyView({ notify, gone }: { notify: (m: string) => void; gone: () =>
 export function SettingsScreen({ me, notify, onClose }: { me: Me; notify: (m: string) => void; onClose: () => void }) {
   const [view, setView] = useState<View>('root')
   const [legacy, setLegacy] = useState(false)
+  const [theme, setThemeState] = useState<Theme>('auto')
   const eco = useEcosystem()
   useEffect(() => {
     void hasLegacyData().then(setLegacy)
+    setThemeState(readTheme())
   }, [])
+  const pickTheme = (t: Theme) => {
+    setThemeState(t)
+    setTheme(t)
+  }
   const toRoot = () => setView('root')
   useBackLayer(view !== 'root', toRoot)
 
@@ -278,6 +285,14 @@ export function SettingsScreen({ me, notify, onClose }: { me: Me; notify: (m: st
                   <span className="row-trail">{accountValue}</span>
                   <Chevron />
                 </button>
+              </div>
+            </Section>
+
+            <Section title="Apariencia" foot={theme === 'auto' ? 'Clara u oscura según tengas el móvil.' : theme === 'light' ? 'Siempre en blanco, aunque el móvil esté en oscuro.' : 'Siempre en oscuro.'}>
+              <div className="seg" role="radiogroup" aria-label="Apariencia">
+                {THEMES.map((t) => (
+                  <button key={t} type="button" role="radio" className={theme === t ? 'on' : ''} aria-checked={theme === t} onClick={() => pickTheme(t)}>{THEME_LABEL[t]}</button>
+                ))}
               </div>
             </Section>
 

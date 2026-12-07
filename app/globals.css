@@ -49,8 +49,11 @@
   --spring: cubic-bezier(.3, 1.4, .5, 1);
 }
 
+/* Oscuro: el del sistema (salvo que elijas «Claro» en Ajustes) o el elegido a mano. */
+:root[data-theme='light'] { color-scheme: light; }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
     --brand: #2cc3d3;
     --brand-fill: #22b6c6;
     --brand-strong: #2cc3d3;
@@ -72,6 +75,29 @@
     --warn: #e9a23b;
     --danger: #f06a6a;
   }
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --brand: #2cc3d3;
+  --brand-fill: #22b6c6;
+  --brand-strong: #2cc3d3;
+  --brand-ink: #052a2f;
+  --brand-soft: rgba(44, 195, 211, .14);
+  --ink: #eef1f3;
+  --text-2: #9aa3ab;
+  --text-3: #7d868e;
+  --page: #0e1113;
+  --surface: #171b1e;
+  --raised: #2e3438;
+  --fill: #22272b;
+  --fill-press: #2b3135;
+  --hair: rgba(255, 255, 255, .07);
+  --sep: rgba(255, 255, 255, .07);
+  --box: #4a5257;
+  --scrim: rgba(0, 0, 0, .55);
+  --success: #34c48a;
+  --warn: #e9a23b;
+  --danger: #f06a6a;
 }
 
 * { box-sizing: border-box; }
@@ -536,7 +562,10 @@ html[data-nav='left']::view-transition-new(mentax-screen) { animation-name: tab-
   .layer { position: absolute; left: 0; right: 0; }
 }
 @media (min-width: 640px) and (prefers-color-scheme: dark) {
-  html, body { background: #070909; }
+  html:not([data-theme='light']), html:not([data-theme='light']) body { background: #070909; }
+}
+@media (min-width: 640px) {
+  html[data-theme='dark'], html[data-theme='dark'] body { background: #070909; }
 }
 
 @media (prefers-reduced-motion: reduce) {
