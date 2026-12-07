@@ -1,10 +1,11 @@
 'use client'
 
+import { dayKey } from '@/lib/dates'
 import { useEffect, useMemo, useState } from 'react'
 import { ExternalLink, Plus } from 'lucide-react'
 import { MOMENTS, MOMENT_LABEL, type Moment, type Task } from '@/lib/model'
 import { completionId, dayProgress, streak, tasksOn } from '@/lib/plan/schedule'
-import { extraFor, linkedTasksOn } from '@/lib/plan/links'
+import { extraFor, linkedTasksOn, withoutCovered } from '@/lib/plan/links'
 import { currentWeekGoals, reviewForGoalsOf, reviewWeekFor } from '@/lib/plan/review'
 import { ensureCookie } from '@/lib/ai/client'
 import { openCookie, toggleDone, toggleWeekGoal } from '@/lib/store/db'
@@ -53,15 +54,16 @@ export function Today({ data, notify, go, openReview }: { data: AppData; notify:
     if (!cookie) void ensureCookie(today)
   }, [cookie, today])
 
-  const dueWeek = reviewWeekFor(today, reviews)
+  const dueWeek = reviewWeekFor(today, reviews, me ? dayKey(new Date(me.createdAt)) : undefined)
   const weekGoals = currentWeekGoals(today, reviews)
   const weekReview = reviewForGoalsOf(today, reviews)
 
   const nightWritten = !!nights.find((n) => n.date === today)?.text.trim()
-  const list = useMemo(() => tasksOn(tasks, today), [tasks, today])
+  const shown = useMemo(() => withoutCovered(tasks, data.links, today), [tasks, data.links, today])
+  const list = useMemo(() => tasksOn(shown, today), [shown, today])
   const doneIds = useMemo(() => new Set(completions.filter((c) => c.date === today).map((c) => c.taskId)), [completions, today])
   const linked = useMemo(() => linkedTasksOn(data.links, today), [data.links, today])
-  const progress = dayProgress(tasks, completions, today, extraFor(today, nightWritten, data.links))
+  const progress = dayProgress(shown, completions, today, extraFor(today, nightWritten, data.links))
   const run = streak(days, today)
   const pct = progress.pct ?? 0
 

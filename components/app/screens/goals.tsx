@@ -1,5 +1,6 @@
 'use client'
 
+import { dayKey } from '@/lib/dates'
 import { useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { HORIZONS, HORIZON_LABEL, HORIZON_RANGE, type Horizon, type Objective } from '@/lib/model'
@@ -24,7 +25,7 @@ export function GoalsScreen({ data, notify, go, openReview }: { data: AppData; n
   const [sheet, setSheet] = useState<SheetState>(null)
   const weekGoals = currentWeekGoals(today, reviews)
   const weekReview = reviewForGoalsOf(today, reviews)
-  const dueWeek = reviewWeekFor(today, reviews)
+  const dueWeek = reviewWeekFor(today, reviews, me ? dayKey(new Date(me.createdAt)) : undefined)
   const active = objectives.filter((o) => o.status === 'active')
   const done = objectives.filter((o) => o.status === 'done').sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0))
   const shown = active.filter((o) => o.horizon === tab)

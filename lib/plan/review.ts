@@ -10,10 +10,12 @@ import { weekdayAverages } from './week'
  * La semana (su lunes) que toca repasar hoy, o null. El domingo se repasa la semana que acaba; si se
  * olvidó, el lunes todavía se puede repasar la anterior. Si ya está hecho (con compromiso), no toca.
  */
-export function reviewWeekFor(today: DayKey, reviews: readonly Pick<WeekReview, 'weekStart' | 'committedAt'>[]): DayKey | null {
+export function reviewWeekFor(today: DayKey, reviews: readonly Pick<WeekReview, 'weekStart' | 'committedAt'>[], since?: DayKey): DayKey | null {
   const idx = weekdayIndex(today)
   const week = idx === 6 ? weekStart(today) : idx === 0 ? addDays(weekStart(today), -7) : null
   if (!week) return null
+  // Sin repaso de una semana que no has vivido con Mentax (empezaste el domingo o después).
+  if (since && since > addDays(week, 5)) return null
   const done = reviews.find((r) => r.weekStart === week)?.committedAt
   return done ? null : week
 }

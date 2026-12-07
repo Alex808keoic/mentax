@@ -3,7 +3,7 @@
  * tus gastos. Mentax no los guarda como tareas: salen en su plan y se marcan solos según lo que haces en la
  * otra app. Funciones puras; la lectura de la nube está en `lib/ecosystem/links-pull.ts`.
  */
-import type { DayKey, Moment } from '../model'
+import type { DayKey, Moment, Task } from '../model'
 
 export const AXTHLETICS_URL = 'https://axthletics-app.vercel.app'
 export const FINAX_URL = 'https://finax-app.vercel.app'
@@ -48,4 +48,22 @@ export function linkedTasksOn(links: Links | null | undefined, date: DayKey): Li
 export function extraFor(date: DayKey, nightWritten: boolean, links: Links | null | undefined): { total: number; done: number } {
   const linked = linkedTasksOn(links, date)
   return { total: 1 + linked.length, done: (nightWritten ? 1 : 0) + linked.filter((t) => t.done).length }
+}
+
+/**
+ * Quita del plan lo que ya cubre la otra app, para no tener lo mismo dos veces: la tarea de Mentax de apuntar
+ * los gastos si Finax está conectada, y la propuesta de deporte del día si hoy toca entreno en Axthletics.
+ * Las tareas tuyas no se tocan nunca.
+ */
+export function withoutCovered<T extends Pick<Task, 'origin' | 'templateId' | 'area' | 'once'>>(tasks: readonly T[], links: Links | null | undefined, date: DayKey): T[] {
+  const linked = linkedTasksOn(links, date)
+  const finax = linked.some((t) => t.id === 'link:finax')
+  const training = linked.some((t) => t.id === 'link:training')
+  if (!finax && !training) return [...tasks]
+  return tasks.filter((t) => {
+    if (t.origin === 'mine') return true
+    if (finax && t.templateId === 'money-expenses') return false
+    if (training && t.once === date && t.area === 'sport') return false
+    return true
+  })
 }

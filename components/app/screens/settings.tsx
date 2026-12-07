@@ -132,7 +132,7 @@ function CloudView({ notify }: { notify: (m: string) => void }) {
 
   if (!signedIn) {
     return (
-      <Section foot="Con tu cuenta de Google tienes una copia de Mentax en la nube (la recuperas en cualquier móvil) y, si quieres, compartes tus números con AXIS.">
+      <Section foot="Con tu cuenta de Google tienes una copia de Mentax en la nube (la recuperas en cualquier móvil) y, si quieres, compartes tus números con AXIS. Con la misma cuenta en Axthletics y Finax, tu entreno del día y apuntar tus gastos salen en Hoy y se marcan solos.">
         <button type="button" className="btn-primary" disabled={busy} onClick={() => void signIn()}>Entrar con Google</button>
       </Section>
     )

@@ -8,7 +8,7 @@
 import Dexie, { type Table } from 'dexie'
 import { ALL_DAYS, completionId, dayProgress } from '../plan/schedule'
 import { areaNote, firstTaskFor, proposeDay, type ProposalHistory } from '../plan/proposals'
-import { extraFor, type Links } from '../plan/links'
+import { extraFor, withoutCovered, type Links } from '../plan/links'
 import type { AreaId, ChatLine, Completion, Horizon, Cookie, DayKey, DayLog, Insights, Me, Moment, Night, NightMinutes, NightReply, Objective, Task, WeekReview } from '../model'
 
 export interface SettingRow {
@@ -101,16 +101,17 @@ export async function finishOnboarding(input: { name: string; age: number; wake:
 // ── El plan del día ─────────────────────────────────────
 
 /** Lo que cuenta sin ser una tarea: la reflexión de la noche (se marca sola al escribirla) y lo de Axthletics y Finax. */
-async function extraOf(date: DayKey): Promise<{ total: number; done: number }> {
+async function extraOf(date: DayKey): Promise<{ total: number; done: number; links: Links | undefined }> {
   const [night, links] = await Promise.all([db.nights.get(date), db.settings.get('links')])
-  return extraFor(date, !!night?.text.trim(), links?.value as Links | undefined)
+  const value = links?.value as Links | undefined
+  return { ...extraFor(date, !!night?.text.trim(), value), links: value }
 }
 
 /** Recalcula y guarda cómo va el día (para el % de días pasados y la racha). */
 export async function refreshDay(date: DayKey): Promise<void> {
   await db.transaction('rw', [db.tasks, db.completions, db.days, db.nights, db.settings], async () => {
     const [tasks, completions, extra, log] = await Promise.all([db.tasks.toArray(), db.completions.where('date').equals(date).toArray(), extraOf(date), db.days.get(date)])
-    const { done, total } = dayProgress(tasks, completions, date, extra)
+    const { done, total } = dayProgress(withoutCovered(tasks, extra.links, date), completions, date, extra)
     await db.days.put({ date, done, total, proposed: log?.proposed ?? false, updatedAt: Date.now() })
   })
 }

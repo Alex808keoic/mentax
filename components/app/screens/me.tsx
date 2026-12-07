@@ -1,5 +1,6 @@
 'use client'
 
+import { dayKey } from '@/lib/dates'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUp, Check as CheckIcon, Settings } from 'lucide-react'
 import { addDays } from '@/lib/dates'
@@ -100,7 +101,7 @@ export function MeScreen({ data, openSettings, openReview, openPastReview }: { d
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const tried = useRef(false)
-  const dueWeek = reviewWeekFor(today, reviews)
+  const dueWeek = reviewWeekFor(today, reviews, me ? dayKey(new Date(me.createdAt)) : undefined)
   const patterns = [...(insights?.patrones ?? []), ...localPatterns(days)].slice(0, 5)
   const done = reviews.filter((r) => r.committedAt)
 
