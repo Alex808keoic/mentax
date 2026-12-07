@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { greeting } from '@/lib/dates'
 import { MOMENTS, MOMENT_LABEL, type Moment, type Task } from '@/lib/model'
 import { completionId, dayProgress, daysText, streak, tasksOn } from '@/lib/plan/schedule'
 import { localPhrase } from '@/lib/plan/phrases'
@@ -9,7 +8,7 @@ import { db, openCookie, saveCookie, toggleDone } from '@/lib/store/db'
 import type { AppData } from '../data'
 import { FortuneCookie } from '../cookie'
 import { TaskSheet } from '../task-sheet'
-import { Check, Flame, Ring, Tag, type Tab, type TagKind } from '../ui'
+import { AppHeader, Check, Flame, Ring, Tag, type Tab, type TagKind } from '../ui'
 
 const TAG_OF: Record<Task['origin'], TagKind> = { mine: 'mine', mentax: 'mentax', goal: 'goal' }
 
@@ -24,7 +23,17 @@ function metaOf(task: Task): string {
   return task.desc || (task.once ? 'Solo hoy' : daysText(task.days))
 }
 
-type SheetState = { task?: Task; moment?: Moment } | null
+/** La frase bajo el saludo, según cómo va el día (como «Hoy, sin forzar.» en Axthletics). */
+function leadLine(pct: number, done: number, total: number): { bold: string; rest: string } {
+  const hour = new Date().getHours()
+  if (total > 0 && done >= total) return { bold: 'Día completo.', rest: 'Lo has hecho todo. Disfruta del resto del día.' }
+  if (pct >= 50) return { bold: 'Vas muy bien.', rest: `Llevas ${done} de ${total}: ya cuenta para tu racha.` }
+  if (done > 0) return { bold: 'Ya estás en marcha.', rest: `Llevas ${done} de ${total}. Con la mitad, el día cuenta para tu racha.` }
+  if (hour >= 21 || hour < 6) return { bold: 'Aún estás a tiempo.', rest: 'Haz algo pequeño y escribe tu reflexión.' }
+  return { bold: 'Hoy, paso a paso.', rest: 'Empieza por lo fácil y deja que te arrastre.' }
+}
+
+type SheetState ={ task?: Task; moment?: Moment } | null
 
 export function Today({ data, notify, go }: { data: AppData; notify: (m: string) => void; go: (tab: Tab) => void }) {
   const { today, me, tasks, completions, days, nights, cookie } = data
@@ -44,16 +53,17 @@ export function Today({ data, notify, go }: { data: AppData; notify: (m: string)
   const progress = dayProgress(tasks, completions, today, { total: 1, done: nightWritten ? 1 : 0 })
   const run = streak(days, today)
   const pct = progress.pct ?? 0
+  const lead = leadLine(pct, progress.done, progress.total)
 
   return (
     <div className="screen today">
-      <header className="screen-head">
-        <div>
-          <p className="kicker">{shortDate(today)}</p>
-          <h1>{greeting()}{me?.name ? `, ${me.name}` : ''}</h1>
-        </div>
-        <button type="button" className="avatar" onClick={() => go('me')} aria-label="Ir a Tú">{(me?.name || 'M').charAt(0).toUpperCase()}</button>
-      </header>
+      <AppHeader name={me?.name ?? ''} onProfile={() => go('me')} />
+
+      <div className="hero">
+        <p className="hero-date">{shortDate(today)}</p>
+        <h1>Hola{me?.name ? `, ${me.name}` : ''}</h1>
+        <p className="hero-line"><b>{lead.bold}</b> {lead.rest}</p>
+      </div>
 
       <FortuneCookie phrase={cookie?.phrase ?? null} opened={!!cookie?.openedAt} onOpen={() => void openCookie(today)} />
 

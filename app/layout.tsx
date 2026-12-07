@@ -1,11 +1,12 @@
 import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
-import { Inter } from 'next/font/google'
+import { Plus_Jakarta_Sans } from 'next/font/google'
 import { EcosystemProvider } from '@/components/mentax/ecosystem'
 import { ServiceWorkerRegistrar } from '@/components/service-worker'
 import './globals.css'
 
-const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' })
+// Plus Jakarta Sans: la fuente de la familia AXIS, la misma que Finax y Axthletics.
+const jakarta = Plus_Jakarta_Sans({ subsets: ['latin'], variable: '--font-jakarta', display: 'swap' })
 
 export const metadata: Metadata = {
   title: 'Mentax',
@@ -33,7 +34,7 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="es" className={inter.variable}>
+    <html lang="es" className={jakarta.variable}>
       <body className="antialiased">
         <EcosystemProvider>{children}</EcosystemProvider>
         {process.env.NODE_ENV === 'production' && <Analytics />}

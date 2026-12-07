@@ -16,15 +16,42 @@ function TabIcon({ tab }: { tab: Tab }) {
 }
 
 export function BottomNav({ active, onPick }: { active: Tab; onPick: (tab: Tab) => void }) {
+  const index = TABS.indexOf(active)
   return (
     <nav className="bottom-nav" aria-label="Secciones">
-      {TABS.map((tab) => (
-        <button key={tab} type="button" className={tab === active ? 'active' : ''} aria-current={tab === active ? 'page' : undefined} onClick={() => onPick(tab)}>
-          <TabIcon tab={tab} />
-          {TAB_LABEL[tab]}
-        </button>
-      ))}
+      <div className="bottom-nav-row">
+        {/* Pastilla que se desliza hasta la pestaña activa, detrás de su icono (como Finax y Axthletics). */}
+        <span className="nav-pill-track" aria-hidden style={{ width: `${100 / TABS.length}%`, transform: `translateX(${index * 100}%)` }}>
+          <span className="nav-pill" />
+        </span>
+        {TABS.map((tab) => (
+          <button key={tab} type="button" className={tab === active ? 'active' : ''} aria-current={tab === active ? 'page' : undefined} onClick={() => onPick(tab)}>
+            <span className="nav-icon"><TabIcon tab={tab} /></span>
+            {TAB_LABEL[tab]}
+          </button>
+        ))}
+      </div>
     </nav>
+  )
+}
+
+/** Logo y nombre, arriba de cada pestaña: como Finax y Axthletics. */
+export function Brand() {
+  return (
+    <span className="brand">
+      <img className="brand-mark" src="/mentax-cerebro.png" alt="" aria-hidden />
+      <span className="brand-name">mentax</span>
+    </span>
+  )
+}
+
+/** Cabecera común: logo a la izquierda y tu inicial a la derecha (lleva a «Tú»). */
+export function AppHeader({ name, onProfile }: { name: string; onProfile?: () => void }) {
+  return (
+    <header className="app-header">
+      <Brand />
+      <button type="button" className="avatar" onClick={onProfile} aria-label="Ir a Tú">{(name || 'M').charAt(0).toUpperCase()}</button>
+    </header>
   )
 }
 
@@ -58,19 +85,19 @@ export function Sheet({ label, onClose, children }: { label: string; onClose: ()
 }
 
 /** Anillo de progreso (0–100). */
-export function Ring({ pct, size = 52, stroke = 6, label }: { pct: number; size?: number; stroke?: number; label: string }) {
+export function Ring({ pct, size = 40, stroke = 5, label }: { pct: number; size?: number; stroke?: number; label: string }) {
   const r = (size - stroke) / 2
   const c = 2 * Math.PI * r
   const filled = (Math.max(0, Math.min(100, pct)) / 100) * c
   return (
-    <svg className="ring" width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={label}>
+    <svg className="progress-ring" width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={label}>
       <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#ece9fb" strokeWidth={stroke} />
       <circle className="ring-value" cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#7560ee" strokeWidth={stroke} strokeLinecap="round" strokeDasharray={`${filled} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
     </svg>
   )
 }
 
-export function Flame({ size = 26 }: { size?: number }) {
+export function Flame({ size = 20 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden fill="none" stroke="#d9751e" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-7 1 1 2 2 3 2 0-2-1-3 0-5z" />
@@ -78,7 +105,7 @@ export function Flame({ size = 26 }: { size?: number }) {
   )
 }
 
-export function Check({ size = 16 }: { size?: number }) {
+export function Check({ size = 13 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
       <path d="M5 12l5 5 9-10" />

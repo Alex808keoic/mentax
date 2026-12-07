@@ -41,7 +41,11 @@ class MentaxAppDB extends Dexie {
 }
 
 export const db = new MentaxAppDB()
-export const newId = () => crypto.randomUUID()
+/** Id único. `crypto.randomUUID` solo existe con https o localhost; probando por la wifi (http) se usa la alternativa. */
+export const newId = (): string =>
+  typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}-${Math.random().toString(36).slice(2, 10)}`
 
 // ── Quién eres ──────────────────────────────────────────
 

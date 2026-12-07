@@ -8,7 +8,7 @@ type Phase = 'closed' | 'cracking' | 'open'
 function CookieArt({ phase }: { phase: Phase }) {
   const cracking = phase === 'cracking'
   return (
-    <svg className={`cookie-art ${cracking ? 'is-cracking' : ''}`} width="130" height="104" viewBox="0 0 500 400" aria-hidden>
+    <svg className={`cookie-art ${cracking ? 'is-cracking' : ''}`} width="84" height="67" viewBox="0 0 500 400" aria-hidden>
       <defs>
         <linearGradient id="ckFace" x1="0.15" y1="0.05" x2="0.75" y2="1"><stop offset="0" stopColor="#f9d98f" /><stop offset="0.5" stopColor="#eeb352" /><stop offset="1" stopColor="#cf8a30" /></linearGradient>
         <linearGradient id="ckBack" x1="0.2" y1="0" x2="0.8" y2="1"><stop offset="0" stopColor="#f0bd62" /><stop offset="1" stopColor="#c47d27" /></linearGradient>
@@ -46,7 +46,7 @@ function CookieArt({ phase }: { phase: Phase }) {
 /** Las dos mitades rotas, pequeñas, encima de la frase. */
 function BrokenCookie() {
   return (
-    <svg width="64" height="44" viewBox="0 0 560 380" aria-hidden>
+    <svg width="52" height="36" viewBox="0 0 560 380" aria-hidden>
       <g transform="translate(-30 10) rotate(-14 300 330)">
         <path d="M212 40 C140 30 70 92 58 170 C50 232 120 302 332 340 C318 300 306 255 300 212 C290 145 255 82 212 40 Z" fill="#b06a22" />
         <path d="M216 54 C152 48 92 104 84 176 C78 226 140 290 322 324 C311 290 302 252 297 214 C287 150 255 92 216 54 Z" fill="#eeb85c" />
