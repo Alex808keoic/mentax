@@ -3,8 +3,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { MOMENTS, MOMENT_LABEL, type Moment, type Task } from '@/lib/model'
 import { completionId, dayProgress, daysText, streak, tasksOn } from '@/lib/plan/schedule'
-import { localPhrase } from '@/lib/plan/phrases'
-import { db, openCookie, saveCookie, toggleDone } from '@/lib/store/db'
+import { currentWeekGoals, reviewForGoalsOf, reviewWeekFor } from '@/lib/plan/review'
+import { ensureCookie } from '@/lib/ai/client'
+import { openCookie, toggleDone, toggleWeekGoal } from '@/lib/store/db'
 import type { AppData } from '../data'
 import { FortuneCookie } from '../cookie'
 import { TaskSheet } from '../task-sheet'
@@ -35,17 +36,18 @@ function leadLine(pct: number, done: number, total: number): { bold: string; res
 
 type SheetState ={ task?: Task; moment?: Moment } | null
 
-export function Today({ data, notify, go }: { data: AppData; notify: (m: string) => void; go: (tab: Tab) => void }) {
-  const { today, me, tasks, completions, days, nights, cookie } = data
+export function Today({ data, notify, go, openReview }: { data: AppData; notify: (m: string) => void; go: (tab: Tab) => void; openReview: (week: string) => void }) {
+  const { today, me, tasks, completions, days, nights, cookie, reviews } = data
   const [sheet, setSheet] = useState<SheetState>(null)
 
-  // La frase de hoy, lista antes de abrir la galleta. Sin conexión, del banco local.
+  // La frase de hoy, lista antes de abrir la galleta: hecha por Mentax con conexión; si no, del banco local.
   useEffect(() => {
-    if (cookie) return
-    void db.cookies.get(today).then((existing) => {
-      if (!existing) return saveCookie({ date: today, phrase: localPhrase(today, me?.name ?? ''), source: 'local' })
-    })
-  }, [cookie, today, me?.name])
+    if (!cookie) void ensureCookie(today)
+  }, [cookie, today])
+
+  const dueWeek = reviewWeekFor(today, reviews)
+  const weekGoals = currentWeekGoals(today, reviews)
+  const weekReview = reviewForGoalsOf(today, reviews)
 
   const nightWritten = !!nights.find((n) => n.date === today)?.text.trim()
   const list = useMemo(() => tasksOn(tasks, today), [tasks, today])
@@ -67,6 +69,14 @@ export function Today({ data, notify, go }: { data: AppData; notify: (m: string)
 
       <FortuneCookie phrase={cookie?.phrase ?? null} opened={!!cookie?.openedAt} onOpen={() => void openCookie(today)} />
 
+      {dueWeek && (
+        <button type="button" className="card review-prompt" onClick={() => openReview(dueWeek)}>
+          <span className="review-prompt-kicker">{new Date().getDay() === 0 ? 'Hoy es domingo' : 'Te quedó pendiente'}</span>
+          <b>Tu repaso de la semana</b>
+          <span>Unos minutos: cómo te ha ido, qué opina Mentax y a qué te comprometes.</span>
+        </button>
+      )}
+
       <div className="stat-row">
         <div className="stat">
           <Ring pct={pct} label={`${pct}% del día hecho`} />
@@ -83,6 +93,21 @@ export function Today({ data, notify, go }: { data: AppData; notify: (m: string)
           </div>
         </div>
       </div>
+
+      {weekGoals.length > 0 && weekReview && (
+        <section className="card week-goals compact" aria-label="Objetivos de esta semana">
+          <div className="card-head">
+            <h2>Esta semana</h2>
+            <span>{weekGoals.filter((g) => g.done).length} de {weekGoals.length}</span>
+          </div>
+          {weekGoals.map((g) => (
+            <button key={g.id} type="button" className={`week-goal ${g.done ? 'done' : ''}`} aria-pressed={g.done} onClick={() => void toggleWeekGoal(weekReview.weekStart, g.id)}>
+              <span className="box">{g.done && <Check />}</span>
+              {g.text}
+            </button>
+          ))}
+        </section>
+      )}
 
       {MOMENTS.map((moment) => {
         const items = list.filter((t) => t.moment === moment)

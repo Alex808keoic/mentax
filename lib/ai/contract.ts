@@ -1,300 +1,248 @@
 /**
- * Contrato entre la app y la ruta /api/ai. Lo comparten cliente y servidor:
- * qué se envía en cada tarea y cómo se limpia lo que devuelve el modelo.
+ * Contrato entre la app y la ruta /api/ai (nuevo Mentax). Lo comparten cliente y servidor: qué se envía en
+ * cada tarea y cómo se limpia lo que devuelve el modelo. La IA es solo gratuita (Cloudflare → Groq → Gateway).
  */
-import { normalizeTracking } from '../goals'
-import type { DayKey, DetectedGoal, GoalTracking, MentaxClosing, MentaxReflection, Mood, WeekSummary } from '../types'
+import type { DayKey, Mood, Trait } from '../model'
 
-/** Una entrada del diario tal como la ve la IA (recortada). */
-export interface ContextEntry {
-  date: DayKey
-  mood?: Mood
-  /** Emociones que marcó la persona. */
-  emociones?: string[]
-  text: string
-  /** Lo que Axis preguntó y lo que respondió el usuario. */
-  qa?: { pregunta: string; respuesta: string }[]
-  aprendizaje?: string
+export type AIErrorCode = 'not-configured' | 'rate-limit' | 'bad-request' | 'failed'
+export type AIResponse<T> = { ok: true; data: T } | { ok: false; error: AIErrorCode }
+
+/** Tope del cuerpo de una petición (texto de la noche, historial y contexto ya recortados). */
+export const MAX_BODY_BYTES = 60_000
+
+/** Quién es la persona, tal como lo ve la IA. */
+export interface PersonContext {
+  nombre: string
+  edad: number
+  /** 1 (muy suave) … 5 (muy directa). */
+  directo: number
+  /** Lo que quiere mejorar («Salud», «Sueño»…). */
+  areas: string[]
+  levanta: string
+  acuesta: string
 }
 
-export interface MemoryContext {
-  /** `ref` identifica el objetivo en esta petición («g1»…), para que la IA señale avances. */
-  goals: { ref: string; title: string; progress: number; thisWeek: boolean; seguimiento: string }[]
-  learnings: string[]
-  /** Lo que contó de sí misma en el onboarding (`describeAbout`). */
-  perfil?: string
+/** Cómo va su rutina y sus objetivos, en pocas líneas. */
+export interface RoutineContext {
+  /** Tareas de hoy y si las ha hecho. */
+  hoy: { tarea: string; hecha: boolean }[]
+  /** % de rutina de los últimos 7 días (de más antiguo a hoy); null si no había plan. */
+  semana: (number | null)[]
+  racha: number
+  objetivos: { titulo: string; plazo: string; avance?: string }[]
+  /** Los objetivos de esta semana (los del domingo) y si están hechos. */
+  semanaObjetivos: { texto: string; hecho: boolean }[]
 }
 
-export interface ReflectInput extends MemoryContext {
-  /** Día de la semana de la entrada («domingo»…). */
-  weekday: string
-  /** Si la entrada es de un día anterior (escrita más tarde): cuántos días antes. */
-  diasAtras?: number
-  entry: ContextEntry
-  recent: ContextEntry[]
-  /** Comienzo de las últimas reflexiones de Axis, para que no se repita. */
-  axisPrevio?: string[]
+/** Una noche anterior, recortada. */
+export interface PastNight {
+  fecha: DayKey
+  texto: string
+  animo?: Mood
+  /** La frase que le dejó Mentax esa noche (para no repetirse). */
+  frase?: string
 }
 
-export interface CloseInput extends MemoryContext {
-  entry: ContextEntry
-  reflexion: string
-  qa: { pregunta: string; respuesta: string }[]
+export interface InsightsContext {
+  virtudes: string[]
+  mejorar: string[]
+  patrones: string[]
 }
 
-export interface IdeasInput extends MemoryContext {
-  today: DayKey
-  recent: ContextEntry[]
+export interface NightInput {
+  persona: PersonContext
+  rutina: RoutineContext
+  diaSemana: string
+  /** Lo que escribe esta noche. */
+  texto: string
+  minutos: 2 | 5 | 0
+  anteriores: PastNight[]
+  perfil?: InsightsContext
 }
 
-export interface WeekInput extends MemoryContext {
-  weekStart: DayKey
-  entries: ContextEntry[]
+export interface NightChatInput {
+  persona: PersonContext
+  rutina: RoutineContext
+  texto: string
+  respuesta: { mensaje: string; pregunta: string | null; frase: string }
+  conversacion: { quien: 'yo' | 'mentax'; texto: string }[]
+  mensaje: string
 }
 
-/** Al terminar el onboarding: qué ha entendido Axis de la persona (`perfil`) y objetivos para empezar. */
-export type AboutInput = MemoryContext & { perfil: string }
-
-/** En el onboarding: la persona dice por qué cree que es importante reflexionar y Axis le cuenta el propósito de Mentax. */
-export interface PurposeInput extends MemoryContext {
-  nombre?: string
-  respuesta: string
+export interface CookieInput {
+  persona: PersonContext
+  diaSemana: string
+  tareasHoy: string[]
+  objetivos: string[]
+  /** Cómo fue anoche, si escribió (ánimo y su frase), para no repetir y acompañar. */
+  anoche?: { animo?: Mood; resumen: string }
+  frasesRecientes: string[]
 }
 
-/** Saludo diario de Axis en Inicio. */
-export interface GreetingInput extends MemoryContext {
-  today: DayKey
-  weekday: string
-  recent: ContextEntry[]
+export interface WeekStatsContext {
+  rutina: number | null
+  racha: number
+  dias: { dia: string; pct: number | null }[]
+  objetivosHechos: number
+  objetivosTotal: number
+  masCumplido?: string
+  masCostado?: string
 }
 
-
-/** Chat con Axis: la conversación y todo lo que sabe de la persona. */
-export interface ChatInput extends MemoryContext {
-  today: DayKey
-  weekday: string
-  /** Últimas entradas completas (de más nueva a más antigua). */
-  recent: ContextEntry[]
-  /** Entradas anteriores, solo fecha, ánimo y título. */
-  older: { date: DayKey; mood?: Mood; title: string }[]
-  /** Resúmenes de las últimas semanas. */
-  weeks: { weekStart: DayKey; resumen: string }[]
-  /** Objetivos ya conseguidos. */
-  completed: string[]
-  /** Cuántos de los últimos 7 días ha escrito (sin rachas que se rompen). */
-  diasUltimaSemana: number
-  messages: { role: 'user' | 'axis'; text: string }[]
+export interface WeekInput {
+  persona: PersonContext
+  semana: string
+  loQuePiensa: string
+  datos: WeekStatsContext
+  noches: PastNight[]
 }
 
-/** «Seguir hablando» sobre una entrada ya cerrada. */
-export interface FollowUpInput extends MemoryContext {
-  weekday: string
-  diasAtras?: number
-  /** La entrada, con las preguntas de Axis y sus respuestas. */
-  entry: ContextEntry
-  reflexion: string
-  comentario: string
-  recent: ContextEntry[]
-  messages: { role: 'user' | 'axis'; text: string }[]
+export interface WeekGoalsInput {
+  persona: PersonContext
+  semana: string
+  datos: WeekStatsContext
+  comentarioSemana?: string
+  texto: string
+}
+
+export interface InsightsInput {
+  persona: PersonContext
+  noches: PastNight[]
+  /** Media de rutina por día de la semana (lunes…domingo). */
+  porDia: (number | null)[]
+  tareas: { tarea: string; hechas: number; de: number }[]
+  rachaMax: number
+  anterior?: InsightsContext
 }
 
 export type AIRequestBody =
-  | { task: 'reflect'; input: ReflectInput }
-  | { task: 'close'; input: CloseInput }
-  | { task: 'ideas'; input: IdeasInput }
+  | { task: 'night'; input: NightInput }
+  | { task: 'nightChat'; input: NightChatInput }
+  | { task: 'cookie'; input: CookieInput }
   | { task: 'week'; input: WeekInput }
-  | { task: 'about'; input: AboutInput }
-  | { task: 'purpose'; input: PurposeInput }
-  | { task: 'greeting'; input: GreetingInput }
-  | { task: 'chat'; input: ChatInput }
-  | { task: 'followup'; input: FollowUpInput }
+  | { task: 'weekGoals'; input: WeekGoalsInput }
+  | { task: 'insights'; input: InsightsInput }
 
-export type AITask = AIRequestBody['task']
+export const AI_TASKS = ['night', 'nightChat', 'cookie', 'week', 'weekGoals', 'insights'] as const
 
-export type AIErrorCode = 'not-configured' | 'bad-request' | 'rate-limit' | 'failed'
+// ── Salidas ya limpias ──────────────────────────────────
 
-export type AIResponse<T> = { ok: true; data: T } | { ok: false; error: AIErrorCode }
+export interface NightResult {
+  mensaje: string
+  pregunta: string | null
+  frase: string
+  animo: Mood | null
+  ayuda: string | null
+  /** Ajuste de lo directa que es Mentax: -1 más suave, 0 igual, +1 más directa. */
+  ajuste: -1 | 0 | 1
+}
 
-/** Tope del cuerpo de la petición: una semana de entradas largas cabe de sobra. */
-export const MAX_BODY_BYTES = 80_000
+export interface ChatResult {
+  mensaje: string
+  ayuda: string | null
+}
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+export interface CookieResult {
+  frase: string
+}
+
+export interface WeekResult {
+  comentario: string
+  frase: string
+}
+
+export interface WeekGoalsResult {
+  comentario: string
+  objetivos: string[]
+}
+
+export interface InsightsResult {
+  virtudes: Trait[]
+  mejorar: Trait[]
+  patrones: string[]
+  directo: number
+}
 
 // ── Validación de la petición ───────────────────────────
 
-const isQA = (v: unknown) => Array.isArray(v) && v.every((x) => isObject(x) && typeof x.pregunta === 'string' && typeof x.respuesta === 'string')
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
-const isEntry = (v: unknown): v is ContextEntry =>
-  isObject(v) && typeof v.date === 'string' && typeof v.text === 'string' && (v.qa === undefined || isQA(v.qa)) &&
-  (v.emociones === undefined || (Array.isArray(v.emociones) && v.emociones.length <= 6 && v.emociones.every((e) => typeof e === 'string' && e.length <= 30)))
-
-const isMemory = (v: Record<string, unknown>) =>
-  Array.isArray(v.goals) &&
-  v.goals.length <= 20 &&
-  v.goals.every((g) => isObject(g) && typeof g.ref === 'string' && typeof g.title === 'string' && typeof g.progress === 'number' && typeof g.seguimiento === 'string') &&
-  Array.isArray(v.learnings) &&
-  v.learnings.every((l) => typeof l === 'string') &&
-  (v.perfil === undefined || (typeof v.perfil === 'string' && v.perfil.length <= 2500))
-
-const isEntryList = (v: unknown) => Array.isArray(v) && v.length <= 14 && v.every(isEntry)
-
-const isMessages = (v: unknown) =>
-  Array.isArray(v) && v.length > 0 && v.length <= 30 &&
-  v.every((m) => isObject(m) && (m.role === 'user' || m.role === 'axis') && typeof m.text === 'string' && m.text.length <= 4000) &&
-  (v.at(-1) as { role: string }).role === 'user'
-
-const isChat = (v: Record<string, unknown>) =>
-  isEntryList(v.recent) &&
-  Array.isArray(v.older) && v.older.length <= 120 && v.older.every((e) => isObject(e) && typeof e.date === 'string' && typeof e.title === 'string') &&
-  Array.isArray(v.weeks) && v.weeks.length <= 4 && v.weeks.every((w) => isObject(w) && typeof w.weekStart === 'string' && typeof w.resumen === 'string') &&
-  Array.isArray(v.completed) && v.completed.length <= 20 && v.completed.every((c) => typeof c === 'string') &&
-  typeof v.diasUltimaSemana === 'number' &&
-  isMessages(v.messages)
-
-/** Devuelve la petición si tiene la forma esperada; si no, null. */
+/** Comprueba la forma mínima de la petición; el contenido ya viene recortado por el cliente. */
 export function parseAIRequest(raw: unknown): AIRequestBody | null {
-  if (!isObject(raw) || !isObject(raw.input) || !isMemory(raw.input)) return null
+  if (!isObject(raw) || typeof raw.task !== 'string' || !isObject(raw.input)) return null
+  if (!(AI_TASKS as readonly string[]).includes(raw.task)) return null
   const input = raw.input
-  switch (raw.task) {
-    case 'reflect':
-      return typeof input.weekday === 'string' && (input.diasAtras === undefined || typeof input.diasAtras === 'number') && isEntry(input.entry) && (input.entry as ContextEntry).text.trim() !== '' && isEntryList(input.recent) &&
-        (input.axisPrevio === undefined || (Array.isArray(input.axisPrevio) && input.axisPrevio.length <= 5 && input.axisPrevio.every((t) => typeof t === 'string' && t.length <= 500))) ? (raw as AIRequestBody) : null
-    case 'followup':
-      return typeof input.weekday === 'string' && (input.diasAtras === undefined || typeof input.diasAtras === 'number') && isEntry(input.entry) && typeof input.reflexion === 'string' && typeof input.comentario === 'string' && isEntryList(input.recent) && isMessages(input.messages) ? (raw as AIRequestBody) : null
-    case 'close':
-      return isEntry(input.entry) && typeof input.reflexion === 'string' && isQA(input.qa) && (input.qa as unknown[]).length > 0 ? (raw as AIRequestBody) : null
-    case 'ideas':
-      return typeof input.today === 'string' && isEntryList(input.recent) ? (raw as AIRequestBody) : null
-    case 'week':
-      return typeof input.weekStart === 'string' && isEntryList(input.entries) && (input.entries as unknown[]).length > 0 ? (raw as AIRequestBody) : null
-    case 'chat':
-      return typeof input.today === 'string' && typeof input.weekday === 'string' && isChat(input) ? (raw as AIRequestBody) : null
-    case 'greeting':
-      return typeof input.today === 'string' && typeof input.weekday === 'string' && isEntryList(input.recent) ? (raw as AIRequestBody) : null
-    case 'purpose':
-      return typeof input.respuesta === 'string' && input.respuesta.trim() !== '' && input.respuesta.length <= 1500 && (input.nombre === undefined || typeof input.nombre === 'string') ? (raw as AIRequestBody) : null
-    case 'about':
-      return typeof input.perfil === 'string' && input.perfil.trim() !== '' ? (raw as AIRequestBody) : null
-    default:
-      return null
-  }
+  if (!isObject(input.persona) || typeof (input.persona as Record<string, unknown>).nombre !== 'string') return null
+  if ((raw.task === 'night' || raw.task === 'nightChat') && typeof input.texto !== 'string') return null
+  if (raw.task === 'nightChat' && typeof input.mensaje !== 'string') return null
+  if (raw.task === 'week' && typeof input.loQuePiensa !== 'string') return null
+  if (raw.task === 'weekGoals' && typeof input.texto !== 'string') return null
+  return raw as unknown as AIRequestBody
 }
 
-// ── Limpieza de la salida del modelo ────────────────────
+// ── Limpieza de lo que devuelve el modelo ───────────────
 
-const str = (v: unknown, max = 600): string => (typeof v === 'string' ? v.trim().slice(0, max) : '')
-
-const strList = (v: unknown, maxItems: number, maxLen = 220): string[] =>
-  Array.isArray(v) ? [...new Set(v.map((x) => str(x, maxLen)).filter(Boolean))].slice(0, maxItems) : []
-
-/** Un avance en un objetivo que la IA ha visto en lo escrito hoy. */
-export interface GoalProgress {
-  ref: string
-  nota: string
+const text = (v: unknown, max: number): string => (typeof v === 'string' ? v.replace(/\s+\n/g, '\n').trim().slice(0, max) : '')
+const optional = (v: unknown, max: number): string | null => {
+  const t = text(v, max)
+  return t ? t : null
 }
-
-export type ReflectResult = MentaxReflection & { avances: GoalProgress[] }
-export type CloseResult = MentaxClosing & { avances: GoalProgress[] }
-
-const FREQUENCY: Record<string, (times: number) => GoalTracking> = {
-  diaria: () => ({ kind: 'daily' }),
-  semanal: (times) => ({ kind: 'weekly', times }),
-  total: (times) => ({ kind: 'total', times }),
+const mood = (v: unknown): Mood | null => {
+  const n = typeof v === 'number' ? Math.round(v) : Number.NaN
+  return n >= 1 && n <= 5 ? (n as Mood) : null
 }
+const unquote = (s: string) => s.replace(/^[«"“']+|[»"”']+$/g, '').trim()
 
-function cleanDetectedGoals(v: unknown): DetectedGoal[] {
-  if (!Array.isArray(v)) return []
-  const out: DetectedGoal[] = []
-  for (const g of v) {
-    if (!isObject(g)) continue
-    const title = str(g.titulo, 90)
-    if (!title || out.some((x) => x.title.toLowerCase() === title.toLowerCase())) continue
-    const make = FREQUENCY[String(g.frecuencia)]
-    out.push({ title, tracking: make ? normalizeTracking(make(Number(g.veces))) : { kind: 'manual' } })
-  }
-  return out.slice(0, 5)
-}
-
-function cleanProgress(v: unknown): GoalProgress[] {
-  if (!Array.isArray(v)) return []
-  const seen = new Set<string>()
-  return v.flatMap((p) => {
-    if (!isObject(p)) return []
-    const ref = str(p.ref, 10)
-    if (!/^g\d{1,2}$/.test(ref) || seen.has(ref)) return []
-    seen.add(ref)
-    return [{ ref, nota: str(p.nota, 160) }]
-  })
-}
-
-export function cleanReflection(raw: unknown, now: number = Date.now()): ReflectResult | null {
+export function cleanNight(raw: unknown): NightResult | null {
   if (!isObject(raw)) return null
-  const reflexion = str(raw.reflexion, 2000)
-  const preguntas = strList(raw.preguntas, 3, 240)
-  if (!reflexion || preguntas.length === 0) return null
-  return {
-    title: str(raw.title, 70).replace(/[.]+$/, ''),
-    reflexion,
-    preguntas,
-    objetivos: cleanDetectedGoals(raw.objetivos),
-    ayudaProfesional: str(raw.ayudaProfesional, 600) || null,
-    createdAt: now,
-    avances: cleanProgress(raw.avances),
-  }
+  const mensaje = text(raw.mensaje, 1600)
+  const frase = unquote(text(raw.frase, 200))
+  if (!mensaje || !frase) return null
+  const ajuste = raw.ajuste === 1 || raw.ajuste === -1 ? raw.ajuste : 0
+  return { mensaje, pregunta: optional(raw.pregunta, 240), frase, animo: mood(raw.animo), ayuda: optional(raw.ayudaProfesional, 500), ajuste }
 }
 
-export function cleanClosing(raw: unknown, now: number = Date.now()): CloseResult | null {
+export function cleanChat(raw: unknown): ChatResult | null {
   if (!isObject(raw)) return null
-  const comentario = str(raw.comentario, 1500)
-  if (!comentario) return null
-  return { comentario, aprendizaje: str(raw.aprendizaje, 300), ayudaProfesional: str(raw.ayudaProfesional, 600) || null, createdAt: now, avances: cleanProgress(raw.avances) }
+  const mensaje = text(raw.mensaje, 1200)
+  return mensaje ? { mensaje, ayuda: optional(raw.ayudaProfesional, 500) } : null
 }
 
-export interface AboutReading {
-  /** Lo que Axis ha entendido de la persona, hablándole de tú. */
-  reflexion: string
-  objetivos: DetectedGoal[]
-}
-
-export function cleanAboutReading(raw: unknown): AboutReading | null {
+export function cleanCookie(raw: unknown): CookieResult | null {
   if (!isObject(raw)) return null
-  const reflexion = str(raw.reflexion, 900)
-  return reflexion ? { reflexion, objetivos: cleanDetectedGoals(raw.objetivos).slice(0, 3) } : null
+  const frase = unquote(text(raw.frase, 160))
+  return frase.length >= 8 ? { frase } : null
 }
 
-export function cleanIdeas(raw: unknown): string[] | null {
+export function cleanWeek(raw: unknown): WeekResult | null {
   if (!isObject(raw)) return null
-  const ideas = strList(raw.ideas, 3, 160)
-  return ideas.length ? ideas : null
+  const comentario = text(raw.comentario, 1600)
+  const frase = unquote(text(raw.frase, 200))
+  return comentario && frase ? { comentario, frase } : null
 }
 
-export function cleanWeek(raw: unknown): Pick<WeekSummary, 'resumen' | 'aprendizajes' | 'areas'> | null {
+export function cleanWeekGoals(raw: unknown): WeekGoalsResult | null {
+  if (!isObject(raw) || !Array.isArray(raw.objetivos)) return null
+  const objetivos = raw.objetivos.map((o) => unquote(text(o, 90)).replace(/\.$/, '')).filter((o) => o.length >= 3).slice(0, 6)
+  const comentario = text(raw.comentario, 700)
+  return objetivos.length && comentario ? { comentario, objetivos } : null
+}
+
+const traits = (v: unknown): Trait[] =>
+  Array.isArray(v)
+    ? v
+        .filter(isObject)
+        .map((t) => ({ titulo: text(t.titulo, 60).replace(/\.$/, ''), texto: text(t.texto, 240) }))
+        .filter((t) => t.titulo && t.texto)
+        .slice(0, 3)
+    : []
+
+export function cleanInsights(raw: unknown): InsightsResult | null {
   if (!isObject(raw)) return null
-  const resumen = str(raw.resumen, 900)
-  const aprendizajes = strList(raw.aprendizajes, 4)
-  const areas = strList(raw.areas, 3)
-  if (!resumen && aprendizajes.length === 0) return null
-  return { resumen, aprendizajes, areas }
-}
-
-export function cleanGreeting(raw: unknown): string | null {
-  if (!isObject(raw)) return null
-  return str(raw.mensaje, 280) || null
-}
-
-export function cleanPurpose(raw: unknown): string | null {
-  if (!isObject(raw)) return null
-  return str(raw.respuesta, 1200) || null
-}
-
-export interface ChatReply {
-  respuesta: string
-  /** Solo ante algo grave: recomendación de buscar ayuda, que la app muestra aparte. */
-  ayudaProfesional: string | null
-}
-
-export function cleanChat(raw: unknown): ChatReply | null {
-  if (!isObject(raw)) return null
-  const respuesta = str(raw.respuesta, 3000)
-  return respuesta ? { respuesta, ayudaProfesional: str(raw.ayudaProfesional, 600) || null } : null
+  const virtudes = traits(raw.virtudes)
+  const mejorar = traits(raw.mejorar)
+  const patrones = Array.isArray(raw.patrones) ? raw.patrones.map((p) => text(p, 220)).filter(Boolean).slice(0, 4) : []
+  if (!virtudes.length && !mejorar.length) return null
+  const d = typeof raw.directo === 'number' ? Math.round(raw.directo) : 4
+  return { virtudes, mejorar, patrones, directo: Math.min(5, Math.max(1, d)) }
 }

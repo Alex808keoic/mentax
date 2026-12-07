@@ -1,20 +1,26 @@
 /**
  * Resúmenes semanales para la app AXIS (contrato axis.snapshot.v1).
  *
- * Función pura: recibe las entradas y los objetivos y devuelve un snapshot por
- * semana, desde la primera con alguna entrada hasta la actual. Solo números de las
- * métricas activadas; el único texto posible son los títulos de los objetivos, y
- * solo si el usuario lo permitió.
+ * Función pura: recibe las noches y los objetivos y devuelve un snapshot por semana, desde la primera con
+ * alguna noche escrita hasta la actual. Solo números de las métricas activadas; el único texto posible son los
+ * títulos de los objetivos, y solo si el usuario lo permitió. Nunca lo que escribes ni lo que contesta Mentax.
+ *
+ * Las claves son las del contrato (no se pueden cambiar sin tocar el repo de AXIS); en el nuevo Mentax:
+ * - entries_count / days_with_entry: noches escritas (una por día).
+ * - mood_avg / mood_min / moodDays: el ánimo que Mentax lee de cada noche (1–5).
+ * - writing_minutes: el tiempo que elegiste para cada noche («sin prisa» se estima por lo escrito).
+ * - goals_active / goals_completed: tus objetivos.
  */
 import { addDays, weekStart } from '../dates'
-import { goalStatus } from '../goals'
-import type { DayKey, Entry, Goal } from '../types'
+import type { DayKey, Night, Objective } from '../model'
 import { SNAPSHOT_SCHEMA, type MetricValue, type Snapshot, type SnapshotGoal } from './contract'
 import type { EcosystemSharing, MentaxMetric } from './sharing'
 
+export type SnapshotNight = Pick<Night, 'date' | 'text' | 'minutes'> & { reply?: Pick<NonNullable<Night['reply']>, 'animo'> }
+
 export interface SnapshotInput {
-  entries: Pick<Entry, 'date' | 'mood' | 'durationSec'>[]
-  goals: Goal[]
+  nights: SnapshotNight[]
+  objectives: Objective[]
   sharing: { metrics: readonly MentaxMetric[]; goalTitles: EcosystemSharing['goalTitles'] }
   today: DayKey
   generatedAt: string
@@ -26,26 +32,31 @@ const dayOf = (ms: number): DayKey => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
+const written = (n: SnapshotNight) => n.text.trim().length > 0
+
+/** Minutos de una noche: los elegidos; «sin prisa», a unas 15 palabras por minuto (mínimo 1). */
+export function nightMinutes(n: SnapshotNight): number {
+  if (n.minutes === 2 || n.minutes === 5) return n.minutes
+  const words = n.text.trim().split(/\s+/).filter(Boolean).length
+  return Math.max(1, Math.round(words / 15))
+}
+
 function weekMetrics(week: DayKey, input: SnapshotInput): Partial<Record<MentaxMetric, MetricValue>> {
   const end = addDays(week, 6)
-  const entries = input.entries.filter((e) => e.date >= week && e.date <= end)
-  // El ánimo es de un día: si hay varias entradas ese día, cuenta la media del día.
-  const moodByDay = new Map<DayKey, number[]>()
-  for (const e of entries) if (e.mood !== undefined) moodByDay.set(e.date, [...(moodByDay.get(e.date) ?? []), e.mood])
-  const dailyMoods = [...moodByDay.values()].map((list) => list.reduce((a, b) => a + b, 0) / list.length)
-  const createdBy = (g: Goal) => dayOf(g.createdAt) <= end
-  const completedIn = (g: Goal) => g.status === 'completed' && g.completedAt !== undefined && dayOf(g.completedAt) >= week && dayOf(g.completedAt) <= end
-  const stillOpenAt = (g: Goal) => g.status !== 'completed' || (g.completedAt !== undefined && dayOf(g.completedAt) > end)
+  const nights = input.nights.filter((n) => written(n) && n.date >= week && n.date <= end)
+  const moods = nights.map((n) => n.reply?.animo).filter((m): m is NonNullable<typeof m> => typeof m === 'number')
+  const createdBy = (o: Objective) => dayOf(o.createdAt) <= end
+  const doneIn = (o: Objective) => o.status === 'done' && o.doneAt !== undefined && dayOf(o.doneAt) >= week && dayOf(o.doneAt) <= end
+  const stillOpenAt = (o: Objective) => o.status !== 'done' || (o.doneAt !== undefined && dayOf(o.doneAt) > end)
 
   const all: Record<MentaxMetric, () => MetricValue> = {
-    entries_count: () => ({ value: entries.length }),
-    days_with_entry: () => ({ value: new Set(entries.map((e) => e.date)).size }),
-    mood_avg: () =>
-      dailyMoods.length > 0 ? { value: Math.round((dailyMoods.reduce((a, b) => a + b, 0) / dailyMoods.length) * 10) / 10, n: dailyMoods.length } : { value: null, n: 0 },
-    mood_min: () => ({ value: dailyMoods.length > 0 ? Math.round(Math.min(...dailyMoods) * 10) / 10 : null }),
-    writing_minutes: () => ({ value: Math.round(entries.reduce((sum, e) => sum + e.durationSec, 0) / 60) }),
-    goals_active: () => ({ value: input.goals.filter((g) => createdBy(g) && stillOpenAt(g)).length }),
-    goals_completed: () => ({ value: input.goals.filter(completedIn).length }),
+    entries_count: () => ({ value: nights.length }),
+    days_with_entry: () => ({ value: new Set(nights.map((n) => n.date)).size }),
+    mood_avg: () => (moods.length > 0 ? { value: Math.round((moods.reduce((a, b) => a + b, 0) / moods.length) * 10) / 10, n: moods.length } : { value: null, n: 0 }),
+    mood_min: () => ({ value: moods.length > 0 ? Math.min(...moods) : null }),
+    writing_minutes: () => ({ value: nights.reduce((sum, n) => sum + nightMinutes(n), 0) }),
+    goals_active: () => ({ value: input.objectives.filter((o) => createdBy(o) && stillOpenAt(o)).length }),
+    goals_completed: () => ({ value: input.objectives.filter(doneIn).length }),
   }
 
   const metrics: Partial<Record<MentaxMetric, MetricValue>> = {}
@@ -53,27 +64,29 @@ function weekMetrics(week: DayKey, input: SnapshotInput): Partial<Record<MentaxM
   return metrics
 }
 
-/** El ánimo de cada día de la semana con ánimo: la media de sus entradas, como «Tu ánimo» en Mentax. */
+/** El ánimo de cada noche de la semana, para que AXIS lo dibuje día a día. */
 function moodDays(week: DayKey, input: SnapshotInput): { date: DayKey; mood: number }[] {
   const end = addDays(week, 6)
-  const byDay = new Map<DayKey, number[]>()
-  for (const e of input.entries) if (e.date >= week && e.date <= end && e.mood) byDay.set(e.date, [...(byDay.get(e.date) ?? []), e.mood])
-  return [...byDay.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, list]) => ({ date, mood: list.reduce((a, b) => a + b, 0) / list.length }))
+  return input.nights
+    .filter((n) => written(n) && n.date >= week && n.date <= end && typeof n.reply?.animo === 'number')
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((n) => ({ date: n.date, mood: n.reply!.animo as number }))
+}
+
+function progressOf(o: Objective): number {
+  if (o.status === 'done') return 1
+  if (o.kind === 'count' && o.target) return Math.min(1, Math.max(0, (o.current ?? 0) / o.target))
+  return 0
 }
 
 /** Los objetivos de hoy, solo si se permitieron los títulos. Solo van en la semana actual. */
 function currentGoals(input: SnapshotInput): SnapshotGoal[] {
   if (!input.sharing.goalTitles) return []
-  return input.goals.map((g) => ({
-    id: g.id,
-    title: g.title.trim().slice(0, 120) || 'Objetivo',
-    progress: Math.min(1, Math.max(0, goalStatus(g, input.today).percent / 100)),
-    status: g.status === 'completed' ? 'completed' : 'active',
-  }))
+  return input.objectives.map((o) => ({ id: o.id, title: o.title.trim().slice(0, 120) || 'Objetivo', progress: progressOf(o), status: o.status === 'done' ? 'completed' : 'active' }))
 }
 
 function firstWeek(input: SnapshotInput): DayKey {
-  const dates = input.entries.map((e) => e.date).filter((d) => d <= input.today)
+  const dates = input.nights.filter(written).map((n) => n.date).filter((d) => d <= input.today)
   return weekStart(dates.length > 0 ? dates.reduce((a, b) => (a < b ? a : b)) : input.today)
 }
 
@@ -90,7 +103,6 @@ export function buildWeeklySnapshots(input: SnapshotInput): Snapshot[] {
       generatedAt: input.generatedAt,
       metrics: weekMetrics(week, input),
       goals: week === current ? currentGoals(input) : [],
-      // «Tu ánimo» de Mentax, día a día, para que AXIS dibuje exactamente lo mismo.
       ...(week === current && input.sharing.metrics.includes('mood_avg') ? { moodDays: moodDays(week, input) } : {}),
     })
   }

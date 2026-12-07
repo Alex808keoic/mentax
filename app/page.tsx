@@ -5,8 +5,17 @@ import { flushSync } from 'react-dom'
 import { useAppData } from '@/components/app/data'
 import { BottomNav, Loading, TABS, type Tab } from '@/components/app/ui'
 import { Today } from '@/components/app/screens/today'
-import { Coming } from '@/components/app/screens/coming'
+import { NightScreen, PastNight } from '@/components/app/screens/night'
+import { GoalsScreen } from '@/components/app/screens/goals'
+import { MeScreen } from '@/components/app/screens/me'
+import { PastReview, ReviewFlow } from '@/components/app/screens/review'
+import { SettingsScreen } from '@/components/app/screens/settings'
 import { Onboarding } from '@/components/app/screens/onboarding'
+import { Layer } from '@/components/app/ui'
+import { weekTitle } from '@/components/app/format'
+import { useEcosystem } from '@/components/mentax/ecosystem'
+import { RETURN_TO_PROFILE_KEY } from '@/lib/ecosystem/client'
+import { useBackLayer } from '@/lib/navigation/use-back'
 import { OfflineNotice } from '@/components/mentax/offline-notice'
 import { useScreenStack, type ScreenChange } from '@/lib/navigation/use-back'
 import { dayKey } from '@/lib/dates'
@@ -17,6 +26,9 @@ interface Route {
 }
 const HOME: Route = { tab: 'today' }
 const sameRoute = (a: Route, b: Route) => a.tab === b.tab
+
+/** Lo que se abre a pantalla completa por encima de las pestañas. */
+type LayerState = { kind: 'settings' } | { kind: 'review'; week: string } | { kind: 'night'; date: string } | { kind: 'pastReview'; week: string } | null
 
 /** Entre pestañas, la nueva entra desde su lado (globals.css). Sin View Transitions o con «reducir movimiento», sin animación. */
 function animateScreenChange({ from, to }: ScreenChange<Route>, update: () => void) {
@@ -58,6 +70,27 @@ export default function Page() {
   const [toast, setToast] = useState('')
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const hasMe = !!data?.me
+  const [layer, setLayer] = useState<LayerState>(null)
+  const closeLayer = useCallback(() => setLayer(null), [])
+  const eco = useEcosystem()
+  // El repaso lleva su propio «atrás» (paso a paso); las demás capas, este.
+  useBackLayer(!!layer && layer.kind !== 'review', closeLayer)
+
+  // Al volver de entrar con Google desde Ajustes, se abre Ajustes otra vez. Sin perfil (tras borrar todo), nada abierto.
+  useEffect(() => {
+    if (!hasMe) {
+      setLayer(null)
+      return
+    }
+    try {
+      if (window.sessionStorage.getItem(RETURN_TO_PROFILE_KEY)) {
+        window.sessionStorage.removeItem(RETURN_TO_PROFILE_KEY)
+        setLayer({ kind: 'settings' })
+      }
+    } catch {
+      // Sin sessionStorage, se queda en Hoy.
+    }
+  }, [hasMe])
 
   // Al abrir el día, Mentax prepara sus propuestas (una vez por día).
   useEffect(() => {
@@ -71,15 +104,29 @@ export default function Page() {
   }, [])
   const go = useCallback((tab: Tab) => navigate({ tab }), [navigate])
 
-  if (!data) return <main className="app-shell"><div className="phone-frame"><div className="screen"><Loading text="Cargando…" /></div></div></main>
+  const restoring = eco.cloud.restoring && !hasMe
+  if (!data || restoring) return <main className="app-shell"><div className="phone-frame"><div className="screen"><Loading text={restoring ? 'Recuperando tus datos…' : 'Cargando…'} /></div></div></main>
   if (!data.me) return <main className="app-shell"><div className="phone-frame"><Onboarding /></div></main>
 
+  const openReview = (week: string) => setLayer({ kind: 'review', week })
   const content = {
-    today: <Today data={data} notify={notify} go={go} />,
-    night: <Coming title="Reflexión" text="Aquí escribirás cómo te ha ido el día y Mentax te contestará. Llega en la siguiente parte." />,
-    goals: <Coming title="Objetivos" text="Tus objetivos a corto, medio y largo plazo. Llega en una de las siguientes partes." />,
-    me: <Coming title="Tú" text="Lo que Mentax va aprendiendo de ti y tus repasos de cada semana. Llega en una de las siguientes partes." />,
+    today: <Today data={data} notify={notify} go={go} openReview={openReview} />,
+    night: <NightScreen data={data} go={go} openNight={(date) => setLayer({ kind: 'night', date })} />,
+    goals: <GoalsScreen data={data} notify={notify} go={go} openReview={openReview} />,
+    me: <MeScreen data={data} openSettings={() => setLayer({ kind: 'settings' })} openReview={openReview} openPastReview={(week) => setLayer({ kind: 'pastReview', week })} />,
   }[route.tab]
+
+  const minor = data.me.age < 18
+  let overlay: React.ReactNode = null
+  if (layer?.kind === 'settings') overlay = <Layer title="Ajustes y tus datos" onClose={closeLayer}><SettingsScreen me={data.me} notify={notify} /></Layer>
+  else if (layer?.kind === 'review') overlay = <ReviewFlow key={layer.week} data={data} week={layer.week} onClose={closeLayer} notify={notify} />
+  else if (layer?.kind === 'night') {
+    const night = data.nights.find((n) => n.date === layer.date)
+    overlay = night ? <Layer title="Tu noche" onClose={closeLayer}><PastNight night={night} minor={minor} /></Layer> : null
+  } else if (layer?.kind === 'pastReview') {
+    const review = data.reviews.find((r) => r.weekStart === layer.week)
+    overlay = review ? <Layer title={weekTitle(review.weekStart)} onClose={closeLayer}><PastReview review={review} /></Layer> : null
+  }
 
   return (
     <main className="app-shell">
@@ -87,6 +134,7 @@ export default function Page() {
         <OfflineNotice />
         {content}
         <BottomNav active={route.tab} onPick={go} />
+        {overlay}
         {toast && <div className="toast" role="status">{toast}</div>}
       </div>
     </main>

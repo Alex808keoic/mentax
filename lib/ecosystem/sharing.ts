@@ -3,8 +3,8 @@
  *
  * La app AXIS es otra aplicación: reúne los resúmenes semanales de Mentax, Finax y
  * Axthletics. Mentax no comparte nada hasta que el usuario lo activa, y nunca texto:
- * ni entradas, ni reflexiones, ni respuestas, ni aprendizajes, ni resúmenes, ni el
- * chat, ni «Sobre ti», ni la marca de ayuda profesional.
+ * ni lo que escribes por la noche, ni lo que contesta Mentax, ni tus repasos, ni el
+ * chat, ni lo que Mentax ve de ti, ni la marca de ayuda profesional.
  */
 import { METRIC_KEYS, type MetricKey } from './contract'
 
@@ -22,13 +22,13 @@ export interface EcosystemSharing {
 }
 
 export const METRIC_LABELS: Record<MentaxMetric, string> = {
-  entries_count: 'Entradas escritas',
-  days_with_entry: 'Días que escribes',
+  entries_count: 'Noches escritas',
+  days_with_entry: 'Días que reflexionas',
   mood_avg: 'Ánimo medio',
   mood_min: 'Ánimo más bajo',
-  writing_minutes: 'Minutos escribiendo',
+  writing_minutes: 'Minutos de reflexión',
   goals_active: 'Objetivos activos',
-  goals_completed: 'Objetivos completados',
+  goals_completed: 'Objetivos conseguidos',
 }
 
 /** Las que se proponen al activar (todas son números); nada se envía hasta confirmar. */

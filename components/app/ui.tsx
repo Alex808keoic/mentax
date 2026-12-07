@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, type ReactNode } from 'react'
+import { helpLines } from '@/lib/safety'
 
 export type Tab = 'today' | 'night' | 'goals' | 'me'
 export const TABS: readonly Tab[] = ['today', 'night', 'goals', 'me']
@@ -127,4 +128,65 @@ const TAG_TEXT: Record<TagKind, string> = { mentax: 'Mentax', mine: 'Tuya', goal
 
 export function Tag({ kind }: { kind: TagKind }) {
   return <span className={`tag tag-${kind}`}>{TAG_TEXT[kind]}</span>
+}
+
+/** Capa a pantalla completa (repaso, ajustes, una noche pasada…), con «atrás» arriba a la izquierda. */
+export function Layer({ title, onClose, children, className = '', bare = false }: { title?: string; onClose: () => void; children: ReactNode; className?: string; bare?: boolean }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+  return (
+    <div className={`layer ${className}`} role="dialog" aria-modal="true" aria-label={title}>
+      {!bare && (
+        <header className="layer-head">
+          <button type="button" className="icon-round" onClick={onClose} aria-label="Volver">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 18l-6-6 6-6" /></svg>
+          </button>
+          {title && <h2>{title}</h2>}
+        </header>
+      )}
+      <div className="layer-body">{children}</div>
+    </div>
+  )
+}
+
+/** Quién habla: el cerebro de Mentax con su nombre. */
+export function MentaxHead({ label = 'Mentax' }: { label?: string }) {
+  return (
+    <div className="mentax-head">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/mentax-cerebro.png" alt="" aria-hidden />
+      <span>{label}</span>
+    </div>
+  )
+}
+
+/** Teléfonos de ayuda en España (024, 112 y, si es menor, ANAR). No depende de la IA. */
+export function CrisisCard({ minor, message }: { minor: boolean; message?: string | null }) {
+  const lines = helpLines(minor)
+  return (
+    <section className="crisis-card" role="note" aria-label="Ayuda">
+      <b>No tienes que pasar por esto solo</b>
+      <p>{message || 'Lo que escribes suena muy duro. Hablar con alguien ayuda: un profesional, o alguien de confianza. Si estás en peligro, llama ahora.'}</p>
+      {lines.map((l) => (
+        <a key={l.phone} className="crisis-line" href={`tel:${l.phone}`}>
+          <span><em>{l.name}</em><small>{l.text}</small></span>
+        </a>
+      ))}
+    </section>
+  )
+}
+
+/** Un mensaje de error o de aviso con su botón para reintentar. */
+export function Notice({ text, action, onAction }: { text: string; action?: string; onAction?: () => void }) {
+  return (
+    <div className="notice" role="status">
+      <span>{text}</span>
+      {action && onAction && <button type="button" onClick={onAction}>{action}</button>}
+    </div>
+  )
 }

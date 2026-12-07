@@ -15,7 +15,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { Session } from '@supabase/supabase-js'
-import { db } from '@/lib/db'
+import { db } from '@/lib/store/db'
 import { dayKey } from '@/lib/dates'
 import { buildWeeklySnapshots } from '@/lib/ecosystem/snapshot'
 import { isEcosystemSharing, type EcosystemSharing } from '@/lib/ecosystem/sharing'
@@ -63,8 +63,8 @@ async function writeSharing(sharing: EcosystemSharing | null): Promise<void> {
 }
 
 async function snapshotsFor(sharing: Pick<EcosystemSharing, 'metrics' | 'goalTitles'>) {
-  const [entries, goals] = await Promise.all([db.reflections.toArray(), db.goals.toArray()])
-  return buildWeeklySnapshots({ entries, goals, sharing, today: dayKey(), generatedAt: new Date().toISOString(), appVersion: APP_VERSION })
+  const [nights, objectives] = await Promise.all([db.nights.toArray(), db.objectives.toArray()])
+  return buildWeeklySnapshots({ nights, objectives, sharing, today: dayKey(), generatedAt: new Date().toISOString(), appVersion: APP_VERSION })
 }
 
 /** Con la app a la vista, cada cuánto se mira si hay algo nuevo para AXIS. */

@@ -6,6 +6,7 @@ import { firstTaskFor } from '@/lib/plan/proposals'
 import { FIRST_TASKS_MAX, finishOnboarding } from '@/lib/store/db'
 import { useBackLayer } from '@/lib/navigation/use-back'
 import { Check } from '../ui'
+import { useEcosystem } from '@/components/mentax/ecosystem'
 
 const AREA_ICON: Record<AreaId, string> = {
   health: 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z',
@@ -120,6 +121,7 @@ export function Onboarding() {
             <p>Te ayudo a tener una rutina que te haga mejor, a conocerte de verdad y a ver la vida con otros ojos.</p>
             <span className="onb-pill">5 preguntas · unos 5 minutos</span>
             <button type="button" className="btn-primary" onClick={() => go(1)}>Empezar</button>
+            <RestoreLink />
           </div>
         )}
 
@@ -250,5 +252,33 @@ export function Onboarding() {
         </footer>
       )}
     </div>
+  )
+}
+
+/** «¿Ya usas Mentax?»: entra con Google y recupera tu copia de la nube. */
+function RestoreLink() {
+  const eco = useEcosystem()
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  return (
+    <>
+      <button
+        type="button"
+        className="btn-link"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true)
+          setError('')
+          const failure = await eco.restoreWithGoogle()
+          if (failure) {
+            setError('No se ha podido entrar. Inténtalo de nuevo.')
+            setBusy(false)
+          }
+        }}
+      >
+        ¿Ya usas Mentax? Recupera tus datos
+      </button>
+      {error && <p className="form-error" role="alert">{error}</p>}
+    </>
   )
 }

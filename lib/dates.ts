@@ -1,5 +1,5 @@
 /** Fechas en hora local. Las semanas empiezan en lunes. */
-import type { DayKey } from './types'
+import type { DayKey } from './model'
 
 const pad = (n: number) => String(n).padStart(2, '0')
 

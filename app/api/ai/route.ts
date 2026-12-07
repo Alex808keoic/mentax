@@ -1,11 +1,11 @@
 /**
- * POST /api/ai — único punto de contacto con la IA. Recibe el contexto mínimo
- * de una tarea, llama al proveedor de IA y devuelve la salida ya limpia. No guarda nada.
+ * POST /api/ai — único punto de contacto con la IA. Recibe el contexto mínimo de una tarea, llama al
+ * proveedor gratuito (Cloudflare → Groq → AI Gateway) y devuelve la salida ya limpia. No guarda nada.
  */
 import { NextResponse } from 'next/server'
-import { cleanAboutReading, cleanChat, cleanClosing, cleanGreeting, cleanIdeas, cleanPurpose, cleanReflection, cleanWeek, MAX_BODY_BYTES, parseAIRequest, type AIErrorCode, type AIResponse } from '@/lib/ai/contract'
+import { cleanChat, cleanCookie, cleanInsights, cleanNight, cleanWeek, cleanWeekGoals, MAX_BODY_BYTES, parseAIRequest, type AIErrorCode, type AIResponse } from '@/lib/ai/contract'
 import { AICallError, readAIConfig, runAI } from '@/lib/ai/cloudflare'
-import { aboutPrompt, chatPrompt, closePrompt, followUpPrompt, greetingPrompt, ideasPrompt, purposePrompt, reflectPrompt, weekPrompt } from '@/lib/ai/prompts'
+import { cookiePrompt, insightsPrompt, nightChatPrompt, nightPrompt, weekGoalsPrompt, weekPrompt } from '@/lib/ai/prompts'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -45,15 +45,12 @@ export async function POST(request: Request) {
 
   try {
     let data: unknown
-    if (body.task === 'reflect') data = cleanReflection(await runAI(config, reflectPrompt(body.input)))
-    else if (body.task === 'close') data = cleanClosing(await runAI(config, closePrompt(body.input)))
-    else if (body.task === 'ideas') data = cleanIdeas(await runAI(config, ideasPrompt(body.input)))
-    else if (body.task === 'about') data = cleanAboutReading(await runAI(config, aboutPrompt(body.input)))
-    else if (body.task === 'purpose') data = cleanPurpose(await runAI(config, purposePrompt(body.input)))
-    else if (body.task === 'greeting') data = cleanGreeting(await runAI(config, greetingPrompt(body.input)))
-    else if (body.task === 'chat') data = cleanChat(await runAI(config, chatPrompt(body.input)))
-    else if (body.task === 'followup') data = cleanChat(await runAI(config, followUpPrompt(body.input)))
-    else data = cleanWeek(await runAI(config, weekPrompt(body.input)))
+    if (body.task === 'night') data = cleanNight(await runAI(config, nightPrompt(body.input)))
+    else if (body.task === 'nightChat') data = cleanChat(await runAI(config, nightChatPrompt(body.input)))
+    else if (body.task === 'cookie') data = cleanCookie(await runAI(config, cookiePrompt(body.input), fetch, 15_000))
+    else if (body.task === 'week') data = cleanWeek(await runAI(config, weekPrompt(body.input)))
+    else if (body.task === 'weekGoals') data = cleanWeekGoals(await runAI(config, weekGoalsPrompt(body.input)))
+    else data = cleanInsights(await runAI(config, insightsPrompt(body.input)))
     if (!data) return fail('failed', 502)
     return NextResponse.json<AIResponse<unknown>>({ ok: true, data })
   } catch (error) {

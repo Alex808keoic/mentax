@@ -1,44 +1,48 @@
 /**
- * Lado cliente de la IA: reúne el contexto desde la base local, llama a
- * /api/ai y guarda el resultado. Sin IA, el diario sigue funcionando.
+ * Lado cliente de la IA: reúne el contexto desde la base local, llama a /api/ai y guarda el resultado.
+ * Sin IA (sin conexión o si falla), Mentax sigue funcionando: lo escrito ya está guardado y la galleta usa
+ * las frases locales.
  */
-import { addDays, daysWritten, dayKey, parseDayKey, weekDays, weekStart } from '../dates'
-import { daysAgo } from '../entry-day'
-import { describeAbout } from '../about'
-import { addChatMessage, addFollowUp, applyEntryProgress, db, getAbout, listChat, saveAnswersAndClosing, saveMentaxReflection } from '../db'
-import { describeTracking, goalStatus, isSimilarGoal, trackingOf } from '../goals'
-import { localIdeasFor } from '../entries'
-import { localGreeting, type AxisGreeting } from '../axis'
-import type { AboutMe, DayKey, Entry, WeekSummary } from '../types'
-import type { AboutReading, AIErrorCode, AIRequestBody, AIResponse, ChatReply, CloseResult, ContextEntry, GoalProgress, MemoryContext, ReflectResult } from './contract'
+import { addDays, dayKey, weekDays } from '../dates'
+import { AREA_LABEL, HORIZON_LABEL, type DayKey, type Insights, type Me, type Night, type WeekStats } from '../model'
+import { completionId, DAY_NAME, dayProgress, streak, tasksOn } from '../plan/schedule'
+import { currentWeekGoals, paceOf, PACE_TEXT, timeLeft } from '../plan/review'
+import { weekdayAverages } from '../plan/week'
+import { localPhrase } from '../plan/phrases'
+import { addNightChat, db, getMe, saveCookie, saveInsights, saveNightReply, setDirectness } from '../store/db'
+import type { AIErrorCode, AIRequestBody, AIResponse, ChatResult, InsightsContext, NightResult, PastNight, PersonContext, RoutineContext, WeekGoalsResult, WeekResult, WeekStatsContext } from './contract'
 
 export class AIUnavailableError extends Error {
-  constructor(readonly code: AIErrorCode, message: string = AI_ERROR_MESSAGE[code]) {
+  constructor(
+    readonly code: AIErrorCode,
+    message: string = AI_ERROR_MESSAGE[code],
+  ) {
     super(message)
   }
 }
 
-/** Sin conexión no se intenta: Axis necesita internet, y lo que escribes ya está guardado. */
-export const AI_OFFLINE_MESSAGE = 'Sin conexión: Axis necesita internet. Lo que escribes se guarda igual en tu móvil.'
+export const AI_OFFLINE_MESSAGE = 'Sin conexión. Lo que has escrito ya está guardado: Mentax te contestará cuando vuelva internet.'
 
 export const AI_ERROR_MESSAGE: Record<AIErrorCode, string> = {
-  'not-configured': 'Axis todavía no está disponible en esta versión.',
-  'rate-limit': 'Has hecho muchas peticiones seguidas. Espera unos minutos y vuelve a intentarlo.',
+  'not-configured': 'La IA de Mentax todavía no está activada en esta versión. Lo que escribes se guarda igual.',
+  'rate-limit': 'Muchas peticiones seguidas. Espera unos minutos y vuelve a intentarlo.',
   'bad-request': 'No se ha podido preparar la petición a la IA.',
-  failed: 'Axis no ha podido responder ahora mismo. Inténtalo de nuevo en un momento.',
+  failed: 'Mentax no ha podido contestar ahora mismo. Inténtalo otra vez en un momento.',
 }
 
 // Si el servidor no tiene IA configurada, no se vuelve a preguntar en esta sesión.
 let notConfigured = false
 
-async function callAI<T>(body: AIRequestBody, timeoutMs = 50_000): Promise<T> {
+const online = () => typeof navigator === 'undefined' || navigator.onLine !== false
+
+async function callAI<T>(body: AIRequestBody, timeoutMs = 55_000): Promise<T> {
   if (notConfigured) throw new AIUnavailableError('not-configured')
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new AIUnavailableError('failed', AI_OFFLINE_MESSAGE)
+  if (!online()) throw new AIUnavailableError('failed', AI_OFFLINE_MESSAGE)
   let res: Response
   try {
     res = await fetch('/api/ai', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) })
   } catch {
-    throw new AIUnavailableError('failed')
+    throw new AIUnavailableError('failed', online() ? AI_ERROR_MESSAGE.failed : AI_OFFLINE_MESSAGE)
   }
   const json = (await res.json().catch(() => null)) as AIResponse<T> | null
   if (!json) throw new AIUnavailableError('failed')
@@ -49,253 +53,220 @@ async function callAI<T>(body: AIRequestBody, timeoutMs = 50_000): Promise<T> {
   return json.data
 }
 
-const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}…` : text)
-
-export function qaOf(entry: Pick<Entry, 'reflection' | 'answers'>): { pregunta: string; respuesta: string }[] {
-  return (entry.reflection?.preguntas ?? []).map((pregunta, i) => ({ pregunta, respuesta: entry.answers[i]?.trim() ?? '' }))
+const clip = (text: string, max: number) => {
+  const t = text.trim().replace(/\s+/g, ' ')
+  return t.length > max ? `${t.slice(0, max)}…` : t
 }
 
-function toContext(e: Entry, maxText: number, maxAnswer = 300): ContextEntry {
-  const qa = qaOf(e).filter((x) => x.respuesta).map((x) => ({ pregunta: x.pregunta, respuesta: clip(x.respuesta, maxAnswer) }))
-  return { date: e.date, mood: e.mood, ...(e.emotions?.length ? { emociones: e.emotions } : {}), text: clip(e.text.trim(), maxText), ...(qa.length ? { qa } : {}), ...(e.closing?.aprendizaje ? { aprendizaje: e.closing.aprendizaje } : {}) }
+// ── Contexto ────────────────────────────────────────────
+
+export function personOf(me: Me): PersonContext {
+  return { nombre: me.name, edad: me.age, directo: me.directness, areas: me.areas.map((a) => AREA_LABEL[a]), levanta: me.wake, acuesta: me.sleep }
 }
 
-/** Objetivos y aprendizajes para la IA, y a qué objetivo corresponde cada `ref` («g1»…). */
-async function memoryWithRefs(today: DayKey): Promise<{ context: MemoryContext; refs: Map<string, string> }> {
-  const thisWeek = parseDayKey(weekStart(today)).getTime()
-  const [goals, learnings, about] = await Promise.all([db.goals.where('status').equals('active').toArray(), db.learnings.orderBy('createdAt').reverse().limit(10).toArray(), getAbout()])
-  const active = goals.slice(0, 15)
-  const refs = new Map(active.map((g, i) => [`g${i + 1}`, g.id]))
-  const perfil = describeAbout(about)
+async function requireMe(): Promise<Me> {
+  const me = await getMe()
+  if (!me) throw new AIUnavailableError('bad-request')
+  return me
+}
+
+async function routineOf(today: DayKey): Promise<RoutineContext> {
+  const [tasks, completions, logs, objectives, reviews, night] = await Promise.all([db.tasks.toArray(), db.completions.toArray(), db.days.toArray(), db.objectives.toArray(), db.reviews.toArray(), db.nights.get(today)])
+  const done = new Set(completions.map((c) => c.id))
+  const byDate = new Map(logs.map((l) => [l.date, l]))
+  const semana = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6)).map((d) => {
+    if (d === today) return dayProgress(tasks, completions, today, { total: 1, done: night?.text.trim() ? 1 : 0 }).pct
+    const log = byDate.get(d)
+    return log && log.total > 0 ? Math.round((log.done / log.total) * 100) : null
+  })
   return {
-    refs,
-    context: {
-      goals: active.map((g, i) => ({ ref: `g${i + 1}`, title: g.title, progress: goalStatus(g, today).percent, thisWeek: g.createdAt >= thisWeek, seguimiento: describeTracking(trackingOf(g)) })),
-      learnings: learnings.map((l) => l.text),
-      ...(perfil ? { perfil: clip(perfil, 2400) } : {}),
+    hoy: tasksOn(tasks, today).map((t) => ({ tarea: t.title, hecha: done.has(completionId(t.id, today)) })),
+    semana,
+    racha: streak(logs, today),
+    objetivos: objectives
+      .filter((o) => o.status === 'active')
+      .slice(0, 8)
+      .map((o) => {
+        const pace = paceOf(o, today)
+        const avance = o.kind === 'count' ? `${o.current ?? 0} de ${o.target}${pace !== 'none' ? `, ${PACE_TEXT[pace]}` : ''}` : o.due ? timeLeft(o.due, today) : undefined
+        return { titulo: clip(o.title, 100), plazo: `plazo ${HORIZON_LABEL[o.horizon].toLowerCase()}`, ...(avance ? { avance } : {}) }
+      }),
+    semanaObjetivos: currentWeekGoals(today, reviews).map((g) => ({ texto: clip(g.text, 90), hecho: g.done })),
+  }
+}
+
+function pastOf(n: Night, max = 420): PastNight {
+  return { fecha: n.date, texto: clip(n.text, max), ...(n.reply?.animo ? { animo: n.reply.animo } : {}), ...(n.reply?.frase ? { frase: n.reply.frase } : {}) }
+}
+
+async function insightsContext(): Promise<InsightsContext | undefined> {
+  const row = await db.settings.get('insights')
+  const i = row?.value as Insights | undefined
+  if (!i) return undefined
+  return { virtudes: i.virtudes.map((t) => t.titulo), mejorar: i.mejorar.map((t) => t.titulo), patrones: i.patrones.slice(0, 3) }
+}
+
+const weekdayOf = (date: DayKey) => DAY_NAME[(new Date(`${date}T12:00:00`).getDay() + 6) % 7]
+
+// ── La noche ────────────────────────────────────────────
+
+/** Pide a Mentax que conteste a la reflexión de una noche y la guarda. Ajusta lo directa que es si hace falta. */
+export async function askNight(date: DayKey): Promise<NightResult> {
+  const [me, night] = await Promise.all([requireMe(), db.nights.get(date)])
+  if (!night?.text.trim()) throw new AIUnavailableError('bad-request', 'Escribe algo primero.')
+  const previous = (await db.nights.where('date').below(date).reverse().limit(6).toArray()).filter((n) => n.text.trim())
+  const result = await callAI<NightResult>({
+    task: 'night',
+    input: { persona: personOf(me), rutina: await routineOf(date), diaSemana: weekdayOf(date), texto: clip(night.text, 6000), minutos: night.minutes, anteriores: previous.map((n) => pastOf(n)), perfil: await insightsContext() },
+  })
+  await saveNightReply(date, { mensaje: result.mensaje, pregunta: result.pregunta, frase: result.frase, animo: result.animo, ayuda: result.ayuda, createdAt: Date.now() })
+  if (result.ajuste !== 0) await setDirectness(me.directness + result.ajuste)
+  return result
+}
+
+/** Sigue hablando con Mentax después de su respuesta. Guarda tu mensaje antes de llamar (no se pierde). */
+export async function askNightChat(date: DayKey, message: string): Promise<ChatResult> {
+  const clean = message.trim()
+  if (!clean) throw new AIUnavailableError('bad-request', 'Escribe algo primero.')
+  await addNightChat(date, { role: 'me', text: clean })
+  const [me, night] = await Promise.all([requireMe(), db.nights.get(date)])
+  if (!night?.reply) throw new AIUnavailableError('bad-request')
+  const history = night.chat.slice(0, -1).slice(-12)
+  const result = await callAI<ChatResult>({
+    task: 'nightChat',
+    input: {
+      persona: personOf(me),
+      rutina: await routineOf(date),
+      texto: clip(night.text, 4000),
+      respuesta: { mensaje: night.reply.mensaje, pregunta: night.reply.pregunta, frase: night.reply.frase },
+      conversacion: history.map((l) => ({ quien: l.role === 'me' ? 'yo' : 'mentax', texto: clip(l.text, 800) })),
+      mensaje: clip(clean, 1500),
     },
-  }
-}
-
-async function memory(today: DayKey): Promise<MemoryContext> {
-  return (await memoryWithRefs(today)).context
-}
-
-/** Pasa los avances que ha visto la IA a los objetivos reales. Devuelve los objetivos completados. */
-async function applyProgress(entry: Entry, avances: GoalProgress[], refs: Map<string, string>, replace: boolean): Promise<ProgressOutcome> {
-  const items = avances.flatMap((a) => {
-    const goalId = refs.get(a.ref)
-    return goalId ? [{ goalId, note: a.nota }] : []
   })
-  if (!items.length && !replace) return { advanced: 0, completed: [] }
-  const completed = await applyEntryProgress(entry.id, entry.date, items, replace)
-  return { advanced: items.length, completed }
+  await addNightChat(date, { role: 'mentax', text: result.mensaje })
+  if (result.ayuda && !night.reply.ayuda) await saveNightReply(date, { ...night.reply, ayuda: result.ayuda })
+  return result
 }
 
-export interface ProgressOutcome {
-  /** Cuántos objetivos han avanzado con esta entrada. */
-  advanced: number
-  /** Títulos de los objetivos que se han completado solos. */
-  completed: string[]
+/** Reintenta la respuesta de Mentax a tu último mensaje del chat (si falló al enviarlo). */
+export async function retryNightChat(date: DayKey): Promise<ChatResult> {
+  const night = await db.nights.get(date)
+  const last = night?.chat[night.chat.length - 1]
+  if (!night?.reply || !last || last.role !== 'me') throw new AIUnavailableError('bad-request')
+  await db.nights.update(date, { chat: night.chat.slice(0, -1) })
+  return askNightChat(date, last.text)
 }
 
-async function recentEntries(before: DayKey, count: number, maxText: number, excludeId?: string): Promise<ContextEntry[]> {
-  const list = await db.reflections.where('date').belowOrEqual(before).reverse().sortBy('createdAt')
-  return list
-    .filter((e) => e.id !== excludeId && e.text.trim())
-    .slice(0, count)
-    .map((e) => toContext(e, maxText))
-}
+// ── La galleta ──────────────────────────────────────────
 
-/** Lo último que dijo Axis en otras entradas, para que no repita ideas ni comienzos. */
-async function previousReflections(excludeId: string): Promise<string[]> {
-  const list = await db.reflections.orderBy('createdAt').reverse().limit(12).toArray()
-  return list
-    .filter((e) => e.id !== excludeId && e.reflection?.reflexion)
-    .sort((a, b) => (b.reflection!.createdAt ?? 0) - (a.reflection!.createdAt ?? 0))
-    .slice(0, 4)
-    .map((e) => clip(e.reflection!.reflexion.replace(/\s+/g, ' '), 300))
-}
+const cookieRequests = new Map<DayKey, Promise<void>>()
 
-const weekdayOf = (date: DayKey) => parseDayKey(date).toLocaleDateString('es-ES', { weekday: 'long' })
-
-// ── Reflexión de Axis sobre la entrada ────────────────
-
-export async function reflectOnEntry(id: string): Promise<ProgressOutcome> {
-  const entry = await db.reflections.get(id)
-  if (!entry || !entry.text.trim()) throw new AIUnavailableError('bad-request')
-  const { context, refs } = await memoryWithRefs(entry.date)
-  const axisPrevio = await previousReflections(id)
-  const { avances, ...reflection } = await callAI<ReflectResult>({
-    task: 'reflect',
-    input: { weekday: weekdayOf(entry.date), ...(daysAgo(entry.date, dayKey()) > 0 ? { diasAtras: daysAgo(entry.date, dayKey()) } : {}), entry: toContext(entry, 6000), recent: await recentEntries(entry.date, 6, 500, id), ...(axisPrevio.length ? { axisPrevio } : {}), ...context },
-  })
-  await saveMentaxReflection(id, reflection)
-  // Reflexión nueva: los avances de una lectura anterior se sustituyen.
-  return applyProgress(entry, avances, refs, true)
-}
-
-// ── Cierre tras las respuestas ──────────────────────────
-
-export async function closeEntry(id: string, answers: string[]): Promise<ProgressOutcome> {
-  const entry = await db.reflections.get(id)
-  if (!entry?.reflection) throw new AIUnavailableError('bad-request')
-  const qa = qaOf({ reflection: entry.reflection, answers }).map((x) => ({ pregunta: x.pregunta, respuesta: clip(x.respuesta, 2000) }))
-  const { context, refs } = await memoryWithRefs(entry.date)
-  const { avances, ...closing } = await callAI<CloseResult>({
-    task: 'close',
-    input: { entry: { date: entry.date, mood: entry.mood, ...(entry.emotions?.length ? { emociones: entry.emotions } : {}), text: clip(entry.text, 6000) }, reflexion: entry.reflection.reflexion, qa, ...context },
-  })
-  await saveAnswersAndClosing(id, answers, closing)
-  // Las respuestas pueden añadir avances a los ya vistos en el texto.
-  return applyProgress(entry, avances, refs, false)
-}
-
-// ── Ideas para escribir ─────────────────────────────────
-
-export async function ideasForToday(today: DayKey): Promise<{ ideas: string[]; source: 'ai' | 'local' }> {
-  const cached = await db.dailyIdeas.get(today)
-  if (cached) return cached
-  try {
-    const ideas = await callAI<string[]>({ task: 'ideas', input: { today, recent: await recentEntries(addDays(today, -1), 5, 400), ...(await memory(today)) } }, 15_000)
-    await db.dailyIdeas.put({ date: today, ideas, source: 'ai', createdAt: Date.now() })
-    return { ideas, source: 'ai' }
-  } catch {
-    return { ideas: localIdeasFor(today), source: 'local' }
-  }
-}
-
-// ── Resumen semanal ─────────────────────────────────────
-
-export async function summarizeWeek(start: DayKey): Promise<WeekSummary> {
-  const days = weekDays(start)
-  const entries = (await db.reflections.where('date').between(days[0], days[6], true, true).sortBy('createdAt')).filter((e) => e.text.trim())
-  if (entries.length === 0) throw new AIUnavailableError('bad-request')
-  const result = await callAI<Pick<WeekSummary, 'resumen' | 'aprendizajes' | 'areas'>>({
-    task: 'week',
-    input: { weekStart: start, entries: entries.slice(-14).map((e) => toContext(e, 1200)), ...(await memory(start)) },
-  })
-  const summary: WeekSummary = { weekStart: start, ...result, reflectionCount: entries.length, createdAt: Date.now() }
-  await db.weekSummaries.put(summary)
-  return summary
-}
-
-// ── Al terminar «Sobre ti» ──────────────────────────────
-
-/** Lo que Axis ha entendido de la persona y objetivos para empezar. Null si no contó nada. */
-export async function readAbout(about: AboutMe): Promise<AboutReading | null> {
-  const perfil = describeAbout(about)
-  if (!perfil) return null
-  const context = await memory(dayKey())
-  const reading = await callAI<AboutReading>({ task: 'about', input: { ...context, perfil: clip(perfil, 2400) } }, 25_000)
-  // Por si la IA repite algo que ya tiene.
-  return { ...reading, objetivos: reading.objetivos.filter((g) => !context.goals.some((x) => isSimilarGoal(x.title, g.title))) }
-}
-
-// ── Por qué reflexionar (onboarding) ────────────────────
-
-/** Si la IA no responde, Axis cuenta el propósito con este texto. */
-export const LOCAL_PURPOSE = 'Tiene mucho sentido lo que dices. El propósito de reflexionar en Mentax no es solo desahogarte: es entender lo que vives para decidir mejor. Al escribir cada día pones en orden lo que piensas y sientes, y con el tiempo empiezas a ver patrones que en el día a día pasan desapercibidos: qué te sube el ánimo, qué te agota, qué se repite. Si lo haces con constancia, notarás más claridad, menos agobio al poner nombre a lo que te pasa y que te conoces mejor. Y desde ahí es más fácil avanzar en lo que te importa, paso a paso.'
-
-/** Lo que Axis responde a «¿por qué es importante reflexionar?». */
-export async function explainPurpose(answer: string, name: string): Promise<string> {
-  try {
-    return await callAI<string>({ task: 'purpose', input: { goals: [], learnings: [], respuesta: clip(answer.trim(), 1400), ...(name.trim() ? { nombre: name.trim() } : {}) } }, 25_000)
-  } catch {
-    return LOCAL_PURPOSE
-  }
-}
-
-// ── Saludo diario de Axis ───────────────────────────────
-
-// Si la IA falla, se usa el saludo local y no se vuelve a intentar en esta sesión.
-let greetingFailedOn: DayKey | null = null
-
-/** Un saludo por día: se pide a la IA la primera vez y se guarda. */
-export async function axisGreeting(today: DayKey): Promise<AxisGreeting> {
-  const cached = (await db.settings.get('axisGreeting'))?.value as AxisGreeting | undefined
-  if (cached?.date === today) return cached
-  const [context, recent] = await Promise.all([memory(today), recentEntries(addDays(today, -1), 3, 500)])
-  const last = (await db.reflections.where('date').below(today).reverse().sortBy('date'))[0]
-  let greeting: AxisGreeting = { date: today, text: localGreeting(today, last, context.goals.map((g) => g.title)), source: 'local' }
-  if (greetingFailedOn === today) return greeting
-  // Sin nada que retomar, no hace falta preguntar a la IA.
-  if (recent.length || context.goals.length || context.perfil) {
+/**
+ * Deja lista la frase de la galleta de hoy: hecha por la IA si hay conexión; si no, del banco local. Solo una
+ * por día y nunca se cambia una vez creada.
+ */
+export function ensureCookie(today: DayKey = dayKey()): Promise<void> {
+  const pending = cookieRequests.get(today)
+  if (pending) return pending
+  const run = (async () => {
+    if (await db.cookies.get(today)) return
+    const me = await getMe()
+    if (!me) return
+    let phrase: string | null = null
     try {
-      const text = await callAI<string>({ task: 'greeting', input: { today, weekday: weekdayOf(today), recent, ...context } }, 15_000)
-      greeting = { date: today, text, source: 'ai' }
+      const [tasks, objectives, lastNight, recent] = await Promise.all([db.tasks.toArray(), db.objectives.where('status').equals('active').toArray(), db.nights.get(addDays(today, -1)), db.cookies.orderBy('date').reverse().limit(10).toArray()])
+      const result = await callAI<{ frase: string }>(
+        {
+          task: 'cookie',
+          input: {
+            persona: personOf(me),
+            diaSemana: weekdayOf(today),
+            tareasHoy: tasksOn(tasks, today).map((t) => t.title).slice(0, 10),
+            objetivos: objectives.map((o) => clip(o.title, 80)).slice(0, 6),
+            ...(lastNight?.text.trim() ? { anoche: { resumen: clip(lastNight.text, 300), ...(lastNight.reply?.animo ? { animo: lastNight.reply.animo } : {}) } } : {}),
+            frasesRecientes: recent.map((c) => c.phrase),
+          },
+        },
+        15_000,
+      )
+      phrase = result.frase
     } catch {
-      greetingFailedOn = today
-      return greeting
+      phrase = null
     }
+    if (await db.cookies.get(today)) return
+    await saveCookie(phrase ? { date: today, phrase, source: 'ai' } : { date: today, phrase: localPhrase(today, me.name), source: 'local' })
+  })().finally(() => cookieRequests.delete(today))
+  cookieRequests.set(today, run)
+  return run
+}
+
+// ── El repaso del domingo ───────────────────────────────
+
+export function statsContext(stats: WeekStats): WeekStatsContext {
+  return {
+    rutina: stats.pct,
+    racha: stats.streak,
+    dias: stats.days.map((d) => ({ dia: weekdayOf(d.date), pct: d.pct })),
+    objetivosHechos: stats.goalsDone,
+    objetivosTotal: stats.goalsTotal,
+    ...(stats.best ? { masCumplido: `${stats.best.title} (${stats.best.done}/${stats.best.of})` } : {}),
+    ...(stats.worst ? { masCostado: `${stats.worst.title} (${stats.worst.done}/${stats.worst.of})` } : {}),
   }
-  await db.settings.put({ key: 'axisGreeting', value: greeting })
-  return greeting
 }
 
-// ── Chat con Axis ───────────────────────────────────────
+const weekLabel = (start: DayKey) => `del ${start} al ${addDays(start, 6)}`
 
-/** Responde al último mensaje del chat y guarda la respuesta. */
-export async function axisReply(): Promise<void> {
-  const today = dayKey()
-  const history = (await listChat()).slice(-20)
-  if (history.at(-1)?.role !== 'user') return
-  const [context, entries, weeks, completed] = await Promise.all([
-    memory(today),
-    db.reflections.orderBy('date').reverse().toArray(),
-    db.weekSummaries.orderBy('weekStart').reverse().limit(3).toArray(),
-    db.goals.where('status').equals('completed').reverse().sortBy('updatedAt'),
-  ])
-  const written = entries.filter((e) => e.text.trim())
-  const reply = await callAI<ChatReply>({
-    task: 'chat',
-    input: {
-      today,
-      weekday: weekdayOf(today),
-      recent: written.slice(0, 10).map((e) => toContext(e, 1000)),
-      older: written.slice(10, 130).map((e) => ({ date: e.date, ...(e.mood ? { mood: e.mood } : {}), title: e.title || clip(e.text.trim(), 60) })),
-      weeks: weeks.filter((w) => w.resumen).map((w) => ({ weekStart: w.weekStart, resumen: w.resumen })),
-      completed: completed.slice(0, 20).map((g) => g.title),
-      diasUltimaSemana: daysWritten(entries.map((e) => e.date), today),
-      messages: history.map((m) => ({ role: m.role, text: clip(m.text, 1500) })),
-      ...context,
-    },
-  }, 40_000)
-  await addChatMessage('axis', reply.respuesta, reply.ayudaProfesional)
+export async function askWeek(start: DayKey, selfText: string, stats: WeekStats): Promise<WeekResult> {
+  const me = await requireMe()
+  const days = weekDays(start)
+  const nights = (await db.nights.where('date').between(days[0], days[6], true, true).reverse().toArray()).filter((n) => n.text.trim())
+  return callAI<WeekResult>({ task: 'week', input: { persona: personOf(me), semana: weekLabel(start), loQuePiensa: clip(selfText, 3000), datos: statsContext(stats), noches: nights.map((n) => pastOf(n, 300)) } })
 }
 
-/** Guarda el mensaje de la persona y pide la respuesta de Axis. */
-export async function sendToAxis(text: string): Promise<void> {
-  await addChatMessage('user', clip(text.trim(), 1500))
-  await axisReply()
+export async function askWeekGoals(start: DayKey, text: string, stats: WeekStats, comment?: string): Promise<WeekGoalsResult> {
+  const me = await requireMe()
+  return callAI<WeekGoalsResult>({ task: 'weekGoals', input: { persona: personOf(me), semana: weekLabel(start), datos: statsContext(stats), ...(comment ? { comentarioSemana: clip(comment, 800) } : {}), texto: clip(text, 1500) } })
 }
 
-// ── «Seguir hablando» sobre una entrada ─────────────────
+// ── «Tú» ────────────────────────────────────────────────
 
-/** Responde al último mensaje de «Seguir hablando» de una entrada y guarda la respuesta. */
-export async function followUpReply(id: string): Promise<void> {
-  const entry = await db.reflections.get(id)
-  const history = (entry?.followUp ?? []).slice(-20)
-  if (!entry?.reflection || history.at(-1)?.role !== 'user') return
-  const ago = daysAgo(entry.date, dayKey())
-  const reply = await callAI<ChatReply>({
-    task: 'followup',
-    input: {
-      weekday: weekdayOf(entry.date),
-      ...(ago > 0 ? { diasAtras: ago } : {}),
-      entry: toContext(entry, 6000, 2000),
-      reflexion: entry.reflection.reflexion,
-      comentario: entry.closing?.comentario ?? '',
-      recent: await recentEntries(entry.date, 4, 400, id),
-      messages: history.map((m) => ({ role: m.role, text: clip(m.text, 1500) })),
-      ...(await memory(entry.date)),
-    },
-  }, 40_000)
-  await addFollowUp(id, 'axis', reply.respuesta, reply.ayudaProfesional)
+/** Noches escritas necesarias para que Mentax diga algo de ti con fundamento. */
+export const INSIGHTS_MIN_NIGHTS = 3
+
+/** Actualiza lo que Mentax ve de ti (virtudes, a mejorar, patrones) y lo directa que debe ser. */
+export async function refreshInsights(today: DayKey = dayKey()): Promise<Insights> {
+  const me = await requireMe()
+  const [allNights, logs, tasks, completions, previous] = await Promise.all([db.nights.orderBy('date').reverse().toArray(), db.days.toArray(), db.tasks.toArray(), db.completions.toArray(), insightsContext()])
+  const written = allNights.filter((n) => n.text.trim())
+  if (written.length < INSIGHTS_MIN_NIGHTS) throw new AIUnavailableError('bad-request', `Escribe al menos ${INSIGHTS_MIN_NIGHTS} noches para que Mentax pueda conocerte.`)
+  const since = addDays(today, -28)
+  const recentLogs = logs.filter((l) => l.date >= since && l.date <= today)
+  const done = new Set(completions.map((c) => c.id))
+  const window = Array.from({ length: 28 }, (_, i) => addDays(today, -i))
+  const taskStats = tasks
+    .filter((t) => !t.once)
+    .map((t) => {
+      const on = window.filter((d) => tasksOn([t], d).length > 0 && t.createdAt <= new Date(`${d}T23:59:59`).getTime())
+      return { tarea: clip(t.title, 80), hechas: on.filter((d) => done.has(completionId(t.id, d))).length, de: on.length }
+    })
+    .filter((s) => s.de >= 3)
+    .slice(0, 15)
+  let best = 0
+  for (const l of [...logs].sort((a, b) => (a.date < b.date ? -1 : 1))) best = Math.max(best, streak(logs, l.date))
+  const result = await callAI<{ virtudes: Insights['virtudes']; mejorar: Insights['mejorar']; patrones: string[]; directo: number }>({
+    task: 'insights',
+    input: { persona: personOf(me), noches: written.slice(0, 20).map((n) => pastOf(n, 350)), porDia: weekdayAverages(recentLogs), tareas: taskStats, rachaMax: best, ...(previous ? { anterior: previous } : {}) },
+  })
+  const insights: Insights = { virtudes: result.virtudes, mejorar: result.mejorar, patrones: result.patrones, nights: written.length, updatedAt: Date.now() }
+  await saveInsights(insights)
+  await setDirectness(result.directo)
+  return insights
 }
 
-/** Guarda el mensaje de la persona en «Seguir hablando» y pide la respuesta de Axis. */
-export async function sendFollowUp(id: string, text: string): Promise<void> {
-  await addFollowUp(id, 'user', clip(text.trim(), 1500))
-  await followUpReply(id)
+/** Si toca actualizar «Tú» solo: hay noches nuevas desde la última vez y han pasado al menos 3 días. */
+export function insightsDue(insights: Insights | null, nightsWritten: number, now: number = Date.now()): boolean {
+  if (nightsWritten < INSIGHTS_MIN_NIGHTS) return false
+  if (!insights) return true
+  return nightsWritten > insights.nights && now - insights.updatedAt > 3 * 86_400_000
 }
+
