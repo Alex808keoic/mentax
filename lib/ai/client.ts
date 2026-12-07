@@ -9,6 +9,7 @@ import { completionId, DAY_NAME, dayProgress, streak, tasksOn } from '../plan/sc
 import { currentWeekGoals, paceOf, PACE_TEXT, timeLeft } from '../plan/review'
 import { weekdayAverages } from '../plan/week'
 import { localPhrase } from '../plan/phrases'
+import { profileLines } from '../plan/profile'
 import { extraFor, linkedTasksOn, withoutCovered, type Links } from '../plan/links'
 import { addNightChat, applyPlanTitles, db, getMe, saveCookie, saveInsights, saveNightReply, setDirectness } from '../store/db'
 import type { AIErrorCode, AIRequestBody, AIResponse, ChatResult, PlanProposal, PlanResult, InsightsContext, NightResult, PastNight, PersonContext, RoutineContext, WeekGoalsResult, WeekResult, WeekStatsContext } from './contract'
@@ -62,7 +63,8 @@ const clip = (text: string, max: number) => {
 // ── Contexto ────────────────────────────────────────────
 
 export function personOf(me: Me): PersonContext {
-  return { nombre: me.name, edad: me.age, directo: me.directness, areas: me.areas.map((a) => AREA_LABEL[a]), levanta: me.wake, acuesta: me.sleep }
+  const sobre = profileLines(me)
+  return { nombre: me.name, edad: me.age, directo: me.directness, areas: me.areas.map((a) => AREA_LABEL[a]), levanta: me.wake, acuesta: me.sleep, ...(sobre.length ? { sobre } : {}) }
 }
 
 async function requireMe(): Promise<Me> {

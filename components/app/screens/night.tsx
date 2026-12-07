@@ -114,7 +114,7 @@ export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: 
   const hasText = !!night?.text.trim()
   const [editing, setEditing] = useState(!hasText)
   const [text, setText] = useState(() => night?.text || readDraft(date))
-  const [minutes, setMinutes] = useState<NightMinutes>(night?.minutes ?? 5)
+  const [minutes, setMinutes] = useState<NightMinutes>(night?.minutes ?? me?.nightMinutes ?? 5)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
   const [busyChat, setBusyChat] = useState(false)

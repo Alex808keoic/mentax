@@ -20,6 +20,8 @@ export interface PersonContext {
   areas: string[]
   levanta: string
   acuesta: string
+  /** Lo que respondió en las preguntas iniciales, en frases (qué le cuesta, qué le motiva, en qué es bueno…). */
+  sobre?: string[]
 }
 
 /** Cómo va su rutina y sus objetivos, en pocas líneas. */

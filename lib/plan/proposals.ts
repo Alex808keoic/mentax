@@ -126,7 +126,7 @@ function levelFrom(past: readonly ProposalHistory[]): { level: 'easy' | 'normal'
 }
 
 /** `exclude`: plantillas que ya están en el plan como tareas fijas (las primeras tareas de cada área). */
-export function proposeDay(input: { date: DayKey; areas: readonly AreaId[]; objectives: readonly Pick<Objective, 'id' | 'title' | 'status'>[]; history: readonly ProposalHistory[]; exclude?: readonly string[] }): ProposalDraft[] {
+export function proposeDay(input: { date: DayKey; areas: readonly AreaId[]; objectives: readonly Pick<Objective, 'id' | 'title' | 'status'>[]; history: readonly ProposalHistory[]; exclude?: readonly string[]; maxAreas?: number }): ProposalDraft[] {
   const { date } = input
   const history = input.history.filter((h) => h.date < date)
   const yesterday = new Set(history.filter((h) => h.date === latestDate(history)).map((h) => h.templateId))
@@ -134,7 +134,7 @@ export function proposeDay(input: { date: DayKey; areas: readonly AreaId[]; obje
 
   // Áreas: las que hace más que no salen.
   const lastOfArea = (a: AreaId) => latest(history.filter((h) => h.area === a))
-  const areas = byLeastRecent([...new Set(input.areas)], lastOfArea, (a) => a, date).slice(0, MAX_AREA_PROPOSALS)
+  const areas = byLeastRecent([...new Set(input.areas)], lastOfArea, (a) => a, date).slice(0, Math.min(input.maxAreas ?? MAX_AREA_PROPOSALS, MAX_AREA_PROPOSALS))
   for (const area of areas) {
     const fixed = new Set(input.exclude ?? [])
     const candidates = TEMPLATES.filter((t) => t.area === area && !fixed.has(t.id))

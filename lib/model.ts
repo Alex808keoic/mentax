@@ -1,3 +1,4 @@
+import type { Profile } from './plan/profile'
 /**
  * Modelo de datos del nuevo Mentax (fase 5). Todo vive en el dispositivo (IndexedDB, `lib/store/db.ts`).
  *
@@ -28,7 +29,8 @@ export const AREA_LABEL: Record<AreaId, string> = {
 }
 
 /** Quién es la persona: las preguntas iniciales. */
-export interface Me {
+/** Además de lo básico, lo que respondió en las preguntas iniciales (`lib/plan/profile.ts`). */
+export interface Me extends Profile {
   name: string
   age: number
   /** «07:30» */

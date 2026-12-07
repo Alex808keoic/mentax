@@ -631,3 +631,73 @@ html[data-nav='left']::view-transition-new(mentax-screen) { animation-name: tab-
 .row.task.linked .box { border-style: dashed; }
 .row.task.linked.is-done .box { border-style: solid; }
 .row.task.linked .row-trail-icon { flex: none; color: var(--text-3); margin-left: 8px; }
+
+/* ════════════════════════════════════════════════════════════
+   Bienvenida y preguntas iniciales, con el formato de Finax y
+   Axthletics: cabecera con el logo, barra de avance, antetítulo
+   del bloque, título grande y botón grande abajo.
+   ════════════════════════════════════════════════════════════ */
+.onb { gap: 0; }
+.onb-head { display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin: 0 -6px 10px; }
+.onb-head .wordmark { margin-left: 6px; }
+.onb-back { width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: transparent; color: var(--ink); border-radius: 50%; }
+.onb-back:active { background: var(--fill); }
+.onb-skip { min-height: 44px; padding: 0 8px; border: 0; background: transparent; color: var(--text-2); font-size: 14px; font-weight: 600; }
+.onb-count { padding-right: 6px; }
+.onb-bar { flex: none; height: 4px; margin-bottom: 28px; border-radius: 9px; background: var(--fill); overflow: hidden; }
+.onb-bar i { display: block; width: 100%; height: 100%; border-radius: inherit; background: var(--brand); transform-origin: left; transition: transform 380ms cubic-bezier(.34, 1.36, .64, 1); }
+.onb-step { gap: 14px; }
+.onb-step > .kicker { margin: 0 0 -4px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--brand-strong); }
+.onb h1 { font-weight: 800; letter-spacing: -.03em; text-wrap: balance; }
+.onb-sub { margin: -4px 0 10px; text-wrap: pretty; }
+
+.onb-intro { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 24px 0; }
+.onb-intro.from-right { animation: from-right .4s var(--ease-out); }
+.onb-intro.from-left { animation: from-left .4s var(--ease-out); }
+.onb-hello { flex: none; gap: 0; }
+.onb-hello .onb-logo { width: 96px; height: 96px; border-radius: 28px; margin: 0 0 32px; background: var(--surface); box-shadow: 0 12px 28px -10px rgb(10 127 139 / .45); border: 0; }
+.onb-hello .onb-logo img { width: 64px; height: 64px; }
+.onb-hello h1 { margin-bottom: 12px; }
+.onb-what h1 { margin-bottom: 8px; }
+.onb-points { list-style: none; margin: 18px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.onb-points li { display: flex; align-items: flex-start; gap: 14px; padding: 14px 16px; background: var(--surface); border-radius: 20px; box-shadow: var(--shadow-card); animation: rise .4s var(--ease-out) both; }
+.onb-points li:nth-child(2) { animation-delay: .05s; } .onb-points li:nth-child(3) { animation-delay: .1s; } .onb-points li:nth-child(4) { animation-delay: .15s; } .onb-points li:nth-child(5) { animation-delay: .2s; }
+.onb-point-icon { flex: none; width: 40px; height: 40px; border-radius: 14px; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand-strong); }
+.onb-points li > span:last-child { display: flex; flex-direction: column; gap: 2px; }
+.onb-points b { font-size: 15px; font-weight: 700; }
+.onb-points li span span { font-size: 13px; line-height: 1.4; color: var(--text-2); }
+
+.onb-foot { flex: none; display: flex; flex-direction: column; gap: 8px; padding-top: 20px; }
+.onb-foot .btn-primary { width: 100%; min-height: 54px; gap: 8px; }
+.onb-dots { display: flex; justify-content: center; gap: 6px; margin-bottom: 10px; }
+.onb-dots span { width: 6px; height: 6px; border-radius: 9px; background: var(--fill); transition: width .3s ease, background-color .3s ease; }
+.onb-dots span.on { width: 20px; background: var(--brand-strong); }
+.onb-restore { min-height: 48px; color: var(--text-2); }
+
+/* Una sola opción: tarjetas con su círculo. */
+.onb-options { display: flex; flex-direction: column; gap: 8px; }
+.onb-options button { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 12px 14px 12px 16px; border: 1px solid var(--hair); border-radius: 16px; background: var(--surface); color: var(--ink); text-align: left; box-shadow: var(--shadow-card); animation: rise .35s var(--ease-out) both; transition: border-color 150ms ease, background-color 150ms ease, transform 120ms var(--ease-out); }
+.onb-options button:active { transform: scale(.98); }
+.onb-options button.on { border-color: var(--brand-strong); background: var(--brand-soft); box-shadow: inset 0 0 0 1px var(--brand-strong); }
+.onb-option-text { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.onb-option-text b { font-size: 15px; font-weight: 600; }
+.onb-option-text span { font-size: 13px; color: var(--text-2); }
+.onb-radio { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--box); display: grid; place-items: center; color: white; }
+.onb-options button.on .onb-radio { background: var(--brand-strong); border-color: var(--brand-strong); animation: pop .25s var(--ease-out); }
+
+/* Varias opciones: fichas en píldora. */
+.onb-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.onb-chips button { display: inline-flex; align-items: center; gap: 6px; min-height: 42px; padding: 0 16px; border: 1px solid var(--hair); border-radius: 999px; background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 500; box-shadow: var(--shadow-card); animation: rise .35s var(--ease-out) both; transition: background-color 150ms ease, border-color 150ms ease, opacity 150ms ease, transform 120ms var(--ease-out); }
+.onb-chips button:active { transform: scale(.96); }
+.onb-chips button.on { background: var(--brand-strong); border-color: var(--brand-strong); color: var(--brand-ink); font-weight: 600; }
+.onb-chips button:disabled { opacity: .4; }
+
+/* Cómo te sientes: cinco caras. */
+.onb-moods { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.onb-moods button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 2px 10px; border: 1px solid var(--hair); border-radius: 16px; background: var(--surface); color: var(--text-2); font-size: 12px; font-weight: 600; box-shadow: var(--shadow-card); transition: transform 120ms var(--ease-out), border-color 150ms ease, background-color 150ms ease; }
+.onb-moods .face { font-size: 30px; line-height: 1; filter: grayscale(.4); transition: filter 150ms ease, transform 200ms var(--ease-out); }
+.onb-moods button.on { border-color: var(--brand-strong); background: var(--brand-soft); color: var(--brand-strong); box-shadow: inset 0 0 0 1px var(--brand-strong); }
+.onb-moods button.on .face { filter: none; transform: scale(1.12); }
+
+.onb-textarea { min-height: 120px; padding: 14px 16px; line-height: 1.5; resize: none; font-family: inherit; }
+.onb-note svg { vertical-align: -2px; margin-right: 2px; color: var(--brand-strong); }

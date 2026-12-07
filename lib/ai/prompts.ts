@@ -58,7 +58,8 @@ const SERIOUS = `"ayudaProfesional": solo si lo escrito muestra sufrimiento inte
 const PHRASE_RULES = `"frase": una sola frase propia (no una cita célebre ni un tópico de taza) para que siga mejorando y vea las cosas en positivo, hecha para esta persona y para lo que ha contado. Corta (máximo 18 palabras), con fuerza, sin comillas.`
 
 function person(p: PersonContext): string {
-  return `Persona: ${p.nombre || 'sin nombre'}, ${p.edad} años. Se levanta a las ${p.levanta} y se acuesta a las ${p.acuesta}. Quiere mejorar: ${p.areas.join(', ') || '(sin elegir)'}.`
+  const about = p.sobre?.length ? `\nLo que contó de sí al empezar:\n${p.sobre.map((l) => `- ${l}`).join('\n')}` : ''
+  return `Persona: ${p.nombre || 'sin nombre'}, ${p.edad} años. Se levanta a las ${p.levanta} y se acuesta a las ${p.acuesta}. Quiere mejorar: ${p.areas.join(', ') || '(sin elegir)'}.${about}`
 }
 
 function routine(r: RoutineContext): string {
