@@ -711,3 +711,63 @@ html[data-nav='left']::view-transition-new(mentax-screen) { animation-name: tab-
 .told-tags span { padding: 5px 11px; border-radius: 999px; background: var(--brand-soft); color: var(--brand-strong); font-size: 13px; font-weight: 600; }
 .card.told .btn-link { align-self: flex-start; padding: 0; min-height: 32px; }
 .onb-intro ~ .onb-foot { position: static; margin: 0; padding: 20px 0 0; background: none; }
+
+/* ════════════════════════════════════════════════════════════
+   Escala compacta, como Finax y Axthletics (pensada para
+   móviles de ~410 px de ancho, como el Galaxy S21 FE): títulos
+   de 25 px, texto de 14 px, menos aire entre bloques.
+   ════════════════════════════════════════════════════════════ */
+.screen { gap: 24px; padding: calc(16px + env(safe-area-inset-top)) 18px 28px; }
+.title-block { gap: 4px; }
+.title-block h1, .page-title, .me-hero h1 { font-size: 25px; line-height: 1.15; }
+.title-block .kicker, .review .kicker, .commit-intro .kicker, .past-night-view > .kicker { font-size: 11px; }
+.lead { font-size: 14px; }
+.wordmark img { width: 25px; height: 25px; }
+.wordmark span { font-size: 18px; }
+.round-btn { width: 36px; height: 36px; font-size: 13px; }
+.section-head h2 { font-size: 15px; }
+.section-head .meta, .section-foot { font-size: 12px; }
+.row { min-height: 48px; padding: 0 14px; gap: 11px; }
+.row-title { font-size: 14px; }
+.row-sub { font-size: 12px; }
+.row-trail { font-size: 12px; }
+.btn-primary { min-height: 48px; font-size: 15px; }
+.btn-secondary, .btn-ghost { min-height: 44px; font-size: 14px; }
+.btn-link, .btn-danger { font-size: 14px; }
+.seg button { min-height: 36px; font-size: 13px; }
+.chip { min-height: 36px; font-size: 13px; }
+.notice { font-size: 13px; }
+.fine, .field-hint, .form-error, .field > span:first-child { font-size: 12px; }
+.today-stat b, .chart-head b, .stat-strip b { font-size: 18px; }
+.today-stat span { font-size: 12px; }
+.cookie-text b { font-size: 14px; }
+.cookie-text > span { font-size: 12px; }
+.cookie-phrase { font-size: 14px; }
+.sheet-head h2 { font-size: 19px; }
+.layer-head h2 { font-size: 15px; }
+.night-text { font-size: 16px; line-height: 1.55; }
+.entry-text { font-size: 14px; }
+.reply > p { font-size: 15px; line-height: 1.6; }
+.me-avatar { font-size: 21px; }
+.review-title { font-size: 23px; }
+.commit-intro h1 { font-size: 22px; }
+.commit-done h2 { font-size: 26px; }
+.bottom-nav button { min-height: 46px; font-size: 10.5px; }
+.toast { font-size: 13px; }
+
+/* Bienvenida y preguntas. */
+.onb { padding-left: 20px; padding-right: 20px; }
+.onb h1 { font-size: 25px; }
+.onb-center h1 { font-size: 22px; }
+.onb-sub, .onb-hello p { font-size: 14px; }
+.onb-input, .onb-time input { font-size: 16px; }
+.onb-age b { font-size: 48px; }
+.onb-options button { min-height: 52px; padding: 10px 12px 10px 14px; border-radius: 14px; }
+.onb-option-text b { font-size: 14px; }
+.onb-option-text span { font-size: 12px; }
+.onb-chips button { min-height: 38px; padding: 0 14px; font-size: 13px; }
+.onb-moods .face { font-size: 26px; }
+.onb-moods button { font-size: 11px; }
+.onb-foot { margin-left: -20px; margin-right: -20px; padding-left: 20px; padding-right: 20px; }
+.onb-intro ~ .onb-foot { margin: 0; padding: 20px 0 0; }
+.about-view h3 { font-size: 14px; }
