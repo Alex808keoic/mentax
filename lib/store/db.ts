@@ -145,6 +145,18 @@ export async function prepareDay(date: DayKey): Promise<void> {
   await refreshDay(date)
 }
 
+/** Pone los nombres que ha afinado la IA a las propuestas de hoy que siguen sin hacer y sin tocar. */
+export async function applyPlanTitles(date: DayKey, titles: readonly { id: string; titulo: string }[]): Promise<void> {
+  await db.transaction('rw', db.tasks, db.completions, async () => {
+    for (const { id, titulo } of titles) {
+      const task = await db.tasks.get(id)
+      if (!task || task.once !== date || task.origin === 'mine' || task.updatedAt !== task.createdAt) continue
+      if (await db.completions.get(completionId(id, date))) continue
+      await db.tasks.update(id, { title: titulo })
+    }
+  })
+}
+
 export interface TaskDraft {
   title: string
   desc: string

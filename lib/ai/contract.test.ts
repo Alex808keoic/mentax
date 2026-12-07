@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { cleanCookie, cleanInsights, cleanNight, cleanWeekGoals, parseAIRequest } from './contract'
+import { cleanCookie, cleanInsights, cleanPlan, cleanNight, cleanWeekGoals, parseAIRequest } from './contract'
 import { nightPrompt } from './prompts'
 import type { NightInput } from './contract'
 
@@ -42,5 +42,14 @@ describe('IA: lo que entra y lo que sale', () => {
     assert.match(spec.system, /ANAR/)
     assert.match(spec.system, /2–4 frases/)
     assert.match(spec.user, /<datos>[\s\S]*Hoy fatal[\s\S]*<\/datos>/)
+  })
+
+  it('el plan del día: solo las propuestas pedidas, cortas y sin punto', () => {
+    const p = { id: 'a', actual: '20 minutos para «Carnet»', tipo: 'objetivo', para: 'Carnet', momento: 'tarde', facil: false }
+    assert.equal(parseAIRequest({ task: 'plan', input: { persona, propuestas: [p] } })?.task, 'plan')
+    assert.equal(parseAIRequest({ task: 'plan', input: { persona, propuestas: [] } }), null)
+    const r = cleanPlan({ tareas: [{ id: 'a', titulo: 'hacer un test de 30 preguntas.' }, { id: 'zz', titulo: 'Inventada' }, { id: 'a', titulo: 'Repetida' }, { id: 'b', titulo: 'x' }] }, ['a', 'b'])
+    assert.deepEqual(r, { tareas: [{ id: 'a', titulo: 'Hacer un test de 30 preguntas' }] })
+    assert.equal(cleanPlan({ tareas: [] }, ['a']), null)
   })
 })

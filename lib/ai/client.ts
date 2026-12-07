@@ -4,13 +4,13 @@
  * las frases locales.
  */
 import { addDays, dayKey, weekDays } from '../dates'
-import { AREA_LABEL, HORIZON_LABEL, type DayKey, type Insights, type Me, type Night, type WeekStats } from '../model'
+import { AREA_LABEL, HORIZON_LABEL, MOMENT_LABEL, type DayKey, type Insights, type Me, type Night, type WeekStats } from '../model'
 import { completionId, DAY_NAME, dayProgress, streak, tasksOn } from '../plan/schedule'
 import { currentWeekGoals, paceOf, PACE_TEXT, timeLeft } from '../plan/review'
 import { weekdayAverages } from '../plan/week'
 import { localPhrase } from '../plan/phrases'
-import { addNightChat, db, getMe, saveCookie, saveInsights, saveNightReply, setDirectness } from '../store/db'
-import type { AIErrorCode, AIRequestBody, AIResponse, ChatResult, InsightsContext, NightResult, PastNight, PersonContext, RoutineContext, WeekGoalsResult, WeekResult, WeekStatsContext } from './contract'
+import { addNightChat, applyPlanTitles, db, getMe, saveCookie, saveInsights, saveNightReply, setDirectness } from '../store/db'
+import type { AIErrorCode, AIRequestBody, AIResponse, ChatResult, PlanProposal, PlanResult, InsightsContext, NightResult, PastNight, PersonContext, RoutineContext, WeekGoalsResult, WeekResult, WeekStatsContext } from './contract'
 
 export class AIUnavailableError extends Error {
   constructor(
@@ -270,3 +270,71 @@ export function insightsDue(insights: Insights | null, nightsWritten: number, no
   return nightsWritten > insights.nights && now - insights.updatedAt > 3 * 86_400_000
 }
 
+
+// ── El plan del día ─────────────────────────────────────
+
+const PLAN_KEY = 'planAI'
+const planRequests = new Map<DayKey, Promise<void>>()
+
+/**
+ * Afina las propuestas de hoy con la IA: pasos concretos para cada objetivo y tareas de área que encajen con lo
+ * que cuenta la persona, sin repetirse. Una vez por día; si no hay conexión, se quedan las de siempre y se vuelve
+ * a intentar la próxima vez que se abra la app. Nunca toca una tarea ya hecha.
+ */
+export function refinePlan(today: DayKey = dayKey()): Promise<void> {
+  const pending = planRequests.get(today)
+  if (pending) return pending
+  const run = (async () => {
+    const mark = await db.settings.get(PLAN_KEY)
+    if ((mark?.value as { date?: DayKey } | undefined)?.date === today) return
+    const me = await getMe()
+    if (!me) return
+    const [tasks, completions, objectives, nightsAll, perfil] = await Promise.all([db.tasks.toArray(), db.completions.toArray(), db.objectives.toArray(), db.nights.orderBy('date').reverse().limit(6).toArray(), insightsContext()])
+    const done = new Set(completions.map((c) => c.id))
+    const todays = tasks.filter((t) => t.once === today && (t.origin === 'mentax' || t.origin === 'goal') && !done.has(completionId(t.id, today)))
+    if (!todays.length) return
+    const byId = new Map(objectives.map((o) => [o.id, o]))
+    const propuestas: PlanProposal[] = todays.slice(0, 8).map((t) => ({
+      id: t.id,
+      actual: t.title,
+      tipo: t.origin === 'goal' ? 'objetivo' : 'area',
+      para: t.origin === 'goal' ? clip(byId.get(t.objectiveId ?? '')?.title ?? t.title, 90) : t.area ? AREA_LABEL[t.area] : 'general',
+      momento: MOMENT_LABEL[t.moment].toLowerCase(),
+      facil: t.level === 'easy',
+    }))
+    const since = addDays(today, -14)
+    const antes = tasks
+      .filter((t) => t.once && t.once < today && t.once >= since && (t.origin === 'mentax' || t.origin === 'goal'))
+      .sort((a, b) => (a.once! < b.once! ? 1 : -1))
+      .slice(0, 30)
+      .map((t) => ({ fecha: t.once!, tarea: clip(t.title, 80), hecha: done.has(completionId(t.id, t.once!)) }))
+    const rutina = await routineOf(today)
+    let result: PlanResult
+    try {
+      result = await callAI<PlanResult>(
+        {
+          task: 'plan',
+          input: {
+            persona: personOf(me),
+            diaSemana: weekdayOf(today),
+            objetivos: rutina.objetivos,
+            semanaObjetivos: rutina.semanaObjetivos,
+            propuestas,
+            antes,
+            noches: nightsAll.filter((n) => n.text.trim() && n.date < today).slice(0, 4).map((n) => pastOf(n, 300)),
+            ...(perfil ? { perfil } : {}),
+          },
+        },
+        30_000,
+      )
+    } catch (error) {
+      // Sin IA configurada no se vuelve a intentar hoy; si falla la conexión, sí, la próxima vez.
+      if (error instanceof AIUnavailableError && error.code === 'not-configured') await db.settings.put({ key: PLAN_KEY, value: { date: today } })
+      return
+    }
+    await applyPlanTitles(today, result.tareas)
+    await db.settings.put({ key: PLAN_KEY, value: { date: today } })
+  })().finally(() => planRequests.delete(today))
+  planRequests.set(today, run)
+  return run
+}

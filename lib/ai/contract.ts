@@ -115,6 +115,31 @@ export interface InsightsInput {
   anterior?: InsightsContext
 }
 
+/** Una propuesta de hoy que Mentax puede afinar. */
+export interface PlanProposal {
+  id: string
+  /** Lo que propone ahora (la plantilla). */
+  actual: string
+  tipo: 'objetivo' | 'area'
+  /** El objetivo (si es para un objetivo) o el área que trabaja. */
+  para: string
+  momento: string
+  /** Estos días ha costado: toca una versión más fácil. */
+  facil: boolean
+}
+
+export interface PlanInput {
+  persona: PersonContext
+  diaSemana: string
+  objetivos: RoutineContext['objetivos']
+  semanaObjetivos: RoutineContext['semanaObjetivos']
+  propuestas: PlanProposal[]
+  /** Lo que Mentax propuso los últimos días y si lo hizo (para no repetirse y ajustar la dificultad). */
+  antes: { fecha: DayKey; tarea: string; hecha: boolean }[]
+  noches: PastNight[]
+  perfil?: InsightsContext
+}
+
 export type AIRequestBody =
   | { task: 'night'; input: NightInput }
   | { task: 'nightChat'; input: NightChatInput }
@@ -122,8 +147,9 @@ export type AIRequestBody =
   | { task: 'week'; input: WeekInput }
   | { task: 'weekGoals'; input: WeekGoalsInput }
   | { task: 'insights'; input: InsightsInput }
+  | { task: 'plan'; input: PlanInput }
 
-export const AI_TASKS = ['night', 'nightChat', 'cookie', 'week', 'weekGoals', 'insights'] as const
+export const AI_TASKS = ['night', 'nightChat', 'cookie', 'week', 'weekGoals', 'insights', 'plan'] as const
 
 // ── Salidas ya limpias ──────────────────────────────────
 
@@ -163,6 +189,10 @@ export interface InsightsResult {
   directo: number
 }
 
+export interface PlanResult {
+  tareas: { id: string; titulo: string }[]
+}
+
 // ── Validación de la petición ───────────────────────────
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -177,6 +207,7 @@ export function parseAIRequest(raw: unknown): AIRequestBody | null {
   if (raw.task === 'nightChat' && typeof input.mensaje !== 'string') return null
   if (raw.task === 'week' && typeof input.loQuePiensa !== 'string') return null
   if (raw.task === 'weekGoals' && typeof input.texto !== 'string') return null
+  if (raw.task === 'plan' && (!Array.isArray(input.propuestas) || input.propuestas.length === 0 || input.propuestas.length > 8)) return null
   return raw as unknown as AIRequestBody
 }
 
@@ -245,4 +276,20 @@ export function cleanInsights(raw: unknown): InsightsResult | null {
   if (!virtudes.length && !mejorar.length) return null
   const d = typeof raw.directo === 'number' ? Math.round(raw.directo) : 4
   return { virtudes, mejorar, patrones, directo: Math.min(5, Math.max(1, d)) }
+}
+
+/** Las tareas afinadas: solo las de las propuestas pedidas, cortas, sin punto final ni repetidas. */
+export function cleanPlan(raw: unknown, ids: readonly string[]): PlanResult | null {
+  if (!isObject(raw) || !Array.isArray(raw.tareas)) return null
+  const known = new Set(ids)
+  const seen = new Set<string>()
+  const tareas: PlanResult['tareas'] = []
+  for (const t of raw.tareas) {
+    if (!isObject(t) || typeof t.id !== 'string' || !known.has(t.id) || seen.has(t.id)) continue
+    const titulo = unquote(text(t.titulo, 80)).replace(/[.;]+$/, '')
+    if (titulo.length < 4 || titulo.length > 75) continue
+    seen.add(t.id)
+    tareas.push({ id: t.id, titulo: titulo.charAt(0).toUpperCase() + titulo.slice(1) })
+  }
+  return tareas.length ? { tareas } : null
 }

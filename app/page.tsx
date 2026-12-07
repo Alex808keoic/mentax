@@ -20,6 +20,7 @@ import { OfflineNotice } from '@/components/mentax/offline-notice'
 import { useScreenStack, type ScreenChange } from '@/lib/navigation/use-back'
 import { dayKey } from '@/lib/dates'
 import { prepareDay } from '@/lib/store/db'
+import { refinePlan } from '@/lib/ai/client'
 
 interface Route {
   tab: Tab
@@ -94,7 +95,7 @@ export default function Page() {
 
   // Al abrir el día, Mentax prepara sus propuestas (una vez por día).
   useEffect(() => {
-    if (hasMe) void prepareDay(today)
+    if (hasMe) void prepareDay(today).then(() => refinePlan(today)).catch(() => {})
   }, [hasMe, today])
 
   const notify = useCallback((message: string) => {
