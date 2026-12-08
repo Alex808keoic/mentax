@@ -67,7 +67,8 @@ function routine(r: RoutineContext): string {
   const week = r.semana.map((v) => (v === null ? '—' : `${v}%`)).join(' · ')
   const goals = r.objetivos.length ? r.objetivos.map((o) => `- ${o.titulo} (${o.plazo}${o.avance ? `; ${o.avance}` : ''})`).join('\n') : '- (ninguno)'
   const weekGoals = r.semanaObjetivos.length ? r.semanaObjetivos.map((g) => `- ${g.hecho ? '[hecho]' : '[pendiente]'} ${g.texto}`).join('\n') : '- (no se comprometió a nada esta semana)'
-  return `Su plan de hoy:\n${today}\n\nRutina de los últimos 7 días (de más antiguo a hoy): ${week}\nRacha actual: ${r.racha} días seguidos cumpliendo al menos la mitad.\n\nObjetivos:\n${goals}\n\nObjetivos a los que se comprometió esta semana:\n${weekGoals}`
+  const phone = r.movil ? `\n\nTiempo de móvil (quiere bajarlo; límite de ahora ${r.movil.limite}, su meta ${r.movil.meta}): ${r.movil.dias.length ? r.movil.dias.map((d) => `${d.dia} ${d.horas}${d.cumplido ? ' ✓' : ' ✗'}`).join(' · ') : 'aún no ha apuntado ningún día'}` : ''
+  return `Su plan de hoy:\n${today}\n\nRutina de los últimos 7 días (de más antiguo a hoy): ${week}\nRacha actual: ${r.racha} días seguidos cumpliendo al menos la mitad.\n\nObjetivos:\n${goals}\n\nObjetivos a los que se comprometió esta semana:\n${weekGoals}${phone}`
 }
 
 function nights(list: PastNight[]): string {

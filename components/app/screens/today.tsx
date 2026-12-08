@@ -13,6 +13,9 @@ import type { AppData } from '../data'
 import { longDate } from '../format'
 import { FortuneCookie } from '../cookie'
 import { TaskSheet } from '../task-sheet'
+import { ScreenSheet } from '../screen-sheet'
+import { SCREEN_TEMPLATE } from '@/lib/plan/area-questions'
+import { formatHours } from '@/lib/plan/screen'
 import { AppHeader, AvatarButton, Check, Chevron, Flame, Ring, Section, tick, type Tab } from '../ui'
 
 /** Debajo del nombre, solo lo que aporta: tu descripción o el objetivo al que te acerca. */
@@ -47,7 +50,9 @@ function useJustChecked() {
 export function Today({ data, notify, go, openReview }: { data: AppData; notify: (m: string) => void; go: (tab: Tab) => void; openReview: (week: string) => void }) {
   const { today, me, tasks, completions, days, nights, cookie, reviews } = data
   const [sheet, setSheet] = useState<SheetState>(null)
+  const [screenTask, setScreenTask] = useState<Task | null>(null)
   const [popped, setPopped] = useJustChecked()
+  const isScreen = (t: Task) => t.templateId === SCREEN_TEMPLATE && !!data.screen
 
   // La frase de hoy, lista antes de abrir la galleta: hecha por Mentax con conexión; si no, del banco local.
   useEffect(() => {
@@ -141,13 +146,14 @@ export function Today({ data, notify, go, openReview }: { data: AppData; notify:
             <div className="list with-lead">
               {items.map((task) => {
                 const isDone = doneIds.has(task.id)
-                const sub = subOf(task)
+                const logged = isScreen(task) ? data.screen!.logs[today] : undefined
+                const sub = isScreen(task) ? (logged !== undefined ? `Hoy: ${formatHours(logged)} · tu meta: ${formatHours(data.screen!.goal)}` : 'Toca para apuntar cuánto has estado') : subOf(task)
                 return (
                   <div key={task.id} className={`row task ${isDone ? 'is-done' : ''}`}>
-                    <button type="button" className="task-check" aria-pressed={isDone} aria-label={isDone ? `Desmarcar «${task.title}»` : `Marcar «${task.title}» como hecha`} onClick={() => check(task.id, isDone, () => toggleDone(task.id, today))}>
+                    <button type="button" className="task-check" aria-pressed={isDone} aria-label={isDone ? `Desmarcar «${task.title}»` : `Marcar «${task.title}» como hecha`} onClick={() => (isScreen(task) ? setScreenTask(task) : check(task.id, isDone, () => toggleDone(task.id, today)))}>
                       <span className={`box ${popped === task.id ? 'pop' : ''}`}>{isDone && <Check />}</span>
                     </button>
-                    <button type="button" className="task-body" onClick={() => setSheet({ task })}>
+                    <button type="button" className="task-body" onClick={() => (isScreen(task) ? setScreenTask(task) : setSheet({ task }))}>
                       <span className="row-main">
                         <span className="row-title">{task.title}</span>
                         {sub && <span className={`row-sub ${task.origin === 'goal' ? 'accent' : ''}`}>{sub}</span>}
@@ -188,6 +194,7 @@ export function Today({ data, notify, go, openReview }: { data: AppData; notify:
         <Plus size={18} strokeWidth={2.2} aria-hidden />Añadir tarea
       </button>
 
+      {screenTask && data.screen && <ScreenSheet task={screenTask} today={today} screen={data.screen} onClose={() => setScreenTask(null)} notify={notify} />}
       {sheet && <TaskSheet key={sheet.task?.id ?? 'new'} task={sheet.task} defaultMoment={sheet.moment} today={today} onClose={() => setSheet(null)} notify={notify} />}
     </div>
   )

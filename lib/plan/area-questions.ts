@@ -320,7 +320,7 @@ export const AREA_QUESTIONS: Record<AreaId, AreaBlock> = {
       {
         id: 'screenGoal',
         title: '¿Cuánto te gustaría estar?',
-        sub: 'Será una tarea de tu rutina, cada día.',
+        sub: 'Será una tarea de tu rutina. Cada noche apuntas cuánto has estado y Mentax irá bajando tu límite poco a poco hasta ahí.',
         kind: 'single',
         options: [
           { id: '1', label: '1 hora' },
@@ -379,9 +379,6 @@ export function screenGoalHours(areas: readonly AreaId[], answers: AreaAnswers |
 }
 
 export const SCREEN_TEMPLATE = 'habits-screen'
-
-/** La tarea diaria del móvil: «Menos de 2 h de móvil hoy». */
-export const screenTaskTitle = (hours: number) => `Menos de ${hours} h de móvil hoy`
 
 /** Deja solo las respuestas de las áreas elegidas (si quitas un área, se van sus respuestas). */
 export function keepAreas(answers: AreaAnswers | undefined, areas: readonly AreaId[]): AreaAnswers {

@@ -34,6 +34,8 @@ export interface RoutineContext {
   objetivos: { titulo: string; plazo: string; avance?: string }[]
   /** Los objetivos de esta semana (los del domingo) y si están hechos. */
   semanaObjetivos: { texto: string; hecho: boolean }[]
+  /** Su tiempo de móvil, si lo apunta: límite de ahora, su meta y los últimos días. */
+  movil?: { limite: string; meta: string; dias: { dia: DayKey; horas: string; cumplido: boolean }[] }
 }
 
 /** Una noche anterior, recortada. */

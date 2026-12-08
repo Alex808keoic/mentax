@@ -783,3 +783,13 @@ html[data-nav='left']::view-transition-new(mentax-screen) { animation-name: tab-
 .about-area .onb-area-q h3 { margin: 0; }
 .chip:disabled { opacity: .4; }
 .onb-q-sub { margin: -4px 0 2px; font-size: 12px; line-height: 1.4; color: var(--text-2); }
+
+/* Tiempo de móvil: apuntar las horas de hoy. */
+.screen-stepper { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.screen-stepper > button { flex: none; width: 52px; height: 52px; border: 0; border-radius: 50%; background: var(--fill); color: var(--ink); display: grid; place-items: center; }
+.screen-stepper > button:active { transform: scale(.94); }
+.screen-stepper > div { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
+.screen-stepper b { font-size: 34px; font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; animation: pop .25s var(--ease-out); }
+.screen-stepper span { font-size: 12px; font-weight: 600; }
+.screen-stepper .ok span { color: var(--brand-strong); }
+.screen-stepper .over span { color: var(--danger); }

@@ -9,6 +9,7 @@ import { completionId, DAY_NAME, dayProgress, streak, tasksOn } from '../plan/sc
 import { currentWeekGoals, paceOf, PACE_TEXT, timeLeft } from '../plan/review'
 import { weekdayAverages } from '../plan/week'
 import { cookieTheme, localPhrase } from '../plan/phrases'
+import { formatHours, type ScreenState } from '../plan/screen'
 import { profileLines } from '../plan/profile'
 import { extraFor, linkedTasksOn, withoutCovered, type Links } from '../plan/links'
 import { addNightChat, applyPlanTitles, db, getMe, saveCookie, saveInsights, saveNightReply, setDirectness } from '../store/db'
@@ -74,7 +75,8 @@ async function requireMe(): Promise<Me> {
 }
 
 async function routineOf(today: DayKey): Promise<RoutineContext> {
-  const [tasks, completions, logs, objectives, reviews, night, linksRow] = await Promise.all([db.tasks.toArray(), db.completions.toArray(), db.days.toArray(), db.objectives.toArray(), db.reviews.toArray(), db.nights.get(today), db.settings.get('links')])
+  const [tasks, completions, logs, objectives, reviews, night, linksRow, screenRow] = await Promise.all([db.tasks.toArray(), db.completions.toArray(), db.days.toArray(), db.objectives.toArray(), db.reviews.toArray(), db.nights.get(today), db.settings.get('links'), db.settings.get('screen')])
+  const screen = screenRow?.value as ScreenState | undefined
   const links = linksRow?.value as Links | undefined
   const done = new Set(completions.map((c) => c.id))
   const byDate = new Map(logs.map((l) => [l.date, l]))
@@ -96,6 +98,15 @@ async function routineOf(today: DayKey): Promise<RoutineContext> {
         return { titulo: clip(o.title, 100), plazo: `plazo ${HORIZON_LABEL[o.horizon].toLowerCase()}`, ...(avance ? { avance } : {}) }
       }),
     semanaObjetivos: currentWeekGoals(today, reviews).map((g) => ({ texto: clip(g.text, 90), hecho: g.done })),
+    ...(screen
+      ? {
+          movil: {
+            limite: formatHours(screen.limit),
+            meta: formatHours(screen.goal),
+            dias: Object.keys(screen.logs).filter((d) => d > addDays(today, -7) && d <= today).sort().map((d) => ({ dia: d, horas: formatHours(screen.logs[d]), cumplido: screen.logs[d] <= screen.limit })),
+          },
+        }
+      : {}),
   }
 }
 

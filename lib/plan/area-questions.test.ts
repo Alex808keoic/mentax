@@ -1,7 +1,8 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { AREA_IDS } from '../model'
-import { AREA_QUESTIONS, areaLines, easyAreas, keepAreas, preferredTemplates, screenGoalHours, screenTaskTitle } from './area-questions'
+import { AREA_QUESTIONS, areaLines, easyAreas, keepAreas, preferredTemplates, screenGoalHours } from './area-questions'
+import { screenTaskTitle } from './screen'
 import { firstTaskFor, proposeDay, TEMPLATES } from './proposals'
 
 describe('las preguntas de cada área', () => {

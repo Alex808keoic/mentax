@@ -21,7 +21,8 @@ import {
   type Occupation,
   type Support,
 } from '@/lib/plan/profile'
-import { AREA_QUESTIONS, easyAreas, keepAreas, MAX_AREAS, preferredTemplates, screenGoalHours, screenTaskTitle, type AreaAnswers } from '@/lib/plan/area-questions'
+import { AREA_QUESTIONS, easyAreas, keepAreas, MAX_AREAS, preferredTemplates, screenGoalHours, type AreaAnswers } from '@/lib/plan/area-questions'
+import { screenTaskTitle, startLimit } from '@/lib/plan/screen'
 import { FIRST_TASKS_MAX, finishOnboarding } from '@/lib/store/db'
 import { useBackLayer } from '@/lib/navigation/use-back'
 import { Check } from '../ui'
@@ -201,7 +202,7 @@ export function Onboarding() {
   const easy = new Set(easyAreas(chosenAnswers))
   const preview = areas.slice(0, firsts).map((a) => firstTaskFor(a, preferredTemplates(a, chosenAnswers))).filter((t) => !!t).map((t) => ({ title: easy.has(t.area) ? t.easy : t.normal, when: `${MOMENT_LABEL[t.moment]} · cada día` }))
   const screenHours = screenGoalHours(areas, chosenAnswers)
-  if (screenHours !== null) preview.push({ title: screenTaskTitle(screenHours), when: 'Noche · cada día' })
+  if (screenHours !== null) preview.push({ title: screenTaskTitle(startLimit(chosenAnswers.habits?.screen?.[0], screenHours)), when: `Noche · cada día, hasta llegar a ${screenHours} h` })
   const allGoals = goalText.trim() ? [...goals, { title: goalText.trim(), horizon }] : goals
   if (allGoals[0]) preview.push({ title: `Un paso hacia «${allGoals[0].title}»`, when: 'Tarde · tu objetivo, distinto cada día' })
 

@@ -10,7 +10,8 @@ import { ALL_DAYS, completionId, dayProgress } from '../plan/schedule'
 import { areaNote, firstTaskFor, proposeDay, type ProposalHistory } from '../plan/proposals'
 import { extraFor, withoutCovered, type Links } from '../plan/links'
 import { areaProposalsFor, DIRECTNESS_FOR, firstTasksFor, type Profile } from '../plan/profile'
-import { easyAreas, keepAreas, preferredByArea, preferredTemplates, SCREEN_TEMPLATE, screenGoalHours, screenTaskTitle } from '../plan/area-questions'
+import { easyAreas, keepAreas, preferredByArea, preferredTemplates, SCREEN_TEMPLATE, screenGoalHours } from '../plan/area-questions'
+import { isScreenTitle, logScreenHours, screenStateFor, screenTaskTitle, type ScreenState } from '../plan/screen'
 import type { AreaId, ChatLine, Completion, Horizon, Cookie, DayKey, DayLog, Insights, Me, Moment, Night, NightMinutes, NightReply, Objective, Task, WeekReview } from '../model'
 
 export interface SettingRow {
@@ -88,13 +89,41 @@ async function syncScreenTask(me: Me): Promise<void> {
     if (current) await db.tasks.delete(current.id)
     return
   }
-  const title = screenTaskTitle(hours)
-  if (current) {
-    // Si la renombraste tú, se respeta tu nombre.
-    if (current.title !== title && /^Menos de d+ h de móvil hoy$/.test(current.title)) await db.tasks.update(current.id, { title, updatedAt: now })
-    return
-  }
+  const state = screenStateFor(await getScreen(), me.areaAnswers?.habits?.screen?.[0], hours)
+  await db.settings.put({ key: 'screen', value: state })
+  await renameScreenTask(state.limit)
+  if (current) return
+  const title = screenTaskTitle(state.limit)
   await db.tasks.add({ id: newId(), title, desc: 'Lo puedes mirar en los Ajustes del móvil, en «Bienestar digital».', moment: 'night', days: [...ALL_DAYS], origin: 'mentax', area: 'habits', templateId: SCREEN_TEMPLATE, level: 'normal', note: 'Para quitarte un mal hábito · lo que tú elegiste', createdAt: now, updatedAt: now })
+}
+
+export async function getScreen(): Promise<ScreenState | null> {
+  return ((await db.settings.get('screen'))?.value as ScreenState | undefined) ?? null
+}
+
+/** El nombre de la tarea del móvil sigue al límite (si la renombraste tú, se respeta tu nombre). */
+async function renameScreenTask(limit: number): Promise<void> {
+  const task = (await db.tasks.toArray()).find((t) => t.templateId === SCREEN_TEMPLATE && !t.once)
+  const title = screenTaskTitle(limit)
+  if (task && task.title !== title && isScreenTitle(task.title)) await db.tasks.update(task.id, { title, updatedAt: Date.now() })
+}
+
+/**
+ * Apunta cuánto has estado hoy con el móvil: marca la tarea si has cumplido (o la desmarca si no) y ajusta el
+ * límite (baja 30 min tras 3 días cumpliendo; sube si cuesta).
+ */
+export async function logScreen(taskId: string, date: DayKey, hours: number): Promise<{ met: boolean; change: 'down' | 'up' | null; limit: number; before: number } | null> {
+  const state = await getScreen()
+  if (!state) return null
+  const before = state.limit
+  const result = logScreenHours(state, date, hours)
+  await db.settings.put({ key: 'screen', value: result.state })
+  const id = completionId(taskId, date)
+  if (result.met) await db.completions.put({ id, taskId, date, at: Date.now() })
+  else await db.completions.delete(id)
+  if (result.change) await renameScreenTask(result.state.limit)
+  await refreshDay(date)
+  return { met: result.met, change: result.change, limit: result.state.limit, before }
 }
 
 /** Mentax ajusta solo lo directa que es la IA (1–5), según cómo le va a la persona. */

@@ -4,6 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { dayKey } from '@/lib/dates'
 import { db } from '@/lib/store/db'
 import type { Links } from '@/lib/plan/links'
+import type { ScreenState } from '@/lib/plan/screen'
 import type { Completion, Cookie, DayLog, Insights, Me, Night, Objective, Task, WeekReview } from '@/lib/model'
 
 export interface AppData {
@@ -19,6 +20,8 @@ export interface AppData {
   insights: Insights | null
   /** Lo que llega de Axthletics y Finax (D-028 de AXIS). */
   links: Links | null
+  /** El tiempo de móvil apuntado y el límite de ahora (lib/plan/screen.ts). */
+  screen: ScreenState | null
 }
 
 /** Datos vivos de la base local; undefined mientras cargan. Las pantallas se actualizan solas al guardar. */
@@ -33,6 +36,7 @@ export function useAppData(today: string = dayKey()): AppData | undefined {
   const cookie = useLiveQuery(async () => (await db.cookies.get(today)) ?? null, [today])
   const insights = useLiveQuery(async () => ((await db.settings.get('insights'))?.value as Insights | undefined) ?? null)
   const links = useLiveQuery(async () => ((await db.settings.get('links'))?.value as Links | undefined) ?? null)
-  if (me === undefined || !tasks || !completions || !days || !nights || !objectives || !reviews || cookie === undefined || insights === undefined || links === undefined) return undefined
-  return { today, me, tasks, completions, days, nights, objectives, reviews, cookie, insights, links }
+  const screen = useLiveQuery(async () => ((await db.settings.get('screen'))?.value as ScreenState | undefined) ?? null)
+  if (me === undefined || !tasks || !completions || !days || !nights || !objectives || !reviews || cookie === undefined || insights === undefined || links === undefined || screen === undefined) return undefined
+  return { today, me, tasks, completions, days, nights, objectives, reviews, cookie, insights, links, screen }
 }
