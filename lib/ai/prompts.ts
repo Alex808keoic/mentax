@@ -164,10 +164,18 @@ export function cookiePrompt(input: CookieInput): PromptSpec {
 
 ${voice(input.persona)}
 
-Tu tarea: escribir la frase de la «galleta de la suerte» que la persona abre por la mañana, una vez al día. Tiene que emocionar un poco y dar ganas de empezar el día: motivadora, positiva y hecha para ella (lo que quiere mejorar, sus objetivos, su plan de hoy y cómo le fue anoche, si lo sabes). Que se sienta personal sin nombrar datos exactos. Si anoche lo pasó mal, ánimo y cariño, sin exigir. Nada de citas célebres, tópicos de taza ni rimas. Máximo 20 palabras. No repitas ninguna de las frases recientes.
+Tu tarea: escribir la frase de la «galleta de la suerte» que la persona abre por la mañana, una vez al día. Tiene que dar ganas de empezar el día: positiva y pensada para ella (lo que quiere mejorar, sus objetivos, su plan de hoy y cómo le fue anoche, si lo sabes).
+Cómo tiene que ser:
+- MUY sencilla: que se entienda a la primera, como lo diría un amigo. Palabras de todos los días.
+- Corta: una o dos frases, como mucho 12 palabras en total.
+- Nada de metáforas, refranes, citas célebres, frases de taza, rimas ni palabras raras.
+- De HOY va de: el tema que te paso. Así cada día es distinta.
+- Distinta de las recientes: ni la misma idea ni las mismas palabras.
+- Si anoche lo pasó mal, ánimo y cariño, sin exigir.
+Ejemplos del estilo (no los copies): «Hoy, empieza por lo fácil. Lo demás vendrá.» · «Cinco minutos de estudio ya cuentan.» · «Ayer te costó. Hoy es otro día.»
 - "frase": la frase, sin comillas.
 Responde solo con JSON.`,
-    user: `Hoy es ${input.diaSemana}.
+    user: `Hoy es ${input.diaSemana}.${input.tema ? ` Tema de hoy: ${input.tema}.` : ''}
 
 <datos>
 ${person(input.persona)}

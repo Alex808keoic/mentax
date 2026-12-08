@@ -1,41 +1,69 @@
 /**
- * Frases de la galleta de la suerte cuando no hay IA (sin conexión o si falla). Cambian cada día y no se
- * repiten en un mes. Tono cercano, para empezar la mañana con ganas.
+ * La galleta de la suerte: el tema de cada día y las frases cuando no hay IA (sin conexión o si falla).
+ *
+ * - El tema va rotando, así que dos días seguidos nunca hablan de lo mismo.
+ * - Las frases son cortas y sencillas, que se entiendan a la primera; no se repiten en mes y medio.
  */
 import type { DayKey } from '../model'
 
+/** De qué va la frase de cada día (para la IA). Rota día a día. */
+export const COOKIE_THEMES: readonly string[] = [
+  'ánimo para empezar el día con ganas',
+  'un reto pequeño y concreto para hoy, que se pueda hacer',
+  'algo bueno de la persona que se le olvida',
+  'su objetivo principal (o lo que más quiere mejorar)',
+  'cuidarse: descansar, comer bien o moverse',
+  'no rendirse si algo sale mal',
+  'disfrutar del día y de su gente',
+  'la constancia: lo que suma hacerlo cada día',
+]
+
 export const LOCAL_PHRASES: readonly string[] = [
-  'No hace falta que hoy sea perfecto. Con que empieces, ya le ganas a ayer.',
-  'Lo difícil es empezar. Lo demás va saliendo.',
-  'Hoy cuenta aunque nadie lo vea.',
-  'Un paso pequeño sigue siendo un paso.',
-  'Tú decides cómo empieza el día, no la alarma.',
-  'Ayer ya pasó. Hoy tienes un día entero para ti.',
-  'No compitas con nadie. Solo con quien eras ayer.',
-  'Las ganas llegan cuando ya has empezado, no antes.',
-  'Hazlo por el tú de esta noche, que se va a alegrar.',
-  'Si te cuesta, hazlo en pequeño. Pero hazlo.',
-  'Hoy puede ser el día que luego recuerdes.',
-  'Ser constante gana a ser perfecto.',
-  'No tienes que poder con todo. Solo con lo de hoy.',
-  'Lo que haces cada día dice más de ti que lo que haces de vez en cuando.',
-  'Hoy, un poco mejor. Mañana, otro poco.',
-  'El día de hoy no se repite. Aprovéchalo a tu manera.',
-  'Cuidarte también es productivo.',
-  'Empieza por lo fácil y deja que te arrastre.',
-  'Te mereces un día en el que estés orgulloso de ti.',
-  'Las cosas grandes están hechas de días normales bien hechos.',
-  'Si fallas una vez, no pasa nada. Si lo dejas, sí.',
-  'Hoy no busques motivación: busca empezar.',
-  'Eres más capaz de lo que te dices por las mañanas.',
-  'Lo importante no es ir rápido, es no parar.',
-  'Hoy, haz algo que tu futuro tú te vaya a agradecer.',
-  'Un buen día se construye a ratos.',
+  'Hoy no tiene que ser perfecto. Solo tienes que empezar.',
+  'Un paso pequeño también cuenta.',
+  'Hoy cuenta, aunque nadie lo vea.',
+  'Empieza por lo más fácil. Lo demás vendrá.',
+  'Ayer ya pasó. Hoy es un día nuevo.',
+  'No te compares con nadie. Solo contigo de ayer.',
+  'Las ganas llegan cuando ya has empezado.',
+  'Esta noche te vas a alegrar de lo que hagas hoy.',
+  'Si cuesta, hazlo en pequeño. Pero hazlo.',
+  'Mejor poco cada día que mucho un día.',
+  'No tienes que poder con todo. Solo con hoy.',
+  'Hoy, un poco mejor que ayer.',
+  'Cuidarte también es avanzar.',
+  'Estás más cerca de lo que crees.',
+  'Si fallas un día, no pasa nada. Mañana sigues.',
+  'Eres capaz de más de lo que piensas.',
+  'No hace falta correr. Hace falta no parar.',
+  'Haz hoy algo que tu yo de mañana te agradezca.',
   'No esperes al lunes. Hoy también vale.',
-  'Ríete un poco hoy. También cuenta.',
-  'Hacer la cama es ganar la primera batalla del día.',
-  'Respira. Vas mejor de lo que crees.',
+  'Ríete un rato hoy. También es importante.',
+  'Hacer la cama ya es una victoria.',
+  'Respira. Lo estás haciendo bien.',
   'Hoy elige una cosa y hazla bien.',
+  'Bebe agua y sal un rato al aire libre.',
+  'Escribe a alguien que te importa.',
+  'Cinco minutos de algo es mejor que nada.',
+  'Hoy, menos móvil y más tú.',
+  'Lo que haces cada día es lo que te cambia.',
+  'Termina una cosa antes de empezar otra.',
+  'Date un respiro si lo necesitas. Luego sigue.',
+  'Hoy puede ser un buen día. Dale una oportunidad.',
+  'Celebra lo pequeño. Suma más de lo que parece.',
+  'Haz primero lo que más te cuesta.',
+  'Sé amable contigo hoy.',
+  'Dormir bien esta noche también es parte del plan.',
+  'Una tarea hecha vale más que diez pensadas.',
+  'Hoy, intenta estar presente en lo que hagas.',
+  'Tu esfuerzo de hoy se notará en unas semanas.',
+  'Nadie empieza sabiendo. Todo se aprende.',
+  'Hoy vas a hacerlo un poco mejor. Seguro.',
+  'Pide ayuda si la necesitas. Es de valientes.',
+  'Muévete un poco hoy. Tu cuerpo lo agradece.',
+  'Un buen día se hace a ratos.',
+  'Hoy no busques motivación. Busca empezar.',
+  'Recuerda por qué empezaste.',
 ]
 
 function seed(text: string): number {
@@ -44,10 +72,17 @@ function seed(text: string): number {
   return h >>> 0
 }
 
-/** La frase local de un día: recorre la lista en un orden propio de cada persona, sin repetir en un mes. */
-export function localPhrase(date: DayKey, salt = ''): string {
+const dayNumber = (date: DayKey) => {
   const [y, m, d] = date.split('-').map(Number)
-  const dayNumber = Math.floor(Date.UTC(y, m - 1, d) / 86_400_000)
-  const offset = seed(salt) % LOCAL_PHRASES.length
-  return LOCAL_PHRASES[(dayNumber + offset) % LOCAL_PHRASES.length]
+  return Math.floor(Date.UTC(y, m - 1, d) / 86_400_000)
+}
+
+/** El tema de la galleta de un día: cambia cada día y en un orden propio de cada persona. */
+export function cookieTheme(date: DayKey, salt = ''): string {
+  return COOKIE_THEMES[(dayNumber(date) + (seed(salt) % COOKIE_THEMES.length)) % COOKIE_THEMES.length]
+}
+
+/** La frase local de un día: recorre la lista en un orden propio de cada persona, sin repetir en mes y medio. */
+export function localPhrase(date: DayKey, salt = ''): string {
+  return LOCAL_PHRASES[(dayNumber(date) + (seed(salt) % LOCAL_PHRASES.length)) % LOCAL_PHRASES.length]
 }

@@ -79,6 +79,8 @@ export interface CookieInput {
   /** Cómo fue anoche, si escribió (ánimo y su frase), para no repetir y acompañar. */
   anoche?: { animo?: Mood; resumen: string }
   frasesRecientes: string[]
+  /** De qué va la frase de hoy (rota cada día, lib/plan/phrases.ts). */
+  tema?: string
 }
 
 export interface WeekStatsContext {
@@ -244,7 +246,9 @@ export function cleanChat(raw: unknown): ChatResult | null {
 export function cleanCookie(raw: unknown): CookieResult | null {
   if (!isObject(raw)) return null
   const frase = unquote(text(raw.frase, 160))
-  return frase.length >= 8 ? { frase } : null
+  // Corta y sencilla: si se alarga, mejor la frase de reserva.
+  const words = frase.split(/\s+/).filter(Boolean).length
+  return frase.length >= 8 && words <= 18 ? { frase } : null
 }
 
 export function cleanWeek(raw: unknown): WeekResult | null {

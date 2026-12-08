@@ -8,7 +8,7 @@ import { AREA_LABEL, HORIZON_LABEL, MOMENT_LABEL, type DayKey, type Insights, ty
 import { completionId, DAY_NAME, dayProgress, streak, tasksOn } from '../plan/schedule'
 import { currentWeekGoals, paceOf, PACE_TEXT, timeLeft } from '../plan/review'
 import { weekdayAverages } from '../plan/week'
-import { localPhrase } from '../plan/phrases'
+import { cookieTheme, localPhrase } from '../plan/phrases'
 import { profileLines } from '../plan/profile'
 import { extraFor, linkedTasksOn, withoutCovered, type Links } from '../plan/links'
 import { addNightChat, applyPlanTitles, db, getMe, saveCookie, saveInsights, saveNightReply, setDirectness } from '../store/db'
@@ -178,7 +178,7 @@ export function ensureCookie(today: DayKey = dayKey()): Promise<void> {
     if (!me) return
     let phrase: string | null = null
     try {
-      const [tasks, objectives, lastNight, recent] = await Promise.all([db.tasks.toArray(), db.objectives.where('status').equals('active').toArray(), db.nights.get(addDays(today, -1)), db.cookies.orderBy('date').reverse().limit(10).toArray()])
+      const [tasks, objectives, lastNight, recent] = await Promise.all([db.tasks.toArray(), db.objectives.where('status').equals('active').toArray(), db.nights.get(addDays(today, -1)), db.cookies.orderBy('date').reverse().limit(14).toArray()])
       const result = await callAI<{ frase: string }>(
         {
           task: 'cookie',
@@ -189,6 +189,7 @@ export function ensureCookie(today: DayKey = dayKey()): Promise<void> {
             objetivos: objectives.map((o) => clip(o.title, 80)).slice(0, 6),
             ...(lastNight?.text.trim() ? { anoche: { resumen: clip(lastNight.text, 300), ...(lastNight.reply?.animo ? { animo: lastNight.reply.animo } : {}) } } : {}),
             frasesRecientes: recent.map((c) => c.phrase),
+            tema: cookieTheme(today, me.name),
           },
         },
         15_000,
