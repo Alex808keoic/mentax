@@ -170,7 +170,10 @@ Cómo tiene que ser:
 - Corta: una o dos frases, como mucho 12 palabras en total.
 - Nada de metáforas, refranes, citas célebres, frases de taza, rimas ni palabras raras.
 - De HOY va de: el tema que te paso. Así cada día es distinta.
-- Distinta de las recientes: ni la misma idea ni las mismas palabras.
+- Distinta de las recientes: ni la misma idea, ni las mismas palabras, ni el mismo comienzo. No empieces siempre por «Hoy».
+- No copies las tareas del plan ni sus números («25 minutos»…): habla de la persona y de cómo afrontar el día.
+- Que tenga sentido completo por sí sola, sin finales vagos como «el resto sigue» o «lo demás se ajusta».
+- Termina con punto.
 - Si anoche lo pasó mal, ánimo y cariño, sin exigir.
 Ejemplos del estilo (no los copies): «Hoy, empieza por lo fácil. Lo demás vendrá.» · «Cinco minutos de estudio ya cuentan.» · «Ayer te costó. Hoy es otro día.»
 - "frase": la frase, sin comillas.
