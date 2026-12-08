@@ -2,7 +2,10 @@
 
 import { dayKey } from '@/lib/dates'
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, Check as CheckIcon, Settings } from 'lucide-react'
+import { ArrowUp, Check as CheckIcon, Settings, X } from 'lucide-react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { MEMORY_KIND_LABEL, MEMORY_KINDS, type Memory } from '@/lib/plan/memory'
+import { db, forgetMemory } from '@/lib/store/db'
 import { addDays } from '@/lib/dates'
 import { localPatterns, reviewWeekFor, weeksSince } from '@/lib/plan/review'
 import { hasAbout, MOTIVATORS, STRENGTHS, STRUGGLES, type Option, type Profile } from '@/lib/plan/profile'
@@ -209,6 +212,8 @@ export function MeScreen({ data, openSettings, openReview, openPastReview }: { d
 
       {!insights && hasAbout(me) && <ToldMe me={me} onEdit={() => openSettings('about')} />}
 
+      <Remembers />
+
       {busy && <p className="fine center" role="status">Mentax está repasando tus noches…</p>}
       {error && !busy && <Notice text={error} action={written >= INSIGHTS_MIN_NIGHTS ? 'Reintentar' : undefined} onAction={() => void refresh()} />}
       {insights && !busy && written > insights.nights && (
@@ -242,6 +247,48 @@ export function MeScreen({ data, openSettings, openReview, openPastReview }: { d
 }
 
 /** Mientras Mentax te conoce: lo que contaste al empezar, para que «Tú» no empiece vacío. */
+/** Lo que Mentax recuerda de tus noches: lo ves, y si algo no está bien o no quieres que lo sepa, lo borras. */
+function Remembers() {
+  const memory = useLiveQuery(async () => ((await db.settings.get('memory'))?.value as Memory | undefined) ?? null)
+  const [sure, setSure] = useState(false)
+  if (!memory || (!memory.items.length && !memory.style)) return null
+  const groups = MEMORY_KINDS.map((kind) => ({ kind, items: memory.items.filter((i) => i.kind === kind) })).filter((g) => g.items.length)
+  return (
+    <Section title="Lo que Mentax recuerda" foot="Lo apunta de tus noches para no olvidarlo y lo usa al hablarte y al preparar tu plan. Toca la × para que lo olvide.">
+      <div className="card memory">
+        {groups.map((g) => (
+          <div key={g.kind}>
+            <span className="told-title">{MEMORY_KIND_LABEL[g.kind]}</span>
+            <ul>
+              {g.items.map((i) => (
+                <li key={i.id}>
+                  <span>{i.text}</span>
+                  <button type="button" className="icon-btn" aria-label={`Olvidar «${i.text}»`} onClick={() => void forgetMemory(i.id)}><X size={16} strokeWidth={2.2} /></button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+        {memory.style && (
+          <div>
+            <span className="told-title">Cómo escribes</span>
+            <p className="card-text">{memory.style}</p>
+          </div>
+        )}
+        {sure ? (
+          <div className="memory-sure">
+            <span>¿Olvidar todo? No se puede deshacer.</span>
+            <button type="button" className="btn-link danger" onClick={() => { void forgetMemory(); setSure(false) }}>Sí, olvidar</button>
+            <button type="button" className="btn-link" onClick={() => setSure(false)}>No</button>
+          </div>
+        ) : (
+          <button type="button" className="btn-link" onClick={() => setSure(true)}>Olvidar todo</button>
+        )}
+      </div>
+    </Section>
+  )
+}
+
 function ToldMe({ me, onEdit }: { me: Profile; onEdit: () => void }) {
   const labels = (ids: string[] | undefined, options: readonly Option[]) => (ids ?? []).map((id) => options.find((o) => o.id === id)?.label).filter((l): l is string => !!l)
   const groups = [

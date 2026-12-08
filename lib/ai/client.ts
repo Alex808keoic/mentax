@@ -11,8 +11,9 @@ import { weekdayAverages } from '../plan/week'
 import { cookieTheme, localPhrase } from '../plan/phrases'
 import { formatHours, type ScreenState } from '../plan/screen'
 import { profileLines } from '../plan/profile'
+import { applyMemoryUpdate, EMPTY_MEMORY, memoryLines, type MemoryUpdate } from '../plan/memory'
 import { extraFor, linkedTasksOn, withoutCovered, type Links } from '../plan/links'
-import { addNightChat, applyPlanTitles, db, getMe, saveCookie, saveInsights, saveNightReply, setDirectness } from '../store/db'
+import { addNightChat, applyPlanTitles, db, getMe, getMemory, saveMemory, saveCookie, saveInsights, saveNightReply, setDirectness } from '../store/db'
 import type { AIErrorCode, AIRequestBody, AIResponse, ChatResult, PlanProposal, PlanResult, InsightsContext, NightResult, PastNight, PersonContext, RoutineContext, WeekGoalsResult, WeekResult, WeekStatsContext } from './contract'
 
 export class AIUnavailableError extends Error {
@@ -66,6 +67,13 @@ const clip = (text: string, max: number) => {
 export function personOf(me: Me): PersonContext {
   const sobre = profileLines(me)
   return { nombre: me.name, edad: me.age, directo: me.directness, areas: me.areas.map((a) => AREA_LABEL[a]), levanta: me.wake, acuesta: me.sleep, ...(sobre.length ? { sobre } : {}) }
+}
+
+/** La persona con lo que Mentax recuerda de ella y cómo escribe. */
+async function personNow(me: Me): Promise<PersonContext> {
+  const memory = await getMemory()
+  const memoria = memoryLines(memory)
+  return { ...personOf(me), ...(memoria.length ? { memoria } : {}), ...(memory?.style ? { estilo: memory.style } : {}) }
 }
 
 async function requireMe(): Promise<Me> {
@@ -132,10 +140,11 @@ export async function askNight(date: DayKey): Promise<NightResult> {
   const previous = (await db.nights.where('date').below(date).reverse().limit(6).toArray()).filter((n) => n.text.trim())
   const result = await callAI<NightResult>({
     task: 'night',
-    input: { persona: personOf(me), rutina: await routineOf(date), diaSemana: weekdayOf(date), texto: clip(night.text, 6000), minutos: night.minutes, anteriores: previous.map((n) => pastOf(n)), perfil: await insightsContext() },
+    input: { persona: await personNow(me), rutina: await routineOf(date), diaSemana: weekdayOf(date), texto: clip(night.text, 6000), minutos: night.minutes, anteriores: previous.map((n) => pastOf(n)), perfil: await insightsContext() },
   })
   await saveNightReply(date, { mensaje: result.mensaje, pregunta: result.pregunta, frase: result.frase, animo: result.animo, ayuda: result.ayuda, createdAt: Date.now() })
   if (result.ajuste !== 0) await setDirectness(me.directness + result.ajuste)
+  void rememberNight(date)
   return result
 }
 
@@ -150,7 +159,7 @@ export async function askNightChat(date: DayKey, message: string): Promise<ChatR
   const result = await callAI<ChatResult>({
     task: 'nightChat',
     input: {
-      persona: personOf(me),
+      persona: await personNow(me),
       rutina: await routineOf(date),
       texto: clip(night.text, 4000),
       respuesta: { mensaje: night.reply.mensaje, pregunta: night.reply.pregunta, frase: night.reply.frase },
@@ -160,6 +169,7 @@ export async function askNightChat(date: DayKey, message: string): Promise<ChatR
   })
   await addNightChat(date, { role: 'mentax', text: result.mensaje })
   if (result.ayuda && !night.reply.ayuda) await saveNightReply(date, { ...night.reply, ayuda: result.ayuda })
+  void rememberNight(date)
   return result
 }
 
@@ -170,6 +180,34 @@ export async function retryNightChat(date: DayKey): Promise<ChatResult> {
   if (!night?.reply || !last || last.role !== 'me') throw new AIUnavailableError('bad-request')
   await db.nights.update(date, { chat: night.chat.slice(0, -1) })
   return askNightChat(date, last.text)
+}
+
+// ── La memoria ──────────────────────────────────────────
+
+/**
+ * Después de cada noche (y de cada mensaje del chat), Mentax apunta lo importante que has contado. Va en segundo
+ * plano: si falla, no pasa nada (lo intentará la próxima vez) y no molesta.
+ */
+export async function rememberNight(date: DayKey): Promise<void> {
+  try {
+    const [me, night, memory] = await Promise.all([getMe(), db.nights.get(date), getMemory()])
+    if (!me || !night?.text.trim()) return
+    const current = memory ?? EMPTY_MEMORY
+    const update = await callAI<MemoryUpdate>({
+      task: 'memory',
+      input: {
+        persona: personOf(me),
+        fecha: date,
+        actual: current.items.map((i) => ({ id: i.id, tipo: i.kind, texto: i.text })),
+        ...(current.style ? { estiloActual: current.style } : {}),
+        texto: clip(night.text, 5000),
+        chat: night.chat.filter((l) => l.role === 'me').slice(-8).map((l) => clip(l.text, 500)),
+      },
+    })
+    await saveMemory(applyMemoryUpdate((await getMemory()) ?? EMPTY_MEMORY, update, date))
+  } catch {
+    // Sin memoria esta vez: no es grave.
+  }
 }
 
 // ── La galleta ──────────────────────────────────────────
@@ -194,7 +232,7 @@ export function ensureCookie(today: DayKey = dayKey()): Promise<void> {
         {
           task: 'cookie',
           input: {
-            persona: personOf(me),
+            persona: await personNow(me),
             diaSemana: weekdayOf(today),
             tareasHoy: tasksOn(tasks, today).map((t) => t.title).slice(0, 10),
             objetivos: objectives.map((o) => clip(o.title, 80)).slice(0, 6),
@@ -236,12 +274,12 @@ export async function askWeek(start: DayKey, selfText: string, stats: WeekStats)
   const me = await requireMe()
   const days = weekDays(start)
   const nights = (await db.nights.where('date').between(days[0], days[6], true, true).reverse().toArray()).filter((n) => n.text.trim())
-  return callAI<WeekResult>({ task: 'week', input: { persona: personOf(me), semana: weekLabel(start), loQuePiensa: clip(selfText, 3000), datos: statsContext(stats), noches: nights.map((n) => pastOf(n, 300)) } })
+  return callAI<WeekResult>({ task: 'week', input: { persona: await personNow(me), semana: weekLabel(start), loQuePiensa: clip(selfText, 3000), datos: statsContext(stats), noches: nights.map((n) => pastOf(n, 300)) } })
 }
 
 export async function askWeekGoals(start: DayKey, text: string, stats: WeekStats, comment?: string): Promise<WeekGoalsResult> {
   const me = await requireMe()
-  return callAI<WeekGoalsResult>({ task: 'weekGoals', input: { persona: personOf(me), semana: weekLabel(start), datos: statsContext(stats), ...(comment ? { comentarioSemana: clip(comment, 800) } : {}), texto: clip(text, 1500) } })
+  return callAI<WeekGoalsResult>({ task: 'weekGoals', input: { persona: await personNow(me), semana: weekLabel(start), datos: statsContext(stats), ...(comment ? { comentarioSemana: clip(comment, 800) } : {}), texto: clip(text, 1500) } })
 }
 
 // ── «Tú» ────────────────────────────────────────────────
@@ -271,7 +309,7 @@ export async function refreshInsights(today: DayKey = dayKey()): Promise<Insight
   for (const l of [...logs].sort((a, b) => (a.date < b.date ? -1 : 1))) best = Math.max(best, streak(logs, l.date))
   const result = await callAI<{ virtudes: Insights['virtudes']; mejorar: Insights['mejorar']; patrones: string[]; directo: number }>({
     task: 'insights',
-    input: { persona: personOf(me), noches: written.slice(0, 20).map((n) => pastOf(n, 350)), porDia: weekdayAverages(recentLogs), tareas: taskStats, rachaMax: best, ...(previous ? { anterior: previous } : {}) },
+    input: { persona: await personNow(me), noches: written.slice(0, 20).map((n) => pastOf(n, 350)), porDia: weekdayAverages(recentLogs), tareas: taskStats, rachaMax: best, ...(previous ? { anterior: previous } : {}) },
   })
   const insights: Insights = { virtudes: result.virtudes, mejorar: result.mejorar, patrones: result.patrones, nights: written.length, updatedAt: Date.now() }
   await saveInsights(insights)
@@ -325,13 +363,14 @@ export function refinePlan(today: DayKey = dayKey()): Promise<void> {
       .slice(0, 30)
       .map((t) => ({ fecha: t.once!, tarea: clip(t.title, 80), hecha: done.has(completionId(t.id, t.once!)) }))
     const rutina = await routineOf(today)
+    const persona = await personNow(me)
     let result: PlanResult
     const ask = () =>
       callAI<PlanResult>(
         {
           task: 'plan',
           input: {
-            persona: personOf(me),
+            persona,
             diaSemana: weekdayOf(today),
             objetivos: rutina.objetivos,
             semanaObjetivos: rutina.semanaObjetivos,

@@ -3,9 +3,9 @@
  * proveedor gratuito (Cloudflare → Groq → AI Gateway) y devuelve la salida ya limpia. No guarda nada.
  */
 import { NextResponse } from 'next/server'
-import { cleanChat, cleanCookie, cleanInsights, cleanNight, cleanPlan, cleanWeek, cleanWeekGoals, MAX_BODY_BYTES, parseAIRequest, type AIErrorCode, type AIResponse } from '@/lib/ai/contract'
+import { cleanChat, cleanCookie, cleanInsights, cleanMemory, cleanNight, cleanPlan, cleanWeek, cleanWeekGoals, MAX_BODY_BYTES, parseAIRequest, type AIErrorCode, type AIResponse } from '@/lib/ai/contract'
 import { AICallError, readAIConfig, runAI } from '@/lib/ai/cloudflare'
-import { cookiePrompt, insightsPrompt, planPrompt, nightChatPrompt, nightPrompt, weekGoalsPrompt, weekPrompt } from '@/lib/ai/prompts'
+import { cookiePrompt, insightsPrompt, memoryPrompt, planPrompt, nightChatPrompt, nightPrompt, weekGoalsPrompt, weekPrompt } from '@/lib/ai/prompts'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -50,6 +50,7 @@ export async function POST(request: Request) {
     else if (body.task === 'cookie') data = cleanCookie(await runAI(config, cookiePrompt(body.input), fetch, 15_000))
     else if (body.task === 'week') data = cleanWeek(await runAI(config, weekPrompt(body.input)))
     else if (body.task === 'weekGoals') data = cleanWeekGoals(await runAI(config, weekGoalsPrompt(body.input)))
+    else if (body.task === 'memory') data = cleanMemory(await runAI(config, memoryPrompt(body.input), fetch, 20_000), body.input.actual.map((i) => i.id))
     else if (body.task === 'plan') data = cleanPlan(await runAI(config, planPrompt(body.input), fetch, 25_000), body.input.propuestas.map((p) => p.id))
     else data = cleanInsights(await runAI(config, insightsPrompt(body.input)))
     if (!data) return fail('failed', 502)

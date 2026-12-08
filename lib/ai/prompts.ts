@@ -1,7 +1,7 @@
 /**
  * Instrucciones y esquemas JSON de cada tarea de IA del nuevo Mentax. Solo se usan en el servidor.
  */
-import type { CookieInput, InsightsInput, PlanInput, NightChatInput, NightInput, PastNight, PersonContext, RoutineContext, WeekGoalsInput, WeekInput, WeekStatsContext } from './contract'
+import type { CookieInput, InsightsInput, MemoryInput, PlanInput, NightChatInput, NightInput, PastNight, PersonContext, RoutineContext, WeekGoalsInput, WeekInput, WeekStatsContext } from './contract'
 
 export interface PromptSpec {
   system: string
@@ -59,7 +59,9 @@ const PHRASE_RULES = `"frase": una sola frase propia (no una cita célebre ni un
 
 function person(p: PersonContext): string {
   const about = p.sobre?.length ? `\nLo que contó de sí al empezar:\n${p.sobre.map((l) => `- ${l}`).join('\n')}` : ''
-  return `Persona: ${p.nombre || 'sin nombre'}, ${p.edad} años. Se levanta a las ${p.levanta} y se acuesta a las ${p.acuesta}. Quiere mejorar: ${p.areas.join(', ') || '(sin elegir)'}.${about}`
+  const memory = p.memoria?.length ? `\nLo que recuerdas de sus noches (úsalo con naturalidad cuando venga a cuento; no lo recites):\n${p.memoria.map((l) => `- ${l}`).join('\n')}` : ''
+  const style = p.estilo ? `\nCómo escribe: ${p.estilo} (háblale de forma que le resulte cercana, sin imitarle ni exagerar).` : ''
+  return `Persona: ${p.nombre || 'sin nombre'}, ${p.edad} años. Se levanta a las ${p.levanta} y se acuesta a las ${p.acuesta}. Quiere mejorar: ${p.areas.join(', ') || '(sin elegir)'}.${about}${memory}${style}`
 }
 
 function routine(r: RoutineContext): string {
@@ -305,6 +307,52 @@ ${nights(input.noches)}
     maxOutputTokens: 1100,
     temperature: 0.5,
     reasoning: 'medium',
+  }
+}
+
+export function memoryPrompt(input: MemoryInput): PromptSpec {
+  const current = input.actual.length ? input.actual.map((i) => `- ${i.id} [${i.tipo}] ${i.texto}`).join('\n') : '- (nada todavía)'
+  return {
+    system: `Eres la memoria de Mentax, una app de reflexión personal. Lees lo que la persona ha escrito esta noche y actualizas la lista corta de cosas que conviene recordar de ella para las próximas semanas.
+
+Qué guardar (solo lo que siga siendo útil dentro de semanas):
+- "persona": gente importante y quién es («Su hermano Pablo, con quien discute a menudo»).
+- "fecha": algo con fecha que se acerca («Selectividad a principios de junio»). Pon la fecha lo más concreta que se pueda a partir de hoy.
+- "preocupacion": lo que le preocupa de fondo, no un mal rato de un día.
+- "gusto": lo que le gusta o le hace bien.
+- "dato": algo de su vida que importa (estudios, trabajo, deporte, una meta…).
+
+Reglas:
+- Cada cosa en una frase corta (máx. 15 palabras), en tercera persona, sin juicios.
+- No repitas lo que ya está: si algo ha cambiado, usa "cambiar" con su id; si ya no es verdad o ya pasó, ponlo en "quitar".
+- Si esta noche no cuenta nada nuevo que merezca recordarse, devuelve listas vacías. Es lo normal muchas noches.
+- Nada de datos sensibles concretos (direcciones, teléfonos, contraseñas, dinero exacto, apellidos). Ni diagnósticos médicos que no haya dicho la persona.
+- "estilo": una frase sobre cómo escribe (largo o corto, formal o coloquial, si usa humor, expresiones que repite). Solo si lo ves claro o ha cambiado; si no, deja una cadena vacía.
+Responde solo con JSON.`,
+    user: `<datos>
+Persona: ${input.persona.nombre || 'sin nombre'}, ${input.persona.edad} años. Hoy es ${input.fecha}.
+
+Lo que ya recuerdas:
+${current}
+Cómo escribe (lo que tenías): ${input.estiloActual ?? '(nada todavía)'}
+
+Lo que ha escrito esta noche:
+${input.texto}
+${input.chat.length ? `\nLo que ha hablado después con Mentax:\n${input.chat.map((m) => `- ${m}`).join('\n')}` : ''}
+</datos>`,
+    schema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['nuevos', 'cambiar', 'quitar', 'estilo'],
+      properties: {
+        nuevos: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['tipo', 'texto'], properties: { tipo: { type: 'string', enum: ['persona', 'fecha', 'preocupacion', 'gusto', 'dato'] }, texto: { type: 'string' } } } },
+        cambiar: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['id', 'texto'], properties: { id: { type: 'string' }, texto: { type: 'string' } } } },
+        quitar: { type: 'array', items: { type: 'string' } },
+        estilo: { type: 'string' },
+      },
+    },
+    maxOutputTokens: 600,
+    temperature: 0.3,
   }
 }
 

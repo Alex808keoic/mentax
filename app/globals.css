@@ -793,3 +793,14 @@ html[data-nav='left']::view-transition-new(mentax-screen) { animation-name: tab-
 .screen-stepper span { font-size: 12px; font-weight: 600; }
 .screen-stepper .ok span { color: var(--brand-strong); }
 .screen-stepper .over span { color: var(--danger); }
+
+/* Lo que Mentax recuerda (en «Tú»). */
+.card.memory { display: flex; flex-direction: column; gap: 14px; }
+.card.memory ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.card.memory li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; font-size: 14px; line-height: 1.35; border-top: 1px solid var(--sep); }
+.card.memory li:first-child { border-top: 0; }
+.card.memory li .icon-btn { flex: none; width: 36px; height: 36px; color: var(--text-2); }
+.card.memory > .btn-link { align-self: flex-start; padding: 0; min-height: 32px; color: var(--text-2); }
+.memory-sure { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 13px; }
+.memory-sure .btn-link { padding: 0; min-height: 32px; }
+.memory-sure .danger { color: var(--danger); }

@@ -11,6 +11,7 @@ import { areaNote, firstTaskFor, proposeDay, type ProposalHistory } from '../pla
 import { extraFor, withoutCovered, type Links } from '../plan/links'
 import { areaProposalsFor, DIRECTNESS_FOR, firstTasksFor, type Profile } from '../plan/profile'
 import { easyAreas, keepAreas, preferredByArea, preferredTemplates, SCREEN_TEMPLATE, screenGoalHours } from '../plan/area-questions'
+import { forget, type Memory } from '../plan/memory'
 import { isScreenTitle, logScreenHours, screenStateFor, screenTaskTitle, type ScreenState } from '../plan/screen'
 import type { AreaId, ChatLine, Completion, Horizon, Cookie, DayKey, DayLog, Insights, Me, Moment, Night, NightMinutes, NightReply, Objective, Task, WeekReview } from '../model'
 
@@ -95,6 +96,22 @@ async function syncScreenTask(me: Me): Promise<void> {
   if (current) return
   const title = screenTaskTitle(state.limit)
   await db.tasks.add({ id: newId(), title, desc: 'Lo puedes mirar en los Ajustes del móvil, en «Bienestar digital».', moment: 'night', days: [...ALL_DAYS], origin: 'mentax', area: 'habits', templateId: SCREEN_TEMPLATE, level: 'normal', note: 'Para quitarte un mal hábito · lo que tú elegiste', createdAt: now, updatedAt: now })
+}
+
+/** Lo que Mentax recuerda de ti (lib/plan/memory.ts). */
+export async function getMemory(): Promise<Memory | null> {
+  return ((await db.settings.get('memory'))?.value as Memory | undefined) ?? null
+}
+
+export async function saveMemory(memory: Memory): Promise<void> {
+  await db.settings.put({ key: 'memory', value: memory })
+}
+
+/** Olvida una cosa, o todo (sin id). */
+export async function forgetMemory(id?: string): Promise<void> {
+  const memory = await getMemory()
+  if (!memory) return
+  await saveMemory(id ? forget(memory, id) : { items: [], updatedAt: Date.now() })
 }
 
 export async function getScreen(): Promise<ScreenState | null> {

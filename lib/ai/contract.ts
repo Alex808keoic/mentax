@@ -3,6 +3,7 @@
  * cada tarea y cómo se limpia lo que devuelve el modelo. La IA es solo gratuita (Cloudflare → Groq → Gateway).
  */
 import type { DayKey, Mood, Trait } from '../model'
+import { MEMORY_KINDS, type MemoryKind, type MemoryUpdate } from '../plan/memory'
 
 export type AIErrorCode = 'not-configured' | 'rate-limit' | 'bad-request' | 'failed'
 export type AIResponse<T> = { ok: true; data: T } | { ok: false; error: AIErrorCode }
@@ -22,6 +23,10 @@ export interface PersonContext {
   acuesta: string
   /** Lo que respondió en las preguntas iniciales, en frases (qué le cuesta, qué le motiva, en qué es bueno…). */
   sobre?: string[]
+  /** Lo que Mentax recuerda de sus noches (lib/plan/memory.ts). */
+  memoria?: string[]
+  /** Cómo escribe y habla. */
+  estilo?: string
 }
 
 /** Cómo va su rutina y sus objetivos, en pocas líneas. */
@@ -154,8 +159,21 @@ export type AIRequestBody =
   | { task: 'weekGoals'; input: WeekGoalsInput }
   | { task: 'insights'; input: InsightsInput }
   | { task: 'plan'; input: PlanInput }
+  | { task: 'memory'; input: MemoryInput }
 
-export const AI_TASKS = ['night', 'nightChat', 'cookie', 'week', 'weekGoals', 'insights', 'plan'] as const
+export const AI_TASKS = ['night', 'nightChat', 'cookie', 'week', 'weekGoals', 'insights', 'plan', 'memory'] as const
+
+/** Después de una noche: actualizar lo que Mentax recuerda de la persona. */
+export interface MemoryInput {
+  persona: PersonContext
+  fecha: DayKey
+  /** Lo que ya recuerda, con su id para poder cambiarlo o quitarlo. */
+  actual: { id: string; tipo: string; texto: string }[]
+  estiloActual?: string
+  /** Lo que ha escrito esta noche (y lo que ha hablado después con Mentax). */
+  texto: string
+  chat: string[]
+}
 
 // ── Salidas ya limpias ──────────────────────────────────
 
@@ -213,6 +231,7 @@ export function parseAIRequest(raw: unknown): AIRequestBody | null {
   if (raw.task === 'nightChat' && typeof input.mensaje !== 'string') return null
   if (raw.task === 'week' && typeof input.loQuePiensa !== 'string') return null
   if (raw.task === 'weekGoals' && typeof input.texto !== 'string') return null
+  if (raw.task === 'memory' && (typeof input.texto !== 'string' || !Array.isArray(input.actual) || !Array.isArray(input.chat))) return null
   if (raw.task === 'plan' && (!Array.isArray(input.propuestas) || input.propuestas.length === 0 || input.propuestas.length > 8)) return null
   return raw as unknown as AIRequestBody
 }
@@ -237,6 +256,24 @@ export function cleanNight(raw: unknown): NightResult | null {
   if (!mensaje || !frase) return null
   const ajuste = raw.ajuste === 1 || raw.ajuste === -1 ? raw.ajuste : 0
   return { mensaje, pregunta: optional(raw.pregunta, 240), frase, animo: mood(raw.animo), ayuda: optional(raw.ayudaProfesional, 500), ajuste }
+}
+
+export function cleanMemory(raw: unknown, ids: readonly string[]): MemoryUpdate | null {
+  if (!isObject(raw)) return null
+  const list = (v: unknown) => (Array.isArray(v) ? v : [])
+  const known = new Set(ids)
+  const nuevos = list(raw.nuevos)
+    .filter(isObject)
+    .map((n) => ({ tipo: n.tipo as MemoryKind, texto: text(n.texto, 140) }))
+    .filter((n) => n.texto && (MEMORY_KINDS as readonly string[]).includes(n.tipo))
+    .slice(0, 6)
+  const cambiar = list(raw.cambiar)
+    .filter(isObject)
+    .map((c) => ({ id: String(c.id ?? ''), texto: text(c.texto, 140) }))
+    .filter((c) => known.has(c.id) && c.texto)
+    .slice(0, 6)
+  const quitar = list(raw.quitar).map(String).filter((id) => known.has(id)).slice(0, 6)
+  return { nuevos, cambiar, quitar, estilo: optional(raw.estilo, 200) }
 }
 
 export function cleanChat(raw: unknown): ChatResult | null {
