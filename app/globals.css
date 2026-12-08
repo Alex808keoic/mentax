@@ -782,3 +782,4 @@ html[data-nav='left']::view-transition-new(mentax-screen) { animation-name: tab-
 .about-area > .kicker { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--brand-strong); }
 .about-area .onb-area-q h3 { margin: 0; }
 .chip:disabled { opacity: .4; }
+.onb-q-sub { margin: -4px 0 2px; font-size: 12px; line-height: 1.4; color: var(--text-2); }

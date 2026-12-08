@@ -21,7 +21,7 @@ import {
   type Occupation,
   type Support,
 } from '@/lib/plan/profile'
-import { AREA_QUESTIONS, easyAreas, keepAreas, MAX_AREAS, preferredTemplates, type AreaAnswers } from '@/lib/plan/area-questions'
+import { AREA_QUESTIONS, easyAreas, keepAreas, MAX_AREAS, preferredTemplates, screenGoalHours, screenTaskTitle, type AreaAnswers } from '@/lib/plan/area-questions'
 import { FIRST_TASKS_MAX, finishOnboarding } from '@/lib/store/db'
 import { useBackLayer } from '@/lib/navigation/use-back'
 import { Check } from '../ui'
@@ -200,6 +200,8 @@ export function Onboarding() {
   const chosenAnswers = keepAreas(areaAnswers, areas)
   const easy = new Set(easyAreas(chosenAnswers))
   const preview = areas.slice(0, firsts).map((a) => firstTaskFor(a, preferredTemplates(a, chosenAnswers))).filter((t) => !!t).map((t) => ({ title: easy.has(t.area) ? t.easy : t.normal, when: `${MOMENT_LABEL[t.moment]} · cada día` }))
+  const screenHours = screenGoalHours(areas, chosenAnswers)
+  if (screenHours !== null) preview.push({ title: screenTaskTitle(screenHours), when: 'Noche · cada día' })
   const allGoals = goalText.trim() ? [...goals, { title: goalText.trim(), horizon }] : goals
   if (allGoals[0]) preview.push({ title: `Un paso hacia «${allGoals[0].title}»`, when: 'Tarde · tu objetivo, distinto cada día' })
 
@@ -431,6 +433,7 @@ export function Onboarding() {
             {AREA_QUESTIONS[area].questions.map((q) => (
               <div key={q.id} className="onb-area-q">
                 <h3>{q.title}</h3>
+                {q.sub && <p className="onb-q-sub">{q.sub}</p>}
                 {q.kind === 'single' ? (
                   <Choice options={q.options} value={answerOf(area, q.id)[0]} onPick={(v) => setAnswer(area, q.id, [v])} />
                 ) : (

@@ -10,7 +10,7 @@ import { ALL_DAYS, completionId, dayProgress } from '../plan/schedule'
 import { areaNote, firstTaskFor, proposeDay, type ProposalHistory } from '../plan/proposals'
 import { extraFor, withoutCovered, type Links } from '../plan/links'
 import { areaProposalsFor, DIRECTNESS_FOR, firstTasksFor, type Profile } from '../plan/profile'
-import { easyAreas, keepAreas, preferredByArea, preferredTemplates } from '../plan/area-questions'
+import { easyAreas, keepAreas, preferredByArea, preferredTemplates, SCREEN_TEMPLATE, screenGoalHours, screenTaskTitle } from '../plan/area-questions'
 import type { AreaId, ChatLine, Completion, Horizon, Cookie, DayKey, DayLog, Insights, Me, Moment, Night, NightMinutes, NightReply, Objective, Task, WeekReview } from '../model'
 
 export interface SettingRow {
@@ -73,6 +73,28 @@ export async function saveMe(me: Omit<Me, 'createdAt' | 'updatedAt' | 'directnes
     updatedAt: now,
   }
   await db.settings.put({ key: 'me', value })
+  await syncScreenTask(value)
+}
+
+/**
+ * Si quiere quitar malos hábitos y dijo cuánto quiere estar con el móvil, una tarea fija cada noche:
+ * «Menos de 2 h de móvil hoy». Se crea, se actualiza al cambiar la respuesta y se quita si ya no aplica.
+ */
+async function syncScreenTask(me: Me): Promise<void> {
+  const hours = screenGoalHours(me.areas, me.areaAnswers)
+  const current = (await db.tasks.toArray()).find((t) => t.templateId === SCREEN_TEMPLATE && !t.once)
+  const now = Date.now()
+  if (hours === null) {
+    if (current) await db.tasks.delete(current.id)
+    return
+  }
+  const title = screenTaskTitle(hours)
+  if (current) {
+    // Si la renombraste tú, se respeta tu nombre.
+    if (current.title !== title && /^Menos de d+ h de móvil hoy$/.test(current.title)) await db.tasks.update(current.id, { title, updatedAt: now })
+    return
+  }
+  await db.tasks.add({ id: newId(), title, desc: 'Lo puedes mirar en los Ajustes del móvil, en «Bienestar digital».', moment: 'night', days: [...ALL_DAYS], origin: 'mentax', area: 'habits', templateId: SCREEN_TEMPLATE, level: 'normal', note: 'Para quitarte un mal hábito · lo que tú elegiste', createdAt: now, updatedAt: now })
 }
 
 /** Mentax ajusta solo lo directa que es la IA (1–5), según cómo le va a la persona. */

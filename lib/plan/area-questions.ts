@@ -24,6 +24,8 @@ export interface AreaOption {
 export interface AreaQuestion {
   id: string
   title: string
+  /** Una línea de ayuda debajo de la pregunta. */
+  sub?: string
   kind: 'single' | 'multi'
   /** Para las de elegir varias. */
   max?: number
@@ -303,6 +305,30 @@ export const AREA_QUESTIONS: Record<AreaId, AreaBlock> = {
           { id: 'stress', label: 'Cuando estoy agobiado' },
         ],
       },
+      {
+        id: 'screen',
+        title: '¿Cuánto tiempo estás con el móvil al día?',
+        sub: 'Lo puedes mirar en los Ajustes del móvil, en «Bienestar digital».',
+        kind: 'single',
+        options: [
+          { id: '2', label: 'Menos de 2 horas' },
+          { id: '4', label: 'Entre 2 y 4 horas' },
+          { id: '6', label: 'Entre 4 y 6 horas' },
+          { id: '8', label: 'Más de 6 horas' },
+        ],
+      },
+      {
+        id: 'screenGoal',
+        title: '¿Cuánto te gustaría estar?',
+        sub: 'Será una tarea de tu rutina, cada día.',
+        kind: 'single',
+        options: [
+          { id: '1', label: '1 hora' },
+          { id: '2', label: '2 horas' },
+          { id: '3', label: '3 horas' },
+          { id: '4', label: '4 horas' },
+        ],
+      },
     ],
   },
 }
@@ -344,6 +370,18 @@ export function areaLines(answers: AreaAnswers | undefined): string[] {
     })
     .filter(Boolean)
 }
+
+/** Las horas de móvil que quiere como máximo al día (si quiere quitar malos hábitos y lo contestó). */
+export function screenGoalHours(areas: readonly AreaId[], answers: AreaAnswers | undefined): number | null {
+  if (!areas.includes('habits')) return null
+  const hours = Number(answers?.habits?.screenGoal?.[0])
+  return Number.isFinite(hours) && hours > 0 ? hours : null
+}
+
+export const SCREEN_TEMPLATE = 'habits-screen'
+
+/** La tarea diaria del móvil: «Menos de 2 h de móvil hoy». */
+export const screenTaskTitle = (hours: number) => `Menos de ${hours} h de móvil hoy`
 
 /** Deja solo las respuestas de las áreas elegidas (si quitas un área, se van sus respuestas). */
 export function keepAreas(answers: AreaAnswers | undefined, areas: readonly AreaId[]): AreaAnswers {

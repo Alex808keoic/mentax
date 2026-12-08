@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { AREA_IDS } from '../model'
-import { AREA_QUESTIONS, areaLines, easyAreas, keepAreas, preferredTemplates } from './area-questions'
+import { AREA_QUESTIONS, areaLines, easyAreas, keepAreas, preferredTemplates, screenGoalHours, screenTaskTitle } from './area-questions'
 import { firstTaskFor, proposeDay, TEMPLATES } from './proposals'
 
 describe('las preguntas de cada área', () => {
@@ -43,5 +43,13 @@ describe('las preguntas de cada área', () => {
     assert.ok(lines[0].startsWith('Sueño — '))
     assert.ok(lines[0].includes('me acuesto tarde, el móvil en la cama'))
     assert.deepEqual(Object.keys(keepAreas(answers, ['sleep'])), ['sleep'])
+  })
+
+  it('el tiempo de móvil que quieres se convierte en tarea diaria', () => {
+    const answers = { habits: { screen: ['6'], screenGoal: ['2'] } }
+    assert.equal(screenGoalHours(['habits'], answers), 2)
+    assert.equal(screenTaskTitle(2), 'Menos de 2 h de móvil hoy')
+    assert.equal(screenGoalHours(['sleep'], answers), null)
+    assert.equal(screenGoalHours(['habits'], {}), null)
   })
 })

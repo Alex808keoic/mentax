@@ -145,6 +145,7 @@ function AboutView({ me, notify, done }: { me: Me; notify: (m: string) => void; 
           {AREA_QUESTIONS[a].questions.map((q) => (
             <div key={q.id} className="onb-area-q">
               <h3>{q.title}</h3>
+                {q.sub && <p className="onb-q-sub">{q.sub}</p>}
               {q.kind === 'single' ? (
                 <Choice options={q.options} value={answerOf(a, q.id)[0]} onPick={(v) => setAnswer(a, q.id, [v])} />
               ) : (
