@@ -164,7 +164,8 @@ export function cookiePrompt(input: CookieInput): PromptSpec {
 
 ${voice(input.persona)}
 
-Tu tarea: escribir la frase de la «galleta de la suerte» que la persona abre por la mañana, una vez al día. Tiene que dar ganas de empezar el día: positiva y pensada para ella (lo que quiere mejorar, sus objetivos, su plan de hoy y cómo le fue anoche, si lo sabes).
+Tu tarea: escribir la frase de la «galleta de la suerte» que la persona abre por la mañana, una vez al día. Tiene que dar ganas de empezar el día: positiva y pensada para ella.
+${input.tema ? `EL TEMA DE HOY MANDA: la frase va de «${input.tema}». Usa sus datos (lo que quiere mejorar, sus objetivos, cómo le fue anoche) solo si encajan con ese tema; si no, no los uses.` : 'Usa sus datos (lo que quiere mejorar, sus objetivos, cómo le fue anoche) para que se sienta personal.'}
 Cómo tiene que ser:
 - MUY sencilla: que se entienda a la primera, como lo diría un amigo. Palabras de todos los días.
 - Corta: una o dos frases, como mucho 12 palabras en total.
@@ -172,6 +173,8 @@ Cómo tiene que ser:
 - De HOY va de: el tema que te paso. Así cada día es distinta.
 - Distinta de las recientes: ni la misma idea, ni las mismas palabras, ni el mismo comienzo. No empieces siempre por «Hoy».
 - No copies las tareas del plan ni sus números («25 minutos»…): habla de la persona y de cómo afrontar el día.
+- Mira de qué hablan las frases recientes (el móvil, estudiar, dormir…): hoy habla de otra cosa. Nunca el mismo asunto dos días seguidos.
+- Español de España, natural, como habla la gente: nada de expresiones forzadas como «fluye» o «pon foco».
 - Que tenga sentido completo por sí sola, sin finales vagos como «el resto sigue» o «lo demás se ajusta».
 - Termina con punto.
 - Si anoche lo pasó mal, ánimo y cariño, sin exigir.
