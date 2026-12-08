@@ -771,3 +771,14 @@ html[data-nav='left']::view-transition-new(mentax-screen) { animation-name: tab-
 .onb-foot { margin-left: -20px; margin-right: -20px; padding-left: 20px; padding-right: 20px; }
 .onb-intro ~ .onb-foot { margin: 0; padding: 20px 0 0; }
 .about-view h3 { font-size: 14px; }
+
+/* Las preguntas de cada área elegida. */
+.onb-area-q { display: flex; flex-direction: column; gap: 8px; }
+.onb-area-q + .onb-area-q { margin-top: 10px; }
+.onb-area-q h3 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: -.01em; }
+.onb-area-q .onb-hint { display: none; }
+.onb-areas button:disabled { opacity: .4; }
+.about-area { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--hair); }
+.about-area > .kicker { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--brand-strong); }
+.about-area .onb-area-q h3 { margin: 0; }
+.chip:disabled { opacity: .4; }

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, CalendarCheck, Lock, Moon, Plus, Sparkles, Target, UserRound } from 'lucide-react'
 import { AREA_IDS, AREA_LABEL, HORIZONS, HORIZON_LABEL, HORIZON_RANGE, MOMENT_LABEL, type AreaId, type Horizon, type NightMinutes } from '@/lib/model'
 import { firstTaskFor } from '@/lib/plan/proposals'
@@ -21,6 +21,7 @@ import {
   type Occupation,
   type Support,
 } from '@/lib/plan/profile'
+import { AREA_QUESTIONS, easyAreas, keepAreas, MAX_AREAS, preferredTemplates, type AreaAnswers } from '@/lib/plan/area-questions'
 import { FIRST_TASKS_MAX, finishOnboarding } from '@/lib/store/db'
 import { useBackLayer } from '@/lib/navigation/use-back'
 import { Check } from '../ui'
@@ -67,8 +68,9 @@ const QUESTIONS = [
   { id: 'night', block: 'Hacia dónde' },
   { id: 'about', block: 'Hacia dónde' },
 ] as const
-type QuestionId = (typeof QUESTIONS)[number]['id']
-const TOTAL = QUESTIONS.length
+type QuestionId = (typeof QUESTIONS)[number]['id'] | 'area'
+/** Un paso: una pregunta fija o la pantalla de un área elegida (sus preguntas propias). */
+type Step = { id: QuestionId; block: string; area?: AreaId }
 
 const CHECKS = ['Mirando lo que te cuesta y lo que te mueve', 'Preparando tus primeras tareas', 'Ajustando cómo te voy a hablar']
 
@@ -122,7 +124,16 @@ export function Onboarding() {
   const [checked, setChecked] = useState(0)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [areaAnswers, setAreaAnswers] = useState<AreaAnswers>({})
   const timers = useRef<ReturnType<typeof setTimeout>[]>([])
+
+  // Después de «¿Qué quieres mejorar?», una pantalla por cada área elegida, en el orden en que las elegiste.
+  const steps = useMemo<Step[]>(() => {
+    const at = QUESTIONS.findIndex((q) => q.id === 'areas') + 1
+    const extra: Step[] = areas.map((area) => ({ id: 'area', block: AREA_LABEL[area], area }))
+    return [...QUESTIONS.slice(0, at), ...extra, ...QUESTIONS.slice(at)]
+  }, [areas])
+  const TOTAL = steps.length
 
   useEffect(() => () => timers.current.forEach(clearTimeout), [])
 
@@ -140,7 +151,11 @@ export function Onboarding() {
   // La bienvenida es la raíz: desde ella, «atrás» sale de la app.
   useBackLayer(step >= -1 && step < TOTAL, () => go(step - 1))
 
-  const question: QuestionId | null = step >= 0 && step < TOTAL ? QUESTIONS[step].id : null
+  const current: Step | null = step >= 0 && step < TOTAL ? steps[step] : null
+  const question: QuestionId | null = current?.id ?? null
+  const area = current?.area
+  const answerOf = (a: AreaId, q: string) => areaAnswers[a]?.[q] ?? []
+  const setAnswer = (a: AreaId, q: string, v: string[]) => setAreaAnswers((all) => ({ ...all, [a]: { ...all[a], [q]: v } }))
   const cleanName = name.trim()
 
   /** Qué hace falta para seguir. Las de elegir varias son opcionales (se pueden saltar). */
@@ -157,8 +172,9 @@ export function Onboarding() {
       default: return true
     }
   })()
-  const optional = question === 'struggles' || question === 'barriers' || question === 'motivators' || question === 'strengths' || question === 'goals' || question === 'about'
+  const optional = question === 'area' || question === 'struggles' || question === 'barriers' || question === 'motivators' || question === 'strengths' || question === 'goals' || question === 'about'
   const empty =
+    (question === 'area' && !!area && !Object.values(areaAnswers[area] ?? {}).some((v) => v.length > 0)) ||
     (question === 'struggles' && !struggles.length) ||
     (question === 'barriers' && !barriers.length) ||
     (question === 'motivators' && !motivators.length) ||
@@ -181,7 +197,9 @@ export function Onboarding() {
   }
 
   const firsts = firstTasksFor({ dailyMinutes }, FIRST_TASKS_MAX)
-  const preview = areas.slice(0, firsts).map((a) => firstTaskFor(a)).filter((t) => !!t).map((t) => ({ title: t.normal, when: `${MOMENT_LABEL[t.moment]} · cada día` }))
+  const chosenAnswers = keepAreas(areaAnswers, areas)
+  const easy = new Set(easyAreas(chosenAnswers))
+  const preview = areas.slice(0, firsts).map((a) => firstTaskFor(a, preferredTemplates(a, chosenAnswers))).filter((t) => !!t).map((t) => ({ title: easy.has(t.area) ? t.easy : t.normal, when: `${MOMENT_LABEL[t.moment]} · cada día` }))
   const allGoals = goalText.trim() ? [...goals, { title: goalText.trim(), horizon }] : goals
   if (allGoals[0]) preview.push({ title: `Un paso hacia «${allGoals[0].title}»`, when: 'Tarde · tu objetivo, distinto cada día' })
 
@@ -197,7 +215,7 @@ export function Onboarding() {
         sleep,
         areas,
         goals: allGoals,
-        profile: { occupation, energy, dailyMinutes, mood, struggles, barriers, motivators, strengths, support, nightMinutes, about },
+        profile: { occupation, energy, dailyMinutes, mood, struggles, barriers, motivators, strengths, support, nightMinutes, about, areaAnswers: chosenAnswers },
       })
     } catch {
       setError('No se ha podido guardar. Inténtalo otra vez.')
@@ -316,7 +334,7 @@ export function Onboarding() {
       <div className="onb-bar" aria-hidden><i style={{ transform: `scaleX(${(step + 1) / TOTAL})` }} /></div>
 
       <section key={step} className={`onb-step ${anim}`}>
-        <p className="kicker">{QUESTIONS[step].block}</p>
+        <p className="kicker">{steps[step].block}</p>
 
         {question === 'name' && (
           <Ask title="¿Cómo te llamas?" sub="Así sabré cómo dirigirme a ti.">
@@ -390,12 +408,13 @@ export function Onboarding() {
         )}
 
         {question === 'areas' && (
-          <Ask title="¿Qué quieres mejorar?" sub="Elige las que quieras. Con esto preparo tus primeras tareas, y siempre podrás borrarlas.">
+          <Ask title="¿Qué quieres mejorar?" sub={`Elige hasta ${MAX_AREAS}, las más importantes para ti. Después te preguntaré un poco de cada una.`}>
             <div className="onb-areas">
               {AREA_IDS.map((a, i) => {
                 const on = areas.includes(a)
+                const full = !on && areas.length >= MAX_AREAS
                 return (
-                  <button key={a} type="button" className={on ? 'on' : ''} aria-pressed={on} style={{ animationDelay: `${0.2 + i * 0.05}s` }} onClick={() => setAreas((list) => (on ? list.filter((x) => x !== a) : [...list, a]))}>
+                  <button key={a} type="button" className={on ? 'on' : ''} aria-pressed={on} disabled={full} style={{ animationDelay: `${0.2 + i * 0.05}s` }} onClick={() => setAreas((list) => (on ? list.filter((x) => x !== a) : [...list, a]))}>
                     <Icon d={AREA_ICON[a]} />
                     <span>{AREA_LABEL[a]}</span>
                     {on && <span className="tick"><Check size={11} /></span>}
@@ -403,7 +422,22 @@ export function Onboarding() {
                 )
               })}
             </div>
-            <p className="onb-hint">{areas.length === 0 ? 'Elige al menos una' : areas.length === 1 ? '1 elegida' : `${areas.length} elegidas`}</p>
+            <p className="onb-hint">{areas.length === 0 ? `Elige al menos una, hasta ${MAX_AREAS}` : areas.length >= MAX_AREAS ? `${MAX_AREAS} de ${MAX_AREAS}: si quieres otra, quita una` : `${areas.length} de ${MAX_AREAS}`}</p>
+          </Ask>
+        )}
+
+        {question === 'area' && area && (
+          <Ask title={AREA_QUESTIONS[area].title} sub={AREA_QUESTIONS[area].sub}>
+            {AREA_QUESTIONS[area].questions.map((q) => (
+              <div key={q.id} className="onb-area-q">
+                <h3>{q.title}</h3>
+                {q.kind === 'single' ? (
+                  <Choice options={q.options} value={answerOf(area, q.id)[0]} onPick={(v) => setAnswer(area, q.id, [v])} />
+                ) : (
+                  <Chips options={q.options} value={answerOf(area, q.id)} onChange={(v) => setAnswer(area, q.id, v)} max={q.max ?? 3} />
+                )}
+              </div>
+            ))}
           </Ask>
         )}
 

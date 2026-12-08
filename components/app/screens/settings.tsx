@@ -1,6 +1,7 @@
 'use client'
 
 import { Chips, Choice } from '../choices'
+import { AREA_QUESTIONS, keepAreas, MAX_AREAS, type AreaAnswers } from '@/lib/plan/area-questions'
 import { BARRIERS, DAILY_MINUTES, ENERGIES, hasAbout, MOTIVATORS, OCCUPATIONS, STRENGTHS, STRUGGLES } from '@/lib/plan/profile'
 import { useEffect, useState } from 'react'
 import { Cloud, Download, History, Sparkles, Trash2, UserRound } from 'lucide-react'
@@ -54,7 +55,7 @@ function ProfileView({ me, notify, done }: { me: Me; notify: (m: string) => void
 
   const save = async () => {
     if (!valid) return
-    await saveMe({ name, age: ageNum, wake, sleep, areas })
+    await saveMe({ name, age: ageNum, wake, sleep, areas, areaAnswers: keepAreas(me.areaAnswers, areas) })
     notify('Perfil guardado')
     done()
   }
@@ -85,13 +86,13 @@ function ProfileView({ me, notify, done }: { me: Me; notify: (m: string) => void
           {AREA_IDS.map((a) => {
             const on = areas.includes(a)
             return (
-              <button key={a} type="button" className={`chip ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => setAreas((list) => (on ? list.filter((x) => x !== a) : [...list, a]))}>
+              <button key={a} type="button" className={`chip ${on ? 'on' : ''}`} aria-pressed={on} disabled={!on && areas.length >= MAX_AREAS} onClick={() => setAreas((list) => (on ? list.filter((x) => x !== a) : [...list, a]))}>
                 {AREA_LABEL[a]}
               </button>
             )
           })}
         </div>
-        {areas.length === 0 && <small className="form-error">Elige al menos una.</small>}
+        {areas.length === 0 ? <small className="form-error">Elige al menos una.</small> : <small className="field-hint">Hasta {MAX_AREAS}, las más importantes. Lo de cada una lo cuentas en «Sobre ti».</small>}
       </div>
       {changed && <button type="button" className="btn-primary" disabled={!valid} onClick={() => void save()}>Guardar cambios</button>}
     </>
@@ -108,8 +109,11 @@ function AboutView({ me, notify, done }: { me: Me; notify: (m: string) => void; 
   const [motivators, setMotivators] = useState<string[]>(me.motivators ?? [])
   const [strengths, setStrengths] = useState<string[]>(me.strengths ?? [])
   const [about, setAbout] = useState(me.about ?? '')
-  const draft = { occupation, energy, dailyMinutes, struggles, barriers, motivators, strengths, about: about.trim() }
-  const before = { occupation: me.occupation, energy: me.energy, dailyMinutes: me.dailyMinutes, struggles: me.struggles ?? [], barriers: me.barriers ?? [], motivators: me.motivators ?? [], strengths: me.strengths ?? [], about: me.about ?? '' }
+  const [areaAnswers, setAreaAnswers] = useState<AreaAnswers>(me.areaAnswers ?? {})
+  const answerOf = (a: AreaId, q: string) => areaAnswers[a]?.[q] ?? []
+  const setAnswer = (a: AreaId, q: string, v: string[]) => setAreaAnswers((all) => ({ ...all, [a]: { ...all[a], [q]: v } }))
+  const draft = { occupation, energy, dailyMinutes, struggles, barriers, motivators, strengths, about: about.trim(), areaAnswers: keepAreas(areaAnswers, me.areas) }
+  const before = { occupation: me.occupation, energy: me.energy, dailyMinutes: me.dailyMinutes, struggles: me.struggles ?? [], barriers: me.barriers ?? [], motivators: me.motivators ?? [], strengths: me.strengths ?? [], about: me.about ?? '', areaAnswers: keepAreas(me.areaAnswers, me.areas) }
   const changed = JSON.stringify(draft) !== JSON.stringify(before)
 
   const save = async () => {
@@ -135,6 +139,21 @@ function AboutView({ me, notify, done }: { me: Me; notify: (m: string) => void; 
       <Chips options={MOTIVATORS} value={motivators} onChange={setMotivators} max={3} />
       <h3>¿En qué eres bueno?</h3>
       <Chips options={STRENGTHS} value={strengths} onChange={setStrengths} max={4} />
+      {me.areas.map((a) => (
+        <div key={a} className="about-area">
+          <p className="kicker">{AREA_LABEL[a]}</p>
+          {AREA_QUESTIONS[a].questions.map((q) => (
+            <div key={q.id} className="onb-area-q">
+              <h3>{q.title}</h3>
+              {q.kind === 'single' ? (
+                <Choice options={q.options} value={answerOf(a, q.id)[0]} onPick={(v) => setAnswer(a, q.id, [v])} />
+              ) : (
+                <Chips options={q.options} value={answerOf(a, q.id)} onChange={(v) => setAnswer(a, q.id, v)} max={q.max ?? 3} />
+              )}
+            </div>
+          ))}
+        </div>
+      ))}
       <h3>Algo más sobre ti</h3>
       <textarea className="onb-input onb-textarea" aria-label="Algo más sobre ti" value={about} onChange={(e) => setAbout(e.target.value)} placeholder="Algo que te importe, algo que estés pasando…" maxLength={600} rows={4} />
       {changed && (

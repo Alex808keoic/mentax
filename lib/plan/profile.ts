@@ -5,6 +5,7 @@
  * día lo usa para no pasarse (`areaProposalsFor`).
  */
 import type { Me, NightMinutes } from '../model'
+import { areaLines, type AreaAnswers } from './area-questions'
 
 export interface Option<T extends string = string> {
   id: T
@@ -124,6 +125,8 @@ export interface Profile {
   nightMinutes?: NightMinutes
   /** «¿Algo más que quieras que sepa?», con sus palabras. */
   about?: string
+  /** Lo que contestó de cada área que quiere mejorar (lib/plan/area-questions.ts). */
+  areaAnswers?: AreaAnswers
 }
 
 const labelsOf = (options: readonly Option[], ids: readonly string[] | undefined) =>
@@ -154,6 +157,7 @@ export function profileLines(me: Profile): string[] {
   if (support) lines.push(`Cuando no cumple, le ayuda: ${support.toLowerCase()}.`)
   const about = me.about?.trim()
   if (about) lines.push(`Lo que quiso contarte de sí: «${about.slice(0, 400)}».`)
+  lines.push(...areaLines(me.areaAnswers))
   return lines
 }
 
