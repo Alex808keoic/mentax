@@ -22,7 +22,7 @@ import { isEcosystemSharing, type EcosystemSharing } from '@/lib/ecosystem/shari
 import { pullLinks } from '@/lib/ecosystem/links-pull'
 import { deleteSharedData, ecosystemClient, hasEcosystemSignal, pushSnapshots, signInWithGoogle, signOutOfEcosystem, watchEcosystemSession } from '@/lib/ecosystem/client'
 import { mentaxSyncAdapter } from '@/lib/ecosystem/mentax-sync'
-import { markRestorePending, useCloudSync, type CloudSyncApi } from '@/lib/ecosystem/use-cloud-sync'
+import { isRestorePending, markRestorePending, useCloudSync, type CloudSyncApi } from '@/lib/ecosystem/use-cloud-sync'
 
 /** Dónde se guarda el consentimiento. No viaja en la copia de seguridad: al restaurar hay que volver a activarlo. */
 const SHARING_KEY = 'ecosystem'
@@ -77,7 +77,11 @@ export function EcosystemProvider({ children }: { children: ReactNode }) {
   const [account, setAccount] = useState<EcosystemAccount>({ status: 'checking' })
   const [lastSentAt, setLastSentAt] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
-  const cloud = useCloudSync({ adapter: mentaxSyncAdapter, session, getClient: ecosystemClient })
+  // Mientras se hacen las preguntas iniciales no se baja la copia de la nube: si no, al volver a la app tu perfil
+  // de la nube aparecía a mitad y te sacaba de las preguntas. Solo se baja si pediste recuperarla
+  // («¿Ya usas Mentax? Entrar con Google») o cuando ya has terminado.
+  const hasMe = useLiveQuery(async () => !!(await db.settings.get('me')), [], false)
+  const cloud = useCloudSync({ adapter: mentaxSyncAdapter, session: hasMe || isRestorePending('mentax') ? session : null, getClient: ecosystemClient })
 
   useEffect(() => {
     if (!hasEcosystemSignal()) {

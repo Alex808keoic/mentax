@@ -327,6 +327,9 @@ export function SettingsScreen({ me, notify, onClose, initialView = 'root' }: { 
     notify('Descargado')
   }
   const removeAll = async () => {
+    // Se cierra la sesión: si no, la copia de la nube volvía a bajar sola y te sacaba de las preguntas iniciales.
+    // La copia se queda en tu cuenta; se recupera con «¿Ya usas Mentax? Entrar con Google».
+    if (eco.account.status === 'signedIn') await eco.signOut().catch(() => {})
     await clearAll()
     try {
       Object.keys(window.localStorage).filter((k) => k.startsWith('mentax.draft.')).forEach((k) => window.localStorage.removeItem(k))
@@ -387,7 +390,7 @@ export function SettingsScreen({ me, notify, onClose, initialView = 'root' }: { 
               </div>
             </Section>
 
-            <Section foot="Borra perfil, tareas, noches, objetivos y repasos de este móvil. No se puede deshacer. La copia en la nube, si la tienes, no se toca.">
+            <Section foot="Borra perfil, tareas, noches, objetivos y repasos de este móvil. No se puede deshacer. Si has entrado con Google, se cierra la sesión; tu copia en la nube no se toca y la puedes recuperar al empezar con «¿Ya usas Mentax?».">
               <div className="list with-lead">
                 <DeleteAllRow onConfirm={removeAll} />
               </div>
