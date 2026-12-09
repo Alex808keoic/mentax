@@ -3,7 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useAppData } from '@/components/app/data'
-import { BottomNav, Loading, TABS, type Tab } from '@/components/app/ui'
+import { BottomNav, Loading, TABS, tabsFor, type Tab } from '@/components/app/ui'
+import { StudyScreen } from '@/components/app/screens/study'
+import { StudyAsk } from '@/components/app/study-sheet'
+import { isStudent, shouldAsk } from '@/lib/plan/study'
 import { Today } from '@/components/app/screens/today'
 import { NightScreen, PastNight } from '@/components/app/screens/night'
 import { GoalsScreen } from '@/components/app/screens/goals'
@@ -105,6 +108,24 @@ export default function Page() {
   }, [])
   const go = useCallback((tab: Tab) => navigate({ tab }), [navigate])
 
+  // A las 15:00, los días de clase, «¿Tienes deberes o exámenes?» (al abrir la app o si ya estaba abierta).
+  const [asking, setAsking] = useState(false)
+  const occupation = data?.me?.occupation
+  const studyState = data?.study
+  useEffect(() => {
+    if (!hasMe) return
+    const check = () => {
+      if (document.visibilityState === 'visible' && shouldAsk(studyState ?? null, occupation)) setAsking(true)
+    }
+    check()
+    const timer = setInterval(check, 60_000)
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', check)
+    }
+  }, [hasMe, occupation, studyState])
+
   const restoring = eco.cloud.restoring && !hasMe
   if (!data || restoring) return <main className="app-shell"><div className="phone-frame"><div className="screen"><Loading text={restoring ? 'Recuperando tus datos…' : 'Cargando…'} /></div></div></main>
   if (!data.me) return <main className="app-shell"><div className="phone-frame"><Onboarding /></div></main>
@@ -114,8 +135,9 @@ export default function Page() {
     today: <Today data={data} notify={notify} go={go} openReview={openReview} />,
     night: <NightScreen data={data} go={go} openNight={(date) => setLayer({ kind: 'night', date })} />,
     goals: <GoalsScreen data={data} notify={notify} go={go} openReview={openReview} />,
+    study: <StudyScreen data={data} notify={notify} go={go} />,
     me: <MeScreen data={data} openSettings={(view?: SettingsView) => setLayer({ kind: 'settings', view })} openReview={openReview} openPastReview={(week) => setLayer({ kind: 'pastReview', week })} />,
-  }[route.tab]
+  }[route.tab === 'study' && !isStudent(data.me.occupation) ? 'today' : route.tab]
 
   const minor = data.me.age < 18
   let overlay: React.ReactNode = null
@@ -134,8 +156,9 @@ export default function Page() {
       <div className="phone-frame">
         <OfflineNotice />
         {content}
-        <BottomNav active={route.tab} onPick={go} />
+        <BottomNav active={route.tab} onPick={go} tabs={tabsFor(isStudent(data.me.occupation))} />
         {overlay}
+        {asking && !overlay && <StudyAsk study={data.study ?? { items: [] }} occupation={data.me.occupation} today={today} onClose={() => setAsking(false)} notify={notify} />}
         {toast && <div className="toast" role="status">{toast}</div>}
       </div>
     </main>

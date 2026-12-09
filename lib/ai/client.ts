@@ -10,6 +10,7 @@ import { currentWeekGoals, paceOf, PACE_TEXT, timeLeft } from '../plan/review'
 import { weekdayAverages } from '../plan/week'
 import { cookieTheme, localPhrase } from '../plan/phrases'
 import { formatHours, type ScreenState } from '../plan/screen'
+import { doneToday, studyTitle, studyToday, whenText, type StudyState } from '../plan/study'
 import { profileLines } from '../plan/profile'
 import { applyMemoryUpdate, EMPTY_MEMORY, memoryLines, type MemoryUpdate } from '../plan/memory'
 import { extraFor, linkedTasksOn, withoutCovered, type Links } from '../plan/links'
@@ -83,18 +84,19 @@ async function requireMe(): Promise<Me> {
 }
 
 async function routineOf(today: DayKey): Promise<RoutineContext> {
-  const [tasks, completions, logs, objectives, reviews, night, linksRow, screenRow] = await Promise.all([db.tasks.toArray(), db.completions.toArray(), db.days.toArray(), db.objectives.toArray(), db.reviews.toArray(), db.nights.get(today), db.settings.get('links'), db.settings.get('screen')])
+  const [tasks, completions, logs, objectives, reviews, night, linksRow, screenRow, studyRow] = await Promise.all([db.tasks.toArray(), db.completions.toArray(), db.days.toArray(), db.objectives.toArray(), db.reviews.toArray(), db.nights.get(today), db.settings.get('links'), db.settings.get('screen'), db.settings.get('study')])
+  const study = studyRow?.value as StudyState | undefined
   const screen = screenRow?.value as ScreenState | undefined
   const links = linksRow?.value as Links | undefined
   const done = new Set(completions.map((c) => c.id))
   const byDate = new Map(logs.map((l) => [l.date, l]))
   const semana = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6)).map((d) => {
-    if (d === today) return dayProgress(withoutCovered(tasks, links, today), completions, today, extraFor(today, !!night?.text.trim(), links)).pct
+    if (d === today) return dayProgress(withoutCovered(tasks, links, today), completions, today, extraFor(today, !!night?.text.trim(), links, study)).pct
     const log = byDate.get(d)
     return log && log.total > 0 ? Math.round((log.done / log.total) * 100) : null
   })
   return {
-    hoy: [...tasksOn(withoutCovered(tasks, links, today), today).map((t) => ({ tarea: t.title, hecha: done.has(completionId(t.id, today)) })), ...linkedTasksOn(links, today).map((t) => ({ tarea: `${t.title} (en ${t.app === 'axthletics' ? 'Axthletics' : 'Finax'})`, hecha: t.done }))],
+    hoy: [...tasksOn(withoutCovered(tasks, links, today), today).map((t) => ({ tarea: t.title, hecha: done.has(completionId(t.id, today)) })), ...linkedTasksOn(links, today).map((t) => ({ tarea: `${t.title} (en ${t.app === 'axthletics' ? 'Axthletics' : 'Finax'})`, hecha: t.done })), ...studyToday(study, today).map((i) => ({ tarea: `${studyTitle(i, today)} (${i.kind === 'exam' ? 'examen' : 'para'} ${whenText(i.due, today)})`, hecha: doneToday(i, today) }))],
     semana,
     racha: streak(logs, today),
     objetivos: objectives

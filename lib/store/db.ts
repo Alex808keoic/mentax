@@ -12,6 +12,8 @@ import { extraFor, withoutCovered, type Links } from '../plan/links'
 import { areaProposalsFor, DIRECTNESS_FOR, firstTasksFor, type Profile } from '../plan/profile'
 import { easyAreas, keepAreas, preferredByArea, preferredTemplates, SCREEN_TEMPLATE, screenGoalHours } from '../plan/area-questions'
 import { forget, type Memory } from '../plan/memory'
+import { EMPTY_STUDY, toggleStudy, type StudyItem, type StudyState } from '../plan/study'
+import { dayKey } from '../dates'
 import { isScreenTitle, logScreenHours, screenStateFor, screenTaskTitle, type ScreenState } from '../plan/screen'
 import type { AreaId, ChatLine, Completion, Horizon, Cookie, DayKey, DayLog, Insights, Me, Moment, Night, NightMinutes, NightReply, Objective, Task, WeekReview } from '../model'
 
@@ -178,11 +180,51 @@ export async function finishOnboarding(input: { name: string; age: number; wake:
 
 // ── El plan del día ─────────────────────────────────────
 
-/** Lo que cuenta sin ser una tarea: la reflexión de la noche (se marca sola al escribirla) y lo de Axthletics y Finax. */
+/** Lo que cuenta sin ser una tarea: la reflexión de la noche (se marca sola al escribirla), lo de Axthletics y Finax, y los deberes y exámenes. */
 async function extraOf(date: DayKey): Promise<{ total: number; done: number; links: Links | undefined }> {
-  const [night, links] = await Promise.all([db.nights.get(date), db.settings.get('links')])
+  const [night, links, study] = await Promise.all([db.nights.get(date), db.settings.get('links'), db.settings.get('study')])
   const value = links?.value as Links | undefined
-  return { ...extraFor(date, !!night?.text.trim(), value), links: value }
+  return { ...extraFor(date, !!night?.text.trim(), value, study?.value as StudyState | undefined), links: value }
+}
+
+// ── Estudios ────────────────────────────────────────────
+
+export async function getStudy(): Promise<StudyState> {
+  return ((await db.settings.get('study'))?.value as StudyState | undefined) ?? EMPTY_STUDY
+}
+
+async function changeStudy(change: (s: StudyState) => StudyState, date: DayKey = dayKey()): Promise<void> {
+  await db.settings.put({ key: 'study', value: change(await getStudy()) })
+  await refreshDay(date)
+}
+
+/** Apunta deberes, un examen o un trabajo (y cuenta como respondida la pregunta de hoy). */
+export async function addStudyItem(item: Omit<StudyItem, 'id' | 'createdAt'>, today: DayKey = dayKey()): Promise<void> {
+  await changeStudy((s) => ({ ...s, askedOn: today, items: [...s.items, { ...item, id: newId(), createdAt: Date.now() }] }), today)
+}
+
+export async function updateStudyItem(id: string, patch: Partial<Omit<StudyItem, 'id' | 'createdAt'>>): Promise<void> {
+  await changeStudy((s) => ({ ...s, items: s.items.map((i) => (i.id === id ? { ...i, ...patch } : i)) }))
+}
+
+export async function deleteStudyItem(id: string): Promise<void> {
+  await changeStudy((s) => ({ ...s, items: s.items.filter((i) => i.id !== id) }))
+}
+
+/** Deberes: hechos o no. Examen: has repasado hoy o no. */
+export async function toggleStudyItem(id: string, date: DayKey): Promise<void> {
+  await changeStudy((s) => toggleStudy(s, id, date), date)
+}
+
+/** Responde a la pregunta de las 15:00 sin apuntar nada («no tengo» o «hoy no tengo clase»). */
+export async function answerStudyAsk(date: DayKey = dayKey()): Promise<void> {
+  const s = await getStudy()
+  await db.settings.put({ key: 'study', value: { ...s, askedOn: date } })
+}
+
+export async function setStudyAsk(on: boolean): Promise<void> {
+  const s = await getStudy()
+  await db.settings.put({ key: 'study', value: { ...s, noAsk: !on } })
 }
 
 /** Recalcula y guarda cómo va el día (para el % de días pasados y la racha). */

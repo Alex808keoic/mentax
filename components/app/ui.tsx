@@ -1,28 +1,30 @@
 'use client'
 
-import { useEffect, useRef, type ReactNode } from 'react'
-import { ChevronLeft, ChevronRight, Flame as FlameIcon, Moon, Sun, Target, User } from 'lucide-react'
+import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
+import { BookOpen, ChevronLeft, ChevronRight, Flame as FlameIcon, Moon, Sun, Target, User } from 'lucide-react'
 import { helpLines } from '@/lib/safety'
 
-export type Tab = 'today' | 'night' | 'goals' | 'me'
-export const TABS: readonly Tab[] = ['today', 'night', 'goals', 'me']
+export type Tab = 'today' | 'night' | 'goals' | 'study' | 'me'
+export const TABS: readonly Tab[] = ['today', 'night', 'goals', 'study', 'me']
+/** Las pestañas que se ven: «Estudios» solo si estudias. */
+export const tabsFor = (student: boolean): Tab[] => TABS.filter((t) => t !== 'study' || student)
 
-const TAB_LABEL: Record<Tab, string> = { today: 'Hoy', night: 'Reflexión', goals: 'Objetivos', me: 'Tú' }
-const TAB_ICON = { today: Sun, night: Moon, goals: Target, me: User }
+const TAB_LABEL: Record<Tab, string> = { today: 'Hoy', night: 'Reflexión', goals: 'Objetivos', study: 'Estudios', me: 'Tú' }
+const TAB_ICON = { today: Sun, night: Moon, goals: Target, study: BookOpen, me: User }
 
 /** Una sola familia de iconos (lucide), trazo 1,75; el de la pestaña activa, un poco más firme. */
 export const ICON = { size: 20, strokeWidth: 1.75 } as const
 
-export function BottomNav({ active, onPick }: { active: Tab; onPick: (tab: Tab) => void }) {
-  const index = TABS.indexOf(active)
+export function BottomNav({ active, onPick, tabs = TABS }: { active: Tab; onPick: (tab: Tab) => void; tabs?: readonly Tab[] }) {
+  const index = Math.max(0, tabs.indexOf(active))
   return (
     <nav className="bottom-nav" aria-label="Secciones">
-      <div className="bottom-nav-row">
+      <div className="bottom-nav-row" style={{ "--tabs": tabs.length } as CSSProperties}>
         {/* Pastilla que se desliza hasta la pestaña activa, detrás de su icono (como Finax y Axthletics). */}
-        <span className="nav-pill-track" aria-hidden style={{ width: `${100 / TABS.length}%`, transform: `translateX(${index * 100}%)` }}>
+        <span className="nav-pill-track" aria-hidden style={{ width: `${100 / tabs.length}%`, transform: `translateX(${index * 100}%)` }}>
           <span className="nav-pill" />
         </span>
-        {TABS.map((tab) => {
+        {tabs.map((tab) => {
           const Icon = TAB_ICON[tab]
           const on = tab === active
           return (

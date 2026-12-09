@@ -4,6 +4,7 @@
  * otra app. Funciones puras; la lectura de la nube está en `lib/ecosystem/links-pull.ts`.
  */
 import type { DayKey, Moment, Task } from '../model'
+import { studyExtra, type StudyState } from './study'
 
 export const AXTHLETICS_URL = 'https://axthletics-app.vercel.app'
 export const FINAX_URL = 'https://finax-app.vercel.app'
@@ -45,9 +46,10 @@ export function linkedTasksOn(links: Links | null | undefined, date: DayKey): Li
 }
 
 /** Lo que cuenta en el % del día sin ser una tarea tuya: la reflexión y lo de las otras apps. */
-export function extraFor(date: DayKey, nightWritten: boolean, links: Links | null | undefined): { total: number; done: number } {
+export function extraFor(date: DayKey, nightWritten: boolean, links: Links | null | undefined, study?: StudyState | null): { total: number; done: number } {
   const linked = linkedTasksOn(links, date)
-  return { total: 1 + linked.length, done: (nightWritten ? 1 : 0) + linked.filter((t) => t.done).length }
+  const s = studyExtra(study, date)
+  return { total: 1 + linked.length + s.total, done: (nightWritten ? 1 : 0) + linked.filter((t) => t.done).length + s.done }
 }
 
 /**

@@ -2,13 +2,13 @@
 
 import { dayKey } from '@/lib/dates'
 import { useEffect, useMemo, useState } from 'react'
-import { ExternalLink, Plus } from 'lucide-react'
+import { BookOpen, ExternalLink, Plus } from 'lucide-react'
 import { MOMENTS, MOMENT_LABEL, type Moment, type Task } from '@/lib/model'
 import { completionId, dayProgress, streak, tasksOn } from '@/lib/plan/schedule'
 import { extraFor, linkedTasksOn, withoutCovered } from '@/lib/plan/links'
 import { currentWeekGoals, reviewForGoalsOf, reviewWeekFor } from '@/lib/plan/review'
 import { ensureCookie } from '@/lib/ai/client'
-import { openCookie, toggleDone, toggleWeekGoal } from '@/lib/store/db'
+import { openCookie, toggleDone, toggleStudyItem, toggleWeekGoal } from '@/lib/store/db'
 import type { AppData } from '../data'
 import { longDate } from '../format'
 import { FortuneCookie } from '../cookie'
@@ -16,6 +16,8 @@ import { TaskSheet } from '../task-sheet'
 import { ScreenSheet } from '../screen-sheet'
 import { SCREEN_TEMPLATE } from '@/lib/plan/area-questions'
 import { formatHours } from '@/lib/plan/screen'
+import { doneToday, isStudent, studySub, studyTitle, studyToday, type StudyItem } from '@/lib/plan/study'
+import { StudySheet } from '../study-sheet'
 import { AppHeader, AvatarButton, Check, Chevron, Flame, Ring, Section, tick, type Tab } from '../ui'
 
 /** Debajo del nombre, solo lo que aporta: tu descripción o el objetivo al que te acerca. */
@@ -68,7 +70,10 @@ export function Today({ data, notify, go, openReview }: { data: AppData; notify:
   const list = useMemo(() => tasksOn(shown, today), [shown, today])
   const doneIds = useMemo(() => new Set(completions.filter((c) => c.date === today).map((c) => c.taskId)), [completions, today])
   const linked = useMemo(() => linkedTasksOn(data.links, today), [data.links, today])
-  const progress = dayProgress(shown, completions, today, extraFor(today, nightWritten, data.links))
+  const progress = dayProgress(shown, completions, today, extraFor(today, nightWritten, data.links, data.study))
+  const forClass = useMemo(() => studyToday(data.study, today), [data.study, today])
+  const student = isStudent(me?.occupation)
+  const [studyItem, setStudyItem] = useState<StudyItem | 'new' | null>(null)
   const run = streak(days, today)
   const pct = progress.pct ?? 0
 
@@ -134,6 +139,29 @@ export function Today({ data, notify, go, openReview }: { data: AppData; notify:
         </Section>
       )}
 
+      {student && forClass.length > 0 && (
+        <Section title="Para clase" meta={`${forClass.filter((i) => doneToday(i, today)).length}/${forClass.length}`} label="Deberes y exámenes">
+          <div className="list with-lead">
+            {forClass.map((item) => {
+              const isDone = doneToday(item, today)
+              return (
+                <div key={item.id} className={`row task ${isDone ? 'is-done' : ''}`}>
+                  <button type="button" className="task-check" aria-pressed={isDone} aria-label={isDone ? `Desmarcar «${studyTitle(item, today)}»` : `Marcar «${studyTitle(item, today)}» como hecho`} onClick={() => check(item.id, isDone, () => toggleStudyItem(item.id, today))}>
+                    <span className={`box ${popped === item.id ? 'pop' : ''}`}>{isDone && <Check />}</span>
+                  </button>
+                  <button type="button" className="task-body" onClick={() => setStudyItem(item)}>
+                    <span className="row-main">
+                      <span className="row-title">{studyTitle(item, today)}</span>
+                      <span className={`row-sub ${item.kind === 'exam' ? 'accent' : ''}`}>{studySub(item, today)}</span>
+                    </span>
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+        </Section>
+      )}
+
       {MOMENTS.map((moment) => {
         const items = list.filter((t) => t.moment === moment)
         const fromApps = linked.filter((t) => t.moment === moment)
@@ -190,10 +218,18 @@ export function Today({ data, notify, go, openReview }: { data: AppData; notify:
         )
       })}
 
-      <button type="button" className="btn-link add-task" onClick={() => setSheet({ moment: 'afternoon' })}>
-        <Plus size={18} strokeWidth={2.2} aria-hidden />Añadir tarea
-      </button>
+      <div className="add-row">
+        <button type="button" className="btn-link add-task" onClick={() => setSheet({ moment: 'afternoon' })}>
+          <Plus size={18} strokeWidth={2.2} aria-hidden />Añadir tarea
+        </button>
+        {student && (
+          <button type="button" className="btn-link add-task" onClick={() => setStudyItem('new')}>
+            <BookOpen size={17} strokeWidth={2.2} aria-hidden />Apuntar deberes
+          </button>
+        )}
+      </div>
 
+      {studyItem && <StudySheet key={studyItem === 'new' ? 'new' : studyItem.id} item={studyItem === 'new' ? undefined : studyItem} study={data.study ?? { items: [] }} occupation={me?.occupation} today={today} onClose={() => setStudyItem(null)} notify={notify} />}
       {screenTask && data.screen && <ScreenSheet task={screenTask} today={today} screen={data.screen} onClose={() => setScreenTask(null)} notify={notify} />}
       {sheet && <TaskSheet key={sheet.task?.id ?? 'new'} task={sheet.task} defaultMoment={sheet.moment} today={today} onClose={() => setSheet(null)} notify={notify} />}
     </div>
