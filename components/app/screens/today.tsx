@@ -1,7 +1,7 @@
 'use client'
 
 import { dayKey } from '@/lib/dates'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { BookOpen, ExternalLink, Plus } from 'lucide-react'
 import { MOMENTS, MOMENT_LABEL, type Moment, type Task } from '@/lib/model'
 import { completionId, dayProgress, streak, tasksOn } from '@/lib/plan/schedule'
@@ -16,7 +16,7 @@ import { TaskSheet } from '../task-sheet'
 import { ScreenSheet } from '../screen-sheet'
 import { SCREEN_TEMPLATE } from '@/lib/plan/area-questions'
 import { formatHours } from '@/lib/plan/screen'
-import { doneToday, isStudent, studySub, studyTitle, studyToday, type StudyItem } from '@/lib/plan/study'
+import { colorOf, doneToday, isStudent, studySub, studyTitle, studyToday, type StudyItem } from '@/lib/plan/study'
 import { StudySheet } from '../study-sheet'
 import { AppHeader, AvatarButton, Check, Chevron, Flame, Ring, Section, tick, type Tab } from '../ui'
 
@@ -151,7 +151,7 @@ export function Today({ data, notify, go, openReview }: { data: AppData; notify:
                   </button>
                   <button type="button" className="task-body" onClick={() => setStudyItem(item)}>
                     <span className="row-main">
-                      <span className="row-title">{studyTitle(item, today)}</span>
+                      <span className="row-title"><span className="subj-dot" style={{ '--c': colorOf(data.study, item.subject) } as CSSProperties} aria-hidden />{studyTitle(item, today)}</span>
                       <span className={`row-sub ${item.kind === 'exam' ? 'accent' : ''}`}>{studySub(item, today)}</span>
                     </span>
                   </button>

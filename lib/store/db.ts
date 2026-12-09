@@ -12,7 +12,7 @@ import { extraFor, withoutCovered, type Links } from '../plan/links'
 import { areaProposalsFor, DIRECTNESS_FOR, firstTasksFor, type Profile } from '../plan/profile'
 import { easyAreas, keepAreas, preferredByArea, preferredTemplates, SCREEN_TEMPLATE, screenGoalHours } from '../plan/area-questions'
 import { forget, type Memory } from '../plan/memory'
-import { EMPTY_STUDY, toggleStudy, type StudyItem, type StudyRegion, type StudyState } from '../plan/study'
+import { addSubject, editSubject, EMPTY_STUDY, removeSubject, toggleStudy, type StudyItem, type StudyRegion, type StudyState, type StudySubject } from '../plan/study'
 import { dayKey } from '../dates'
 import { isScreenTitle, logScreenHours, screenStateFor, screenTaskTitle, type ScreenState } from '../plan/screen'
 import type { AreaId, ChatLine, Completion, Horizon, Cookie, DayKey, DayLog, Insights, Me, Moment, Night, NightMinutes, NightReply, Objective, Task, WeekReview } from '../model'
@@ -220,6 +220,19 @@ export async function toggleStudyItem(id: string, date: DayKey): Promise<void> {
 export async function answerStudyAsk(date: DayKey = dayKey()): Promise<void> {
   const s = await getStudy()
   await db.settings.put({ key: 'study', value: { ...s, askedOn: date } })
+}
+
+/** Tus asignaturas, con su color. */
+export async function addStudySubject(name: string, color?: string): Promise<void> {
+  await changeStudy((s) => addSubject(s, name, color))
+}
+
+export async function editStudySubject(name: string, next: StudySubject): Promise<void> {
+  await changeStudy((s) => editSubject(s, name, next))
+}
+
+export async function removeStudySubject(name: string): Promise<void> {
+  await changeStudy((s) => removeSubject(s, name))
 }
 
 export async function setStudyRegion(region: StudyRegion): Promise<void> {

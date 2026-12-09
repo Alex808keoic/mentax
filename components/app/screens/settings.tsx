@@ -1,5 +1,8 @@
 'use client'
 
+import { useLiveQuery } from 'dexie-react-hooks'
+import { DEFAULT_REGION, isStudent, regionOf, STUDY_REGIONS, type StudyState } from '@/lib/plan/study'
+import { db, setStudyRegion } from '@/lib/store/db'
 import { Chips, Choice } from '../choices'
 import { AREA_QUESTIONS, keepAreas, MAX_AREAS, type AreaAnswers } from '@/lib/plan/area-questions'
 import { BARRIERS, DAILY_MINUTES, ENERGIES, hasAbout, MOTIVATORS, OCCUPATIONS, STRENGTHS, STRUGGLES } from '@/lib/plan/profile'
@@ -307,6 +310,20 @@ function LegacyView({ notify, gone }: { notify: (m: string) => void; gone: () =>
   )
 }
 
+/** Los festivos de los días de clase (para la pregunta de los deberes). Por defecto, Barcelona. */
+function StudyRegionSection() {
+  const region = useLiveQuery(async () => regionOf((await db.settings.get('study'))?.value as StudyState | undefined), [], DEFAULT_REGION)
+  return (
+    <Section title="Estudios" foot="Los festivos de tus días de clase: esos días Mentax no te pregunta por los deberes.">
+      <div className="seg" role="radiogroup" aria-label="Festivos de">
+        {STUDY_REGIONS.map((r) => (
+          <button key={r.id} type="button" role="radio" className={region === r.id ? 'on' : ''} aria-checked={region === r.id} onClick={() => void setStudyRegion(r.id)}>{r.label}</button>
+        ))}
+      </div>
+    </Section>
+  )
+}
+
 export function SettingsScreen({ me, notify, onClose, initialView = 'root' }: { me: Me; notify: (m: string) => void; onClose: () => void; initialView?: SettingsView }) {
   const [view, setView] = useState<View>(initialView)
   const [legacy, setLegacy] = useState(false)
@@ -366,6 +383,8 @@ export function SettingsScreen({ me, notify, onClose, initialView = 'root' }: { 
                 </button>
               </div>
             </Section>
+
+            {isStudent(me.occupation) && <StudyRegionSection />}
 
             <Section title="Apariencia" foot={theme === 'auto' ? 'Clara u oscura según tengas el móvil.' : theme === 'light' ? 'Siempre en blanco.' : 'Siempre en oscuro.'}>
               <div className="seg" role="radiogroup" aria-label="Apariencia">

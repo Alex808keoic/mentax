@@ -1,11 +1,11 @@
 'use client'
 
-import { useState } from 'react'
-import { BookOpen, X } from 'lucide-react'
+import { useState, type CSSProperties } from 'react'
+import { BookOpen, Check as CheckIcon, Plus, X } from 'lucide-react'
 import type { DayKey } from '@/lib/model'
 import type { Occupation } from '@/lib/plan/profile'
-import { daysUntil, quickDates, shortDate, STUDY_KIND_LABEL, studyGroups, subjectsOf, whenText, type StudyItem, type StudyKind, type StudyState } from '@/lib/plan/study'
-import { addStudyItem, answerStudyAsk, deleteStudyItem, updateStudyItem } from '@/lib/store/db'
+import { daysUntil, nextColor, quickDates, regionOf, shortDate, STUDY_KIND_LABEL, studyGroups, SUBJECT_COLORS, subjectsOf, whenText, type StudyItem, type StudyKind, type StudyState, type StudySubject } from '@/lib/plan/study'
+import { addStudyItem, addStudySubject, answerStudyAsk, deleteStudyItem, editStudySubject, removeStudySubject, updateStudyItem } from '@/lib/store/db'
 import { Sheet, tick } from './ui'
 
 const KINDS: StudyKind[] = ['homework', 'exam', 'project']
@@ -14,18 +14,89 @@ const NOTE_LABEL: Record<StudyKind, string> = { homework: '¿Qué hay que hacer?
 const NOTE_HINT: Record<StudyKind, string> = { homework: 'Por ejemplo: ejercicios 3 a 7 de la página 42', exam: 'Por ejemplo: temas 4 y 5', project: 'Por ejemplo: presentación sobre el Imperio romano' }
 const DATE_LABEL: Record<StudyKind, string> = { homework: '¿Para cuándo?', exam: '¿Cuándo es?', project: '¿Cuándo se entrega?' }
 
+/** Añadir o cambiar una asignatura: nombre y color (un circulito de cada color, como en un estuche). */
+export function SubjectEditor({ taken, first = false, initial, onSave, onCancel, onDelete }: { taken: readonly StudySubject[]; first?: boolean; initial?: StudySubject; onSave: (s: StudySubject) => void | Promise<void>; onCancel?: () => void; onDelete?: () => void }) {
+  const [name, setName] = useState(initial?.name ?? '')
+  const [color, setColor] = useState(initial?.color ?? nextColor(taken))
+  const [sure, setSure] = useState(false)
+  const clean = name.trim()
+  const repeated = taken.some((s) => s.name.toLowerCase() === clean.toLowerCase() && s.name !== initial?.name)
+  const save = () => {
+    if (clean && !repeated) void onSave({ name: clean, color })
+  }
+  return (
+    <div className="subj-editor" style={{ '--c': color } as CSSProperties}>
+      {first && <p className="subj-editor-hint">Añade tus asignaturas una vez, cada una con su color, y luego solo tendrás que tocarlas.</p>}
+      <div className="subj-editor-name">
+        <span className="subj-dot big" aria-hidden />
+        <input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} placeholder="Nombre de la asignatura" maxLength={40} aria-label="Nombre de la asignatura" autoFocus={!first} />
+      </div>
+      <div className="subj-colors" role="radiogroup" aria-label="Color">
+        {SUBJECT_COLORS.map((c) => (
+          <button key={c} type="button" role="radio" aria-checked={color === c} aria-label={`Color ${c}`} className={color === c ? 'on' : ''} style={{ background: c }} onClick={() => setColor(c)}>
+            {color === c && <CheckIcon size={14} strokeWidth={3} color="#fff" aria-hidden />}
+          </button>
+        ))}
+      </div>
+      {repeated && <span className="field-hint">Ya tienes una asignatura con ese nombre.</span>}
+      <div className="subj-editor-actions">
+        <button type="button" className="btn-secondary" onClick={save} disabled={!clean || repeated}>{initial ? 'Guardar' : 'Añadir asignatura'}</button>
+        {onCancel && <button type="button" className="btn-link" onClick={onCancel}>Cancelar</button>}
+        {onDelete && (
+          <button type="button" className="btn-link danger" onClick={() => (sure ? onDelete() : setSure(true))}>{sure ? '¿Seguro? Toca otra vez' : 'Quitar'}</button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** Cambiar una asignatura (desde Estudios). */
+export function SubjectSheet({ subject, study, onClose, notify }: { subject?: StudySubject; study: StudyState; onClose: () => void; notify: (m: string) => void }) {
+  return (
+    <Sheet label={subject ? 'Asignatura' : 'Nueva asignatura'} onClose={onClose}>
+      <div className="sheet-head">
+        <div>
+          <h2>{subject ? subject.name : 'Nueva asignatura'}</h2>
+          {subject && <p>Cambia el nombre o el color. Lo apuntado se queda.</p>}
+        </div>
+        <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar"><X size={22} strokeWidth={2} /></button>
+      </div>
+      <SubjectEditor
+        taken={subjectsOf(study)}
+        initial={subject}
+        onSave={async (s) => {
+          if (subject) await editStudySubject(subject.name, s)
+          else await addStudySubject(s.name, s.color)
+          notify(subject ? 'Asignatura cambiada.' : 'Asignatura añadida.')
+          onClose()
+        }}
+        onDelete={
+          subject
+            ? async () => {
+                await removeStudySubject(subject.name)
+                notify('Asignatura quitada.')
+                onClose()
+              }
+            : undefined
+        }
+      />
+    </Sheet>
+  )
+}
+
 /** Apuntar o cambiar deberes, un examen o un trabajo. */
 function StudyForm({ item, study, occupation, today, onDone, notify, startKind = 'homework' }: { item?: StudyItem; study: StudyState; occupation: Occupation | undefined; today: DayKey; onDone: () => void; notify: (m: string) => void; startKind?: StudyKind }) {
   const editing = !!item
   const [kind, setKind] = useState<StudyKind>(item?.kind ?? startKind)
   const [subject, setSubject] = useState(item?.subject ?? '')
   const [note, setNote] = useState(item?.note ?? '')
-  const dates = quickDates(today, occupation, 5, study.region)
+  const dates = quickDates(today, occupation, 5, regionOf(study))
   const [due, setDue] = useState<DayKey>(item?.due ?? dates[0])
   const [grade, setGrade] = useState(item?.grade !== undefined ? String(item.grade) : '')
   const [sure, setSure] = useState(false)
   const [added, setAdded] = useState(0)
-  const subjects = subjectsOf(study, occupation)
+  const subjects = subjectsOf(study)
+  const [newOpen, setNewOpen] = useState(subjects.length === 0)
   const canSave = subject.trim().length > 0 && !!due
   const past = editing && item.kind === 'exam' && daysUntil(item.due, today) <= 0
 
@@ -80,12 +151,31 @@ function StudyForm({ item, study, occupation, today, onDone, notify, startKind =
         <span>Asignatura</span>
         {subjects.length > 0 && (
           <div className="chips study-subjects">
-            {subjects.map((s) => (
-              <button key={s} type="button" className={`chip ${subject.trim().toLowerCase() === s.toLowerCase() ? 'on' : ''}`} aria-pressed={subject.trim().toLowerCase() === s.toLowerCase()} onClick={() => setSubject(s)}>{s}</button>
-            ))}
+            {subjects.map((s) => {
+              const on = subject.trim().toLowerCase() === s.name.toLowerCase()
+              return (
+                <button key={s.name} type="button" className={`subj-chip ${on ? 'on' : ''}`} style={{ '--c': s.color } as CSSProperties} aria-pressed={on} onClick={() => setSubject(s.name)}>
+                  <span className="subj-dot" aria-hidden />{s.name}
+                </button>
+              )
+            })}
+            {!newOpen && (
+              <button type="button" className="subj-chip add" onClick={() => setNewOpen(true)}><Plus size={15} strokeWidth={2.4} aria-hidden />Nueva</button>
+            )}
           </div>
         )}
-        <input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder={subjects.length ? 'U otra: escríbela aquí' : 'Por ejemplo: Matemáticas'} maxLength={40} aria-label="Asignatura" />
+        {newOpen && (
+          <SubjectEditor
+            taken={subjects}
+            first={subjects.length === 0}
+            onSave={async (s) => {
+              await addStudySubject(s.name, s.color)
+              setSubject(s.name)
+              setNewOpen(false)
+            }}
+            onCancel={subjects.length ? () => setNewOpen(false) : undefined}
+          />
+        )}
       </div>
 
       <label className="field">

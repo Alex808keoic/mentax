@@ -839,7 +839,28 @@ html[data-nav='left']::view-transition-new(mentax-screen) { animation-name: tab-
 .switch > span { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .2); transition: transform 180ms var(--ease-out); }
 .switch.on { background: var(--brand-strong); }
 .switch.on > span { transform: translateX(18px); }
-.study-region { gap: 12px; padding: 10px 16px; }
-.study-region .row-main { padding: 0; white-space: nowrap; }
-.study-region .seg { flex: none; }
-.study-region .seg button { min-height: 34px; padding: 0 10px; font-size: 13px; }
+
+/* Asignaturas: cada una con su circulito de color. */
+.subj-dot { display: inline-block; flex: none; width: 9px; height: 9px; margin-right: 7px; border-radius: 50%; background: var(--c, var(--brand-strong)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c, var(--brand-strong)) 18%, transparent); vertical-align: 1px; }
+.subj-dot.big { width: 14px; height: 14px; margin: 0 2px 0 4px; box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 20%, transparent); }
+.subj-chip { display: inline-flex; align-items: center; min-height: 38px; padding: 0 14px 0 12px; border: 1.5px solid transparent; border-radius: 999px; background: var(--fill); color: var(--ink); font-size: 14px; font-weight: 500; transition: background-color 150ms ease, border-color 150ms ease, transform 120ms var(--ease-out); }
+.subj-chip:active { transform: scale(.96); }
+.subj-chip.on { background: color-mix(in srgb, var(--c) 14%, var(--surface)); border-color: var(--c); font-weight: 600; }
+.subj-chip.add { gap: 4px; padding: 0 14px 0 10px; background: transparent; border: 1.5px dashed var(--hair-strong, rgba(17, 20, 24, .18)); color: var(--text-2); }
+.subj-editor { display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 16px; background: var(--fill); }
+.subj-editor-hint { margin: 0; font-size: 13px; line-height: 1.45; color: var(--text-2); }
+.subj-editor-name { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 6px 0 10px; border-radius: 12px; background: var(--surface); }
+.subj-editor-name input { flex: 1; min-width: 0; min-height: 46px; padding: 0; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 16px; outline: none; }
+.subj-colors { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; }
+.subj-colors button { aspect-ratio: 1; max-width: 32px; width: 100%; justify-self: center; border: 0; border-radius: 50%; display: grid; place-items: center; transition: transform 120ms var(--ease-out), box-shadow 150ms ease; }
+.subj-colors button:active { transform: scale(.9); }
+.subj-colors button.on { box-shadow: 0 0 0 2px var(--fill), 0 0 0 4px currentColor; color: var(--ink); }
+.subj-editor-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+.subj-editor-actions .btn-secondary { background: var(--surface); }
+.subj-editor-actions .btn-link { min-height: 40px; padding: 0; }
+.subj-editor-actions .danger { color: var(--danger); }
+.study-date-badge { box-shadow: inset 3px 0 0 var(--c, transparent); }
+.study-date-badge.soon { background: var(--c, var(--brand-strong)); color: #fff; box-shadow: none; }
+
+/* La cabecera mide lo mismo en todas las pestañas, con o sin el botón redondo de la derecha. */
+.app-header { min-height: 36px; }

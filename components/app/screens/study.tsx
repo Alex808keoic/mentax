@@ -1,23 +1,23 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { BookOpen, Plus } from 'lucide-react'
 import { parseDayKey } from '@/lib/dates'
-import { ASK_HOUR, daysUntil, doneToday, isSchoolDay, STUDY_KIND_LABEL, STUDY_REGIONS, studyGroups, whenText, type StudyItem, type StudyKind } from '@/lib/plan/study'
-import { setStudyAsk, setStudyRegion, toggleStudyItem } from '@/lib/store/db'
-import { StudyAsk } from '../study-sheet'
+import { ASK_HOUR, colorOf, daysUntil, doneToday, isSchoolDay, regionOf, STUDY_KIND_LABEL, studyGroups, subjectsOf, whenText, type StudyItem, type StudyKind, type StudySubject } from '@/lib/plan/study'
+import { setStudyAsk, toggleStudyItem } from '@/lib/store/db'
+import { StudyAsk, SubjectSheet } from '../study-sheet'
 import type { AppData } from '../data'
 import { StudySheet } from '../study-sheet'
-import { AppHeader, AvatarButton, Check, Section, tick, type Tab } from '../ui'
+import { AppHeader, Check, Section, tick, type Tab } from '../ui'
 
 const WD = ['DOM', 'LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB']
 
 /** La fecha como en un calendario: «JUE 18». En rojo si es ya (hoy o mañana). */
-function DateBadge({ due, today, muted = false }: { due: string; today: string; muted?: boolean }) {
+function DateBadge({ due, today, color, muted = false }: { due: string; today: string; color: string; muted?: boolean }) {
   const d = parseDayKey(due)
   const n = daysUntil(due, today)
   return (
-    <span className={`study-date-badge ${!muted && n <= 1 && n >= 0 ? 'soon' : ''} ${muted || n < 0 ? 'past' : ''}`} aria-hidden>
+    <span className={`study-date-badge ${!muted && n <= 1 && n >= 0 ? 'soon' : ''} ${muted || n < 0 ? 'past' : ''}`} style={{ '--c': color } as CSSProperties} aria-hidden>
       <small>{WD[d.getDay()]}</small>
       <b>{d.getDate()}</b>
     </span>
@@ -31,13 +31,16 @@ function countdown(due: string, today: string): string {
   return `En ${n} días`
 }
 
-export function StudyScreen({ data, notify, go }: { data: AppData; notify: (m: string) => void; go: (tab: Tab) => void }) {
+export function StudyScreen({ data, notify }: { data: AppData; notify: (m: string) => void; go: (tab: Tab) => void }) {
   const { me, today } = data
   const study = data.study ?? { items: [] }
   const [sheet, setSheet] = useState<{ item?: StudyItem; kind?: StudyKind } | null>(null)
   const [asking, setAsking] = useState(false)
+  const [subjectSheet, setSubjectSheet] = useState<{ subject?: StudySubject } | null>(null)
+  const subjects = subjectsOf(study)
+  const dot = (subject: string) => <span className="subj-dot" style={{ '--c': colorOf(study, subject) } as CSSProperties} aria-hidden />
   /** Hoy Mentax no preguntará (fin de semana, festivo o vacaciones), pero puede que sí tengas clase. */
-  const noClass = !isSchoolDay(today, me?.occupation, study.region)
+  const noClass = !isSchoolDay(today, me?.occupation, regionOf(study))
   const { exams, tasks, past } = studyGroups(study, today)
   const next = exams[0]
   const empty = !exams.length && !tasks.length && !past.length
@@ -49,7 +52,7 @@ export function StudyScreen({ data, notify, go }: { data: AppData; notify: (m: s
 
   return (
     <div className="screen study">
-      <AppHeader right={<AvatarButton name={me?.name ?? ''} onClick={() => go('me')} />} />
+      <AppHeader />
       <div className="title-row">
         <h1 className="page-title">Estudios</h1>
         <button type="button" className="round-btn brand" onClick={() => setSheet({})} aria-label="Apuntar deberes o un examen">
@@ -104,10 +107,10 @@ export function StudyScreen({ data, notify, go }: { data: AppData; notify: (m: s
               const n = e.studied?.length ?? 0
               return (
                 <div key={e.id} className="row study-row">
-                  <DateBadge due={e.due} today={today} />
+                  <DateBadge due={e.due} today={today} color={colorOf(study, e.subject)} />
                   <button type="button" className="task-body" onClick={() => setSheet({ item: e })}>
                     <span className="row-main">
-                      <span className="row-title">{e.subject}</span>
+                      <span className="row-title">{dot(e.subject)}{e.subject}</span>
                       <span className="row-sub">{[countdown(e.due, today), e.note, n ? `repasado ${n} ${n === 1 ? 'día' : 'días'}` : ''].filter(Boolean).join(' · ')}</span>
                     </span>
                   </button>
@@ -131,7 +134,7 @@ export function StudyScreen({ data, notify, go }: { data: AppData; notify: (m: s
                 </button>
                 <button type="button" className="task-body" onClick={() => setSheet({ item: t })}>
                   <span className="row-main">
-                    <span className="row-title">{t.subject}{t.kind === 'project' ? ' · trabajo' : ''}</span>
+                    <span className="row-title">{dot(t.subject)}{t.subject}{t.kind === 'project' ? ' · trabajo' : ''}</span>
                     <span className={`row-sub ${daysUntil(t.due, today) <= 1 ? 'accent' : ''}`}>{[t.note, `${t.kind === 'project' ? 'Entrega' : 'Para'} ${whenText(t.due, today)}`].filter(Boolean).join(' · ')}</span>
                   </span>
                 </button>
@@ -156,9 +159,9 @@ export function StudyScreen({ data, notify, go }: { data: AppData; notify: (m: s
                     : `${STUDY_KIND_LABEL[p.kind]} · hecho`
               return (
                 <button key={p.id} type="button" className={`row study-row past ${missed ? 'missed' : ''}`} onClick={() => setSheet({ item: p })}>
-                  <DateBadge due={p.due} today={today} muted />
+                  <DateBadge due={p.due} today={today} color={colorOf(study, p.subject)} muted />
                   <span className="row-main">
-                    <span className="row-title">{p.subject}{p.note ? `: ${p.note}` : ''}</span>
+                    <span className="row-title">{dot(p.subject)}{p.subject}{p.note ? `: ${p.note}` : ''}</span>
                     <span className="row-sub">{sub}</span>
                   </span>
                 </button>
@@ -168,7 +171,18 @@ export function StudyScreen({ data, notify, go }: { data: AppData; notify: (m: s
         </Section>
       )}
 
-      <Section foot="Pregunta entre semana, los días de clase. Si Mentax se equivoca con un festivo, en la pregunta toca «Hoy no he tenido clase», o aquí arriba «Hoy tengo clase».">
+      <Section title="Tus asignaturas" foot={subjects.length ? 'Toca una para cambiarle el nombre o el color.' : 'Añádelas una vez y luego solo tendrás que tocarlas al apuntar.'}>
+        <div className="chips study-subjects">
+          {subjects.map((s) => (
+            <button key={s.name} type="button" className="subj-chip" style={{ '--c': s.color } as CSSProperties} onClick={() => setSubjectSheet({ subject: s })}>
+              <span className="subj-dot" aria-hidden />{s.name}
+            </button>
+          ))}
+          <button type="button" className="subj-chip add" onClick={() => setSubjectSheet({})}><Plus size={15} strokeWidth={2.4} aria-hidden />Añadir</button>
+        </div>
+      </Section>
+
+      <Section foot="Pregunta entre semana, los días de clase. Los festivos se cambian en Ajustes. Si Mentax se equivoca con uno, toca «Hoy no he tenido clase» en la pregunta, o «Hoy tengo clase» aquí arriba.">
         <div className="list">
           <button type="button" className="row" role="switch" aria-checked={!study.noAsk} onClick={() => void setStudyAsk(!!study.noAsk)}>
             <span className="row-main">
@@ -177,19 +191,10 @@ export function StudyScreen({ data, notify, go }: { data: AppData; notify: (m: s
             </span>
             <span className={`switch ${study.noAsk ? '' : 'on'}`} aria-hidden><span /></span>
           </button>
-          <div className="row study-region">
-            <span className="row-main">
-              <span className="row-title">Festivos de</span>
-            </span>
-            <div className="seg" role="radiogroup" aria-label="Festivos de">
-              {STUDY_REGIONS.map((r) => (
-                <button key={r.id} type="button" role="radio" className={(study.region ?? 'es') === r.id ? 'on' : ''} aria-checked={(study.region ?? 'es') === r.id} onClick={() => void setStudyRegion(r.id)}>{r.label}</button>
-              ))}
-            </div>
-          </div>
         </div>
       </Section>
 
+      {subjectSheet && <SubjectSheet key={subjectSheet.subject?.name ?? 'new'} subject={subjectSheet.subject} study={study} onClose={() => setSubjectSheet(null)} notify={notify} />}
       {asking && <StudyAsk study={study} occupation={me?.occupation} today={today} onClose={() => setAsking(false)} notify={notify} />}
       {sheet && <StudySheet key={sheet.item?.id ?? sheet.kind ?? 'new'} item={sheet.item} startKind={sheet.kind} study={study} occupation={me?.occupation} today={today} onClose={() => setSheet(null)} notify={notify} />}
     </div>

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { easter, isSchoolDay, quickDates, shortDate, shouldAsk, studyExtra, studyGroups, studyTitle, studyToday, toggleStudy, whenText, type StudyItem, type StudyState } from './study'
+import { addSubject, colorOf, editSubject, removeSubject, subjectsOf, easter, isSchoolDay, quickDates, shortDate, shouldAsk, studyExtra, studyGroups, studyTitle, studyToday, toggleStudy, whenText, type StudyItem, type StudyState } from './study'
 
 const item = (p: Partial<StudyItem>): StudyItem => ({ id: 'x', kind: 'homework', subject: 'Mates', due: '2026-12-10', createdAt: 1, ...p })
 
@@ -17,8 +17,9 @@ describe('estudios', () => {
     assert.equal(isSchoolDay('2026-12-28', 'school'), false) // Navidad
     assert.equal(isSchoolDay('2026-04-01', 'school'), false) // Semana Santa
     assert.equal(isSchoolDay('2026-07-15', 'school'), false) // verano
-    assert.equal(isSchoolDay('2026-06-25', 'uni'), true) // la uni aún no ha acabado
-    assert.equal(isSchoolDay('2026-09-11', 'uni'), true) // en España, la Diada no es festivo
+    assert.equal(isSchoolDay('2026-06-25', 'uni', 'es'), true) // la uni aún no ha acabado
+    assert.equal(isSchoolDay('2026-09-11', 'uni', 'es'), true) // en el resto de España, la Diada no es festivo
+    assert.equal(isSchoolDay('2026-09-24', 'uni'), false) // por defecto, Barcelona
     assert.equal(isSchoolDay('2026-09-11', 'uni', 'cat'), false) // en Cataluña sí
     assert.equal(isSchoolDay('2026-09-24', 'uni', 'cat'), true)
     assert.equal(isSchoolDay('2026-09-24', 'uni', 'bcn'), false) // la Mercè
@@ -54,6 +55,26 @@ describe('estudios', () => {
     assert.deepEqual(g.exams.map((i) => i.id), ['b'])
     assert.deepEqual(g.tasks.map((i) => i.id), ['a'])
     assert.deepEqual(g.past.map((i) => i.id).sort(), ['c', 'd'])
+  })
+
+  it('asignaturas: las añades tú, cada una con su color', () => {
+    let s: StudyState = { items: [] }
+    s = addSubject(s, 'Mates')
+    s = addSubject(s, 'Inglés')
+    s = addSubject(s, 'mates ')
+    assert.deepEqual(subjectsOf(s).map((x) => x.name), ['Mates', 'Inglés'])
+    assert.notEqual(colorOf(s, 'Mates'), colorOf(s, 'Inglés'))
+    s = { ...s, items: [item({ subject: 'Mates' })] }
+    s = editSubject(s, 'Mates', { name: 'Matemáticas', color: '#30a46c' })
+    assert.equal(s.items[0].subject, 'Matemáticas')
+    assert.equal(colorOf(s, 'matemáticas'), '#30a46c')
+    s = removeSubject(s, 'Inglés')
+    assert.deepEqual(subjectsOf(s).map((x) => x.name), ['Matemáticas'])
+  })
+
+  it('lo apuntado antes de los colores recibe un color por asignatura', () => {
+    const s: StudyState = { items: [item({ id: 'a', subject: 'Historia', createdAt: 1 }), item({ id: 'b', subject: 'Lengua', createdAt: 2 }), item({ id: 'c', subject: 'historia', createdAt: 3 })] }
+    assert.deepEqual(subjectsOf(s).map((x) => x.name), ['Historia', 'Lengua'])
   })
 
   it('textos', () => {

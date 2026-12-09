@@ -37,9 +37,22 @@ export interface StudyState {
   askedOn?: DayKey
   /** Si no quiere que le pregunte cada tarde. */
   noAsk?: boolean
-  /** Dónde estudia, para sus festivos. */
+  /** Dónde estudia, para sus festivos (por defecto, Barcelona). */
   region?: StudyRegion
+  /** Sus asignaturas, cada una con su color. Las añade él. */
+  subjects?: StudySubject[]
 }
+
+export interface StudySubject {
+  name: string
+  color: string
+}
+
+/** Colores de las asignaturas: vivos, distintos entre sí y legibles en claro y en oscuro. */
+export const SUBJECT_COLORS = ['#e5484d', '#f76b15', '#f5b400', '#30a46c', '#12a594', '#0090ff', '#3e63dd', '#8e4ec6', '#d6409f', '#a18072']
+
+export const DEFAULT_REGION: StudyRegion = 'bcn'
+export const regionOf = (state: StudyState | null | undefined): StudyRegion => state?.region ?? DEFAULT_REGION
 
 export type StudyRegion = 'es' | 'cat' | 'bcn'
 export const STUDY_REGIONS: { id: StudyRegion; label: string }[] = [
@@ -55,23 +68,59 @@ export const ASK_HOUR = 15
 
 export const isStudent = (occupation: Occupation | undefined) => occupation === 'school' || occupation === 'uni' || occupation === 'both'
 
-/** Asignaturas que se proponen al empezar (luego salen primero las que ya ha usado). */
-export function defaultSubjects(occupation: Occupation | undefined): string[] {
-  if (occupation === 'school') return ['Matemáticas', 'Lengua', 'Inglés', 'Historia', 'Biología', 'Física y Química', 'Filosofía', 'Tecnología']
-  return []
+const norm = (s: string) => s.trim().toLowerCase()
+
+/** El primer color que aún no usa ninguna asignatura. */
+export function nextColor(list: readonly StudySubject[]): string {
+  const used = new Set(list.map((s) => s.color))
+  return SUBJECT_COLORS.find((c) => !used.has(c)) ?? SUBJECT_COLORS[list.length % SUBJECT_COLORS.length]
 }
 
-/** Las asignaturas que ha usado, de la más reciente a la más antigua, y luego las de siempre. */
-export function subjectsOf(state: StudyState, occupation: Occupation | undefined, max = 8): string[] {
-  const used = [...state.items].sort((a, b) => b.createdAt - a.createdAt).map((i) => i.subject)
-  const all = [...used, ...defaultSubjects(occupation)]
-  const seen = new Set<string>()
-  return all.filter((s) => {
-    const k = s.trim().toLowerCase()
-    if (!k || seen.has(k)) return false
-    seen.add(k)
-    return true
-  }).slice(0, max)
+/**
+ * Sus asignaturas. Si aún no ha guardado ninguna (lo apuntado antes de que hubiera colores), salen las que ya
+ * usó, con un color cada una.
+ */
+export function subjectsOf(state: StudyState | null | undefined): StudySubject[] {
+  if (state?.subjects) return state.subjects
+  const list: StudySubject[] = []
+  for (const i of [...(state?.items ?? [])].sort((a, b) => a.createdAt - b.createdAt)) {
+    if (!i.subject.trim() || list.some((s) => norm(s.name) === norm(i.subject))) continue
+    list.push({ name: i.subject, color: nextColor(list) })
+  }
+  return list
+}
+
+/** El color de una asignatura (si ya no está en la lista, uno fijo según su nombre). */
+export function colorOf(state: StudyState | null | undefined, subject: string): string {
+  const found = subjectsOf(state).find((s) => norm(s.name) === norm(subject))
+  if (found) return found.color
+  let h = 0
+  for (const ch of norm(subject)) h = (h * 31 + ch.charCodeAt(0)) >>> 0
+  return SUBJECT_COLORS[h % SUBJECT_COLORS.length]
+}
+
+/** Añade, cambia o quita asignaturas (cambiar el nombre también lo cambia en lo apuntado). */
+export function addSubject(state: StudyState, name: string, color?: string): StudyState {
+  const list = subjectsOf(state)
+  const clean = name.trim().slice(0, 40)
+  if (!clean || list.some((s) => norm(s.name) === norm(clean))) return { ...state, subjects: list }
+  return { ...state, subjects: [...list, { name: clean, color: color ?? nextColor(list) }] }
+}
+
+export function editSubject(state: StudyState, name: string, next: StudySubject): StudyState {
+  const clean = next.name.trim().slice(0, 40)
+  if (!clean) return state
+  const list = subjectsOf(state)
+  if (norm(clean) !== norm(name) && list.some((s) => norm(s.name) === norm(clean))) return state
+  return {
+    ...state,
+    subjects: list.map((s) => (norm(s.name) === norm(name) ? { name: clean, color: next.color } : s)),
+    items: state.items.map((i) => (norm(i.subject) === norm(name) ? { ...i, subject: clean } : i)),
+  }
+}
+
+export function removeSubject(state: StudyState, name: string): StudyState {
+  return { ...state, subjects: subjectsOf(state).filter((s) => norm(s.name) !== norm(name)) }
 }
 
 // ── Días de clase ───────────────────────────────────────
@@ -103,7 +152,7 @@ const CATALONIA = ['06-24', '09-11', '12-26']
 const BARCELONA = ['09-24']
 
 /** ¿Es festivo o vacaciones de clase? Navidad, Semana Santa y verano (aproximados). */
-export function isHoliday(date: DayKey, occupation?: Occupation, region: StudyRegion = 'es'): boolean {
+export function isHoliday(date: DayKey, occupation?: Occupation, region: StudyRegion = DEFAULT_REGION): boolean {
   const md = date.slice(5)
   if (NATIONAL.includes(md)) return true
   if (region !== 'es' && CATALONIA.includes(md)) return true
@@ -127,7 +176,7 @@ export function shouldAsk(state: StudyState | null, occupation: Occupation | und
   if (!isStudent(occupation) || state?.noAsk) return false
   const today = dayKey(now)
   if (state?.askedOn === today) return false
-  return now.getHours() >= ASK_HOUR && isSchoolDay(today, occupation, state?.region)
+  return now.getHours() >= ASK_HOUR && isSchoolDay(today, occupation, regionOf(state))
 }
 
 // ── Lo que sale en la rutina ────────────────────────────

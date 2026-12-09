@@ -10,7 +10,7 @@ import { setObjectiveDone, stepObjective, toggleWeekGoal } from '@/lib/store/db'
 import type { AppData } from '../data'
 import { dayMonth, dayMonthOf } from '../format'
 import { ObjectiveSheet } from '../objective-sheet'
-import { AppHeader, AvatarButton, Check, Chevron, Ring, Section, tick, type Tab } from '../ui'
+import { AppHeader, Check, Chevron, Ring, Section, tick, type Tab } from '../ui'
 
 type SheetState = { objective?: Objective } | null
 
@@ -49,7 +49,7 @@ export function GoalsScreen({ data, notify, go, openReview }: { data: AppData; n
 
   return (
     <div className="screen goals">
-      <AppHeader right={<AvatarButton name={me?.name ?? ''} onClick={() => go('me')} />} />
+      <AppHeader />
       <div className="title-row">
         <h1 className="page-title">Objetivos</h1>
         <button type="button" className="round-btn brand" onClick={() => setSheet({})} aria-label="Añadir objetivo">
