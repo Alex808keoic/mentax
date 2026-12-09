@@ -18,6 +18,11 @@ describe('estudios', () => {
     assert.equal(isSchoolDay('2026-04-01', 'school'), false) // Semana Santa
     assert.equal(isSchoolDay('2026-07-15', 'school'), false) // verano
     assert.equal(isSchoolDay('2026-06-25', 'uni'), true) // la uni aún no ha acabado
+    assert.equal(isSchoolDay('2026-09-11', 'uni'), true) // en España, la Diada no es festivo
+    assert.equal(isSchoolDay('2026-09-11', 'uni', 'cat'), false) // en Cataluña sí
+    assert.equal(isSchoolDay('2026-09-24', 'uni', 'cat'), true)
+    assert.equal(isSchoolDay('2026-09-24', 'uni', 'bcn'), false) // la Mercè
+    assert.equal(isSchoolDay('2026-05-25', 'uni', 'bcn'), false) // Lunes de Pascua Granada
   })
 
   it('pregunta a partir de las 15:00, una vez al día y solo si estudias', () => {

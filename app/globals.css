@@ -839,3 +839,7 @@ html[data-nav='left']::view-transition-new(mentax-screen) { animation-name: tab-
 .switch > span { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .2); transition: transform 180ms var(--ease-out); }
 .switch.on { background: var(--brand-strong); }
 .switch.on > span { transform: translateX(18px); }
+.study-region { gap: 12px; padding: 10px 16px; }
+.study-region .row-main { padding: 0; white-space: nowrap; }
+.study-region .seg { flex: none; }
+.study-region .seg button { min-height: 34px; padding: 0 10px; font-size: 13px; }

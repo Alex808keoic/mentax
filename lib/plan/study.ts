@@ -37,7 +37,16 @@ export interface StudyState {
   askedOn?: DayKey
   /** Si no quiere que le pregunte cada tarde. */
   noAsk?: boolean
+  /** Dónde estudia, para sus festivos. */
+  region?: StudyRegion
 }
+
+export type StudyRegion = 'es' | 'cat' | 'bcn'
+export const STUDY_REGIONS: { id: StudyRegion; label: string }[] = [
+  { id: 'es', label: 'España' },
+  { id: 'cat', label: 'Cataluña' },
+  { id: 'bcn', label: 'Barcelona' },
+]
 
 export const EMPTY_STUDY: StudyState = { items: [] }
 
@@ -86,13 +95,19 @@ export function easter(year: number): DayKey {
   return dayKey(new Date(year, month - 1, day))
 }
 
-/** Festivos nacionales de España (los de cada comunidad varían; para eso está «Hoy no tengo clase»). */
+/** Festivos nacionales de España; los de otras comunidades varían (para eso está «Hoy no he tenido clase»). */
 const NATIONAL = ['01-01', '01-06', '05-01', '08-15', '10-12', '11-01', '12-06', '12-08', '12-25']
+/** Cataluña: Sant Joan, la Diada y Sant Esteve (y el Lunes de Pascua, más abajo). */
+const CATALONIA = ['06-24', '09-11', '12-26']
+/** Barcelona ciudad: la Mercè (y el Lunes de Pascua Granada, más abajo). */
+const BARCELONA = ['09-24']
 
 /** ¿Es festivo o vacaciones de clase? Navidad, Semana Santa y verano (aproximados). */
-export function isHoliday(date: DayKey, occupation?: Occupation): boolean {
+export function isHoliday(date: DayKey, occupation?: Occupation, region: StudyRegion = 'es'): boolean {
   const md = date.slice(5)
   if (NATIONAL.includes(md)) return true
+  if (region !== 'es' && CATALONIA.includes(md)) return true
+  if (region === 'bcn' && (BARCELONA.includes(md) || date === addDays(easter(Number(date.slice(0, 4))), 50))) return true
   if (md >= '12-23' || md <= '01-07') return true
   const year = Number(date.slice(0, 4))
   const sunday = easter(year)
@@ -102,9 +117,9 @@ export function isHoliday(date: DayKey, occupation?: Occupation): boolean {
   return false
 }
 
-export function isSchoolDay(date: DayKey, occupation?: Occupation): boolean {
+export function isSchoolDay(date: DayKey, occupation?: Occupation, region?: StudyRegion): boolean {
   const wd = parseDayKey(date).getDay()
-  return wd >= 1 && wd <= 5 && !isHoliday(date, occupation)
+  return wd >= 1 && wd <= 5 && !isHoliday(date, occupation, region)
 }
 
 /** ¿Toca preguntar ahora por los deberes? */
@@ -112,7 +127,7 @@ export function shouldAsk(state: StudyState | null, occupation: Occupation | und
   if (!isStudent(occupation) || state?.noAsk) return false
   const today = dayKey(now)
   if (state?.askedOn === today) return false
-  return now.getHours() >= ASK_HOUR && isSchoolDay(today, occupation)
+  return now.getHours() >= ASK_HOUR && isSchoolDay(today, occupation, state?.region)
 }
 
 // ── Lo que sale en la rutina ────────────────────────────
@@ -205,11 +220,11 @@ export function studyGroups(state: StudyState | null | undefined, today: DayKey)
 }
 
 /** Fechas rápidas para elegir: mañana y los próximos días de clase. */
-export function quickDates(today: DayKey, occupation?: Occupation, count = 5): DayKey[] {
+export function quickDates(today: DayKey, occupation?: Occupation, count = 5, region?: StudyRegion): DayKey[] {
   const out: DayKey[] = []
   for (let i = 1; out.length < count && i < 30; i++) {
     const d = addDays(today, i)
-    if (i === 1 || isSchoolDay(d, occupation)) out.push(d)
+    if (i === 1 || isSchoolDay(d, occupation, region)) out.push(d)
   }
   return out
 }

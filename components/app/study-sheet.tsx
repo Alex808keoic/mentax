@@ -20,7 +20,7 @@ function StudyForm({ item, study, occupation, today, onDone, notify, startKind =
   const [kind, setKind] = useState<StudyKind>(item?.kind ?? startKind)
   const [subject, setSubject] = useState(item?.subject ?? '')
   const [note, setNote] = useState(item?.note ?? '')
-  const dates = quickDates(today, occupation)
+  const dates = quickDates(today, occupation, 5, study.region)
   const [due, setDue] = useState<DayKey>(item?.due ?? dates[0])
   const [grade, setGrade] = useState(item?.grade !== undefined ? String(item.grade) : '')
   const [sure, setSure] = useState(false)

@@ -3,8 +3,9 @@
 import { useState } from 'react'
 import { BookOpen, Plus } from 'lucide-react'
 import { parseDayKey } from '@/lib/dates'
-import { daysUntil, doneToday, STUDY_KIND_LABEL, studyGroups, whenText, type StudyItem, type StudyKind } from '@/lib/plan/study'
-import { setStudyAsk, toggleStudyItem } from '@/lib/store/db'
+import { ASK_HOUR, daysUntil, doneToday, isSchoolDay, STUDY_KIND_LABEL, STUDY_REGIONS, studyGroups, whenText, type StudyItem, type StudyKind } from '@/lib/plan/study'
+import { setStudyAsk, setStudyRegion, toggleStudyItem } from '@/lib/store/db'
+import { StudyAsk } from '../study-sheet'
 import type { AppData } from '../data'
 import { StudySheet } from '../study-sheet'
 import { AppHeader, AvatarButton, Check, Section, tick, type Tab } from '../ui'
@@ -34,6 +35,9 @@ export function StudyScreen({ data, notify, go }: { data: AppData; notify: (m: s
   const { me, today } = data
   const study = data.study ?? { items: [] }
   const [sheet, setSheet] = useState<{ item?: StudyItem; kind?: StudyKind } | null>(null)
+  const [asking, setAsking] = useState(false)
+  /** Hoy Mentax no preguntará (fin de semana, festivo o vacaciones), pero puede que sí tengas clase. */
+  const noClass = !isSchoolDay(today, me?.occupation, study.region)
   const { exams, tasks, past } = studyGroups(study, today)
   const next = exams[0]
   const empty = !exams.length && !tasks.length && !past.length
@@ -78,6 +82,17 @@ export function StudyScreen({ data, notify, go }: { data: AppData; notify: (m: s
               <span>{next ? `examen de ${next.subject}` : 'examen a la vista'}</span>
             </div>
           </div>
+        </div>
+      )}
+
+      {(noClass || study.noAsk || new Date().getHours() < ASK_HOUR) && study.askedOn !== today && (
+        <div className="list">
+          <button type="button" className="row accent" onClick={() => setAsking(true)}>
+            <span className="row-main">
+              <span className="row-title">Hoy tengo clase</span>
+              <span className="row-sub">{noClass ? 'Para Mentax hoy no hay clase. Si sí la has tenido, apunta los deberes aquí.' : 'Apunta ya los deberes de hoy, sin esperar a las 15:00.'}</span>
+            </span>
+          </button>
         </div>
       )}
 
@@ -153,7 +168,7 @@ export function StudyScreen({ data, notify, go }: { data: AppData; notify: (m: s
         </Section>
       )}
 
-      <Section foot="Entre semana, los días de clase. Si hoy es festivo en tu ciudad, toca «Hoy no he tenido clase».">
+      <Section foot="Pregunta entre semana, los días de clase. Si Mentax se equivoca con un festivo, en la pregunta toca «Hoy no he tenido clase», o aquí arriba «Hoy tengo clase».">
         <div className="list">
           <button type="button" className="row" role="switch" aria-checked={!study.noAsk} onClick={() => void setStudyAsk(!!study.noAsk)}>
             <span className="row-main">
@@ -162,9 +177,20 @@ export function StudyScreen({ data, notify, go }: { data: AppData; notify: (m: s
             </span>
             <span className={`switch ${study.noAsk ? '' : 'on'}`} aria-hidden><span /></span>
           </button>
+          <div className="row study-region">
+            <span className="row-main">
+              <span className="row-title">Festivos de</span>
+            </span>
+            <div className="seg" role="radiogroup" aria-label="Festivos de">
+              {STUDY_REGIONS.map((r) => (
+                <button key={r.id} type="button" role="radio" className={(study.region ?? 'es') === r.id ? 'on' : ''} aria-checked={(study.region ?? 'es') === r.id} onClick={() => void setStudyRegion(r.id)}>{r.label}</button>
+              ))}
+            </div>
+          </div>
         </div>
       </Section>
 
+      {asking && <StudyAsk study={study} occupation={me?.occupation} today={today} onClose={() => setAsking(false)} notify={notify} />}
       {sheet && <StudySheet key={sheet.item?.id ?? sheet.kind ?? 'new'} item={sheet.item} startKind={sheet.kind} study={study} occupation={me?.occupation} today={today} onClose={() => setSheet(null)} notify={notify} />}
     </div>
   )
