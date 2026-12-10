@@ -864,3 +864,6 @@ html[data-nav='left']::view-transition-new(mentax-screen) { animation-name: tab-
 
 /* La cabecera mide lo mismo en todas las pestañas, con o sin el botón redondo de la derecha. */
 .app-header { min-height: 36px; }
+
+/* Hoy · ver el día de ayer para marcar lo olvidado */
+.seg.day-switch { width: 168px; margin-top: -4px; margin-bottom: 4px; }

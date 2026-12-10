@@ -10,7 +10,7 @@ import { Sheet } from './ui'
 const MAX_HOURS = 16
 
 /** «¿Cuánto has estado hoy con el móvil?»: lo miras en Bienestar digital y lo apuntas en dos toques. */
-export function ScreenSheet({ task, today, screen, onClose, notify }: { task: Task; today: DayKey; screen: ScreenState; onClose: () => void; notify: (m: string) => void }) {
+export function ScreenSheet({ task, today, yesterday = false, screen, onClose, notify }: { task: Task; today: DayKey; yesterday?: boolean; screen: ScreenState; onClose: () => void; notify: (m: string) => void }) {
   const logged = screen.logs[today]
   const [hours, setHours] = useState(logged ?? screen.limit)
   const [saving, setSaving] = useState(false)
@@ -25,14 +25,14 @@ export function ScreenSheet({ task, today, screen, onClose, notify }: { task: Ta
     if (result.change === 'down') notify(`¡Tres días cumpliendo! Tu límite baja a ${formatHours(result.limit)}.`)
     else if (result.change === 'up') notify(`Te está costando: subimos tu límite a ${formatHours(result.limit)} unos días.`)
     else if (result.met) notify(`¡Cumplido! ${formatHours(hours)} de ${formatHours(result.before)}.`)
-    else notify(`Hoy ${formatHours(hours)}. Mañana lo intentas otra vez.`)
+    else notify(yesterday ? `Ayer ${formatHours(hours)}. Apuntado.` : `Hoy ${formatHours(hours)}. Mañana lo intentas otra vez.`)
   }
 
   return (
     <Sheet label="Tiempo de móvil" onClose={onClose}>
       <div className="sheet-head">
         <div>
-          <h2>¿Cuánto has estado hoy con el móvil?</h2>
+          <h2>¿Cuánto {yesterday ? 'estuviste ayer' : 'has estado hoy'} con el móvil?</h2>
           <p>Míralo en los Ajustes del móvil, en «Bienestar digital».</p>
         </div>
         <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar"><X size={22} strokeWidth={2} /></button>

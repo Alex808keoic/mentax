@@ -132,7 +132,7 @@ export default function Page() {
 
   const openReview = (week: string) => setLayer({ kind: 'review', week })
   const content = {
-    today: <Today data={data} notify={notify} go={go} openReview={openReview} />,
+    today: <Today data={data} notify={notify} go={go} openReview={openReview} openNight={(date) => setLayer({ kind: 'night', date })} />,
     night: <NightScreen data={data} go={go} openNight={(date) => setLayer({ kind: 'night', date })} />,
     goals: <GoalsScreen data={data} notify={notify} go={go} openReview={openReview} />,
     study: <StudyScreen data={data} notify={notify} go={go} />,
