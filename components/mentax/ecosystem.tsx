@@ -18,7 +18,7 @@ import type { Session } from '@supabase/supabase-js'
 import { db } from '@/lib/store/db'
 import { dayKey } from '@/lib/dates'
 import { buildWeeklySnapshots } from '@/lib/ecosystem/snapshot'
-import { isEcosystemSharing, type EcosystemSharing } from '@/lib/ecosystem/sharing'
+import { isEcosystemSharing, withRoutineOffered, type EcosystemSharing } from '@/lib/ecosystem/sharing'
 import { pullLinks } from '@/lib/ecosystem/links-pull'
 import { deleteSharedData, ecosystemClient, hasEcosystemSignal, pushSnapshots, signInWithGoogle, signOutOfEcosystem, watchEcosystemSession } from '@/lib/ecosystem/client'
 import { mentaxSyncAdapter } from '@/lib/ecosystem/mentax-sync'
@@ -64,8 +64,15 @@ async function writeSharing(sharing: EcosystemSharing | null): Promise<void> {
 }
 
 async function snapshotsFor(sharing: Pick<EcosystemSharing, 'metrics' | 'goalTitles'>) {
-  const [nights, objectives] = await Promise.all([db.nights.toArray(), db.objectives.toArray()])
-  return buildWeeklySnapshots({ nights, objectives, sharing, today: dayKey(), generatedAt: new Date().toISOString(), appVersion: APP_VERSION })
+  const [nights, objectives, logs] = await Promise.all([db.nights.toArray(), db.objectives.toArray(), db.days.toArray()])
+  return buildWeeklySnapshots({ nights, objectives, logs, sharing, today: dayKey(), generatedAt: new Date().toISOString(), appVersion: APP_VERSION })
+}
+
+/** Quien ya compartía antes de que existieran la rutina y la racha las recibe activadas, una sola vez (D-029 de AXIS). */
+async function offerRoutine(): Promise<void> {
+  const current = await readSharing()
+  const next = current && withRoutineOffered(current)
+  if (next) await writeSharing(next)
 }
 
 /** Con la app a la vista, cada cuánto se mira si hay algo nuevo para AXIS. */
@@ -82,6 +89,10 @@ export function EcosystemProvider({ children }: { children: ReactNode }) {
   // («¿Ya usas Mentax? Entrar con Google») o cuando ya has terminado.
   const hasMe = useLiveQuery(async () => !!(await db.settings.get('me')), [], false)
   const cloud = useCloudSync({ adapter: mentaxSyncAdapter, session: hasMe || isRestorePending('mentax') ? session : null, getClient: ecosystemClient })
+
+  useEffect(() => {
+    void offerRoutine().catch(() => {})
+  }, [])
 
   useEffect(() => {
     if (!hasEcosystemSignal()) {
@@ -170,7 +181,7 @@ export function EcosystemProvider({ children }: { children: ReactNode }) {
 
   const share = useCallback(
     async (choice: Pick<EcosystemSharing, 'metrics' | 'goalTitles'>) => {
-      await writeSharing({ ...choice, since: new Date().toISOString() })
+      await writeSharing({ ...choice, since: new Date().toISOString(), routineOffered: true })
       return push(choice, true).catch(() => {
         setFailed(true)
         return false

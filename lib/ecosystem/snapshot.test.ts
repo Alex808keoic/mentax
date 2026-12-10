@@ -2,7 +2,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Mood, Objective } from '../model'
 import { validateSnapshot } from './contract'
-import { DEFAULT_METRICS, isEcosystemSharing } from './sharing'
+import { DEFAULT_METRICS, isEcosystemSharing, withRoutineOffered } from './sharing'
 import { buildWeeklySnapshots, nightMinutes, type SnapshotInput, type SnapshotNight } from './snapshot'
 
 const night = (date: string, animo?: Mood, minutes: 2 | 5 | 0 = 5, text = 'Hoy bien'): SnapshotNight => ({ date, text, minutes, ...(animo ? { reply: { animo } } : {}) })
@@ -91,5 +91,43 @@ describe('resúmenes semanales de Mentax para AXIS', () => {
     assert.equal(isEcosystemSharing({ metrics: ['mood_avg'], goalTitles: false, since: '2026-10-30T18:00:00Z' }), true)
     assert.equal(isEcosystemSharing({ metrics: ['mood_avg'], since: '2026-10-30T18:00:00Z' }), false)
     assert.equal(isEcosystemSharing({ metrics: ['income_cents'], goalTitles: false, since: '2026-10-30T18:00:00Z' }), false)
+  })
+})
+
+describe('rutina y racha para AXIS (D-029 de AXIS)', () => {
+  const log = (date: string, done: number, total: number) => ({ date, done, total })
+  // Semana del 19 oct completa; la del 26, en curso hasta el viernes 30.
+  const logs = [log('2026-10-19', 4, 4), log('2026-10-20', 2, 4), log('2026-10-21', 0, 0), log('2026-10-22', 4, 4), log('2026-10-26', 3, 4), log('2026-10-27', 4, 4)]
+
+  it('el % de la semana, la racha al cerrarla y el % de cada día', () => {
+    const [past, current] = buildWeeklySnapshots(input({ logs }))
+    assert.equal(past.weekStart, '2026-10-19')
+    assert.deepEqual(past.metrics.routine_pct, { value: 83, n: 3 })
+    // El jueves 22 cierra la racha de la semana: el viernes 23 no se abrió Mentax.
+    assert.deepEqual(past.metrics.streak_days, { value: 0 })
+    assert.deepEqual(past.routineDays, [{ date: '2026-10-19', pct: 100 }, { date: '2026-10-20', pct: 50 }, { date: '2026-10-22', pct: 100 }])
+    assert.deepEqual(current.metrics.routine_pct, { value: 88, n: 2 })
+    assert.deepEqual(current.routineDays, [{ date: '2026-10-26', pct: 75 }, { date: '2026-10-27', pct: 100 }])
+  })
+
+  it('sin plan no hay rutina: sin datos, nunca 0 %', () => {
+    const [week] = buildWeeklySnapshots(input({ nights: [night('2026-10-27', 4)] }))
+    assert.deepEqual(week.metrics.routine_pct, { value: null, n: 0 })
+    assert.deepEqual(week.metrics.streak_days, { value: null })
+    assert.deepEqual(week.routineDays, [])
+  })
+
+  it('sin compartir la rutina no viaja nada de ella', () => {
+    const [week] = buildWeeklySnapshots(input({ logs, sharing: { metrics: ['mood_avg'], goalTitles: false } }))
+    assert.equal(week.weekStart, '2026-10-26')
+    assert.equal(week.routineDays, undefined)
+    assert.equal(week.metrics.routine_pct, undefined)
+  })
+
+  it('quien ya compartía recibe la rutina y la racha una sola vez', () => {
+    const before = { metrics: ['mood_avg' as const], goalTitles: false, since: '2026-10-30T18:00:00Z' }
+    const after = withRoutineOffered(before)!
+    assert.deepEqual(after.metrics, ['mood_avg', 'routine_pct', 'streak_days'])
+    assert.equal(withRoutineOffered({ ...after, metrics: ['mood_avg'] }), null)
   })
 })

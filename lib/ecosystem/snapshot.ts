@@ -10,17 +10,24 @@
  * - mood_avg / mood_min / moodDays: el ánimo que Mentax lee de cada noche (1–5).
  * - writing_minutes: el tiempo que elegiste para cada noche («sin prisa» se estima por lo escrito).
  * - goals_active / goals_completed: tus objetivos.
+ * - routine_pct / streak_days / routineDays: el % de la rutina de la semana, la racha al cerrarla y el % de cada
+ *   día, los mismos que enseñan el repaso del domingo y «Tú» (D-029 de AXIS).
  */
 import { addDays, weekStart } from '../dates'
-import type { DayKey, Night, Objective } from '../model'
+import type { DayKey, DayLog, Night, Objective } from '../model'
+import { weekStats } from '../plan/week'
 import { SNAPSHOT_SCHEMA, type MetricValue, type Snapshot, type SnapshotGoal } from './contract'
 import type { EcosystemSharing, MentaxMetric } from './sharing'
 
 export type SnapshotNight = Pick<Night, 'date' | 'text' | 'minutes'> & { reply?: Pick<NonNullable<Night['reply']>, 'animo'> }
 
+export type SnapshotDayLog = Pick<DayLog, 'date' | 'done' | 'total'>
+
 export interface SnapshotInput {
   nights: SnapshotNight[]
   objectives: Objective[]
+  /** Lo hecho del plan de cada día (la rutina). Opcional: sin él no hay rutina ni racha. */
+  logs?: readonly SnapshotDayLog[]
   sharing: { metrics: readonly MentaxMetric[]; goalTitles: EcosystemSharing['goalTitles'] }
   today: DayKey
   generatedAt: string
@@ -41,8 +48,15 @@ export function nightMinutes(n: SnapshotNight): number {
   return Math.max(1, Math.round(words / 15))
 }
 
+/** La rutina de una semana tal como la ve el repaso del domingo: hasta hoy si está en curso. */
+function routineOf(week: DayKey, input: SnapshotInput) {
+  const logs = (input.logs ?? []).map((l) => ({ ...l, proposed: false, updatedAt: 0 }))
+  return weekStats({ weekStart: week, today: input.today, logs, tasks: [], completions: [], weekGoals: [] })
+}
+
 function weekMetrics(week: DayKey, input: SnapshotInput): Partial<Record<MentaxMetric, MetricValue>> {
   const end = addDays(week, 6)
+  const routine = routineOf(week, input)
   const nights = input.nights.filter((n) => written(n) && n.date >= week && n.date <= end)
   const moods = nights.map((n) => n.reply?.animo).filter((m): m is NonNullable<typeof m> => typeof m === 'number')
   const createdBy = (o: Objective) => dayOf(o.createdAt) <= end
@@ -57,6 +71,9 @@ function weekMetrics(week: DayKey, input: SnapshotInput): Partial<Record<MentaxM
     writing_minutes: () => ({ value: nights.reduce((sum, n) => sum + nightMinutes(n), 0) }),
     goals_active: () => ({ value: input.objectives.filter((o) => createdBy(o) && stillOpenAt(o)).length }),
     goals_completed: () => ({ value: input.objectives.filter(doneIn).length }),
+    // Sin plan ningún día, no hay rutina que medir: «sin datos», nunca 0 %.
+    routine_pct: () => ({ value: routine.pct, n: routine.days.filter((d) => d.pct !== null).length }),
+    streak_days: () => ({ value: routine.pct === null && routine.streak === 0 ? null : routine.streak }),
   }
 
   const metrics: Partial<Record<MentaxMetric, MetricValue>> = {}
@@ -85,8 +102,15 @@ function currentGoals(input: SnapshotInput): SnapshotGoal[] {
   return input.objectives.map((o) => ({ id: o.id, title: o.title.trim().slice(0, 120) || 'Objetivo', progress: progressOf(o), status: o.status === 'done' ? 'completed' : 'active' }))
 }
 
+/** El % de la rutina de cada día con plan de la semana, para que AXIS dibuje la semana día a día. */
+function routineDays(week: DayKey, input: SnapshotInput): { date: DayKey; pct: number }[] {
+  return routineOf(week, input).days.filter((d): d is { date: DayKey; pct: number } => d.pct !== null)
+}
+
 function firstWeek(input: SnapshotInput): DayKey {
-  const dates = input.nights.filter(written).map((n) => n.date).filter((d) => d <= input.today)
+  const routine = input.sharing.metrics.includes('routine_pct') || input.sharing.metrics.includes('streak_days')
+  const logDays = routine ? (input.logs ?? []).filter((l) => l.total > 0).map((l) => l.date) : []
+  const dates = [...input.nights.filter(written).map((n) => n.date), ...logDays].filter((d) => d <= input.today)
   return weekStart(dates.length > 0 ? dates.reduce((a, b) => (a < b ? a : b)) : input.today)
 }
 
@@ -104,6 +128,7 @@ export function buildWeeklySnapshots(input: SnapshotInput): Snapshot[] {
       metrics: weekMetrics(week, input),
       goals: week === current ? currentGoals(input) : [],
       ...(week === current && input.sharing.metrics.includes('mood_avg') ? { moodDays: moodDays(week, input) } : {}),
+      ...(input.sharing.metrics.includes('routine_pct') ? { routineDays: routineDays(week, input) } : {}),
     })
   }
   return snapshots

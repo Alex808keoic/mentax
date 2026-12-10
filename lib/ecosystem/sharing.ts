@@ -19,6 +19,22 @@ export interface EcosystemSharing {
   goalTitles: boolean
   /** Instante ISO en que el usuario confirmó lo que comparte. */
   since: string
+  /**
+   * Ya se le ofrecieron la rutina y la racha (D-029 de AXIS, 2026-12-10). Quien compartía antes de que existieran
+   * las recibe activadas una vez, como acordó el nuevo Mentax («a AXIS: ánimo, % rutina, racha, objetivos»); si
+   * luego las quita, no vuelven.
+   */
+  routineOffered?: true
+}
+
+/** Las métricas añadidas el 2026-12-10, que se activan una vez a quien ya compartía. */
+export const ROUTINE_METRICS: readonly MentaxMetric[] = ['routine_pct', 'streak_days']
+
+/** El consentimiento con la rutina ya ofrecida, o `null` si no hay que cambiar nada. */
+export function withRoutineOffered(sharing: EcosystemSharing): EcosystemSharing | null {
+  if (sharing.routineOffered) return null
+  const metrics = [...sharing.metrics, ...ROUTINE_METRICS.filter((m) => !sharing.metrics.includes(m))]
+  return { ...sharing, metrics, routineOffered: true }
 }
 
 export const METRIC_LABELS: Record<MentaxMetric, string> = {
@@ -29,6 +45,8 @@ export const METRIC_LABELS: Record<MentaxMetric, string> = {
   writing_minutes: 'Minutos de reflexión',
   goals_active: 'Objetivos activos',
   goals_completed: 'Objetivos conseguidos',
+  routine_pct: 'Rutina de la semana (%)',
+  streak_days: 'Racha de días',
 }
 
 /** Las que se proponen al activar (todas son números); nada se envía hasta confirmar. */
