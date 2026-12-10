@@ -23,9 +23,9 @@ const PLACEHOLDER: Record<NightMinutes, string> = {
   0: 'Sin prisa. Escribe todo lo que quieras, como si hablaras con alguien de confianza.',
 }
 
-/** La noche de la reflexión: antes de las 5 de la mañana, todavía es la del día anterior. */
+/** La noche de la reflexión: antes de las 7 de la mañana, todavía es la del día anterior. */
 export function reflectionDate(today: string, now: Date = new Date()): string {
-  return now.getHours() < 5 ? addDays(today, -1) : today
+  return now.getHours() < 7 ? addDays(today, -1) : today
 }
 
 const MOOD_WORD: Record<number, string> = { 1: 'Día duro', 2: 'Regular', 3: 'Normal', 4: 'Buen día', 5: 'Gran día' }
