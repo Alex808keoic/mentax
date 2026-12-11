@@ -10,6 +10,7 @@ import { setObjectiveDone, stepObjective, toggleWeekGoal } from '@/lib/store/db'
 import type { AppData } from '../data'
 import { dayMonth, dayMonthOf } from '../format'
 import { ObjectiveSheet } from '../objective-sheet'
+import { VisionIdeas } from '../vision'
 import { AppHeader, Check, Chevron, Ring, Section, tick, type Tab } from '../ui'
 
 type SheetState = { objective?: Objective } | null
@@ -81,6 +82,8 @@ export function GoalsScreen({ data, notify, go, openReview }: { data: AppData; n
           <div className="empty"><p>El domingo, en tu repaso, eliges qué cumplir la semana siguiente. Aparecerá aquí.</p></div>
         )}
       </Section>
+
+      <VisionIdeas vision={me?.vision} ideas={data.goalIdeas} objectives={objectives} notify={notify} />
 
       <Section>
         <div className="seg tall" role="tablist" aria-label="Plazo">

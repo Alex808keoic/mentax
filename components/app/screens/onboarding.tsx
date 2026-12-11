@@ -28,6 +28,8 @@ import { useBackLayer } from '@/lib/navigation/use-back'
 import { Check } from '../ui'
 import { Chips, Choice } from '../choices'
 import { useEcosystem } from '@/components/mentax/ecosystem'
+import { MAX_VISION } from '@/lib/plan/vision'
+import { VISION_HINT, VISION_SUB, VISION_TITLE } from '../vision'
 
 const AREA_ICON: Record<AreaId, string> = {
   health: 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z',
@@ -65,6 +67,7 @@ const QUESTIONS = [
   { id: 'motivators', block: 'Cómo eres' },
   { id: 'strengths', block: 'Cómo eres' },
   { id: 'support', block: 'Cómo eres' },
+  { id: 'vision', block: 'Hacia dónde' },
   { id: 'goals', block: 'Hacia dónde' },
   { id: 'night', block: 'Hacia dónde' },
   { id: 'about', block: 'Hacia dónde' },
@@ -95,10 +98,10 @@ function Wordmark() {
 }
 
 /**
- * La primera vez: dos pantallas de bienvenida (como Finax y Axthletics) y 16 preguntas por bloques, las que haría
+ * La primera vez: dos pantallas de bienvenida (como Finax y Axthletics) y 17 preguntas por bloques, las que haría
  * alguien especializado en hábitos y reflexión. Luego prepara el plan.
  *
- * Pasos: -2 bienvenida · -1 qué hace Mentax · 0…15 preguntas · 16 preparando · 17 listo.
+ * Pasos: -2 bienvenida · -1 qué hace Mentax · 0…16 preguntas (más una por área elegida) · luego preparando y listo.
  */
 export function Onboarding() {
   const [step, setStep] = useState(-2)
@@ -122,6 +125,7 @@ export function Onboarding() {
   const [goals, setGoals] = useState<{ title: string; horizon: Horizon }[]>([])
   const [nightMinutes, setNightMinutes] = useState<NightMinutes>()
   const [about, setAbout] = useState('')
+  const [vision, setVision] = useState('')
   const [checked, setChecked] = useState(0)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -173,7 +177,7 @@ export function Onboarding() {
       default: return true
     }
   })()
-  const optional = question === 'area' || question === 'struggles' || question === 'barriers' || question === 'motivators' || question === 'strengths' || question === 'goals' || question === 'about'
+  const optional = question === 'area' || question === 'struggles' || question === 'barriers' || question === 'motivators' || question === 'strengths' || question === 'goals' || question === 'about' || question === 'vision'
   const empty =
     (question === 'area' && !!area && !Object.values(areaAnswers[area] ?? {}).some((v) => v.length > 0)) ||
     (question === 'struggles' && !struggles.length) ||
@@ -181,7 +185,8 @@ export function Onboarding() {
     (question === 'motivators' && !motivators.length) ||
     (question === 'strengths' && !strengths.length) ||
     (question === 'goals' && !goals.length && !goalText.trim()) ||
-    (question === 'about' && !about.trim())
+    (question === 'about' && !about.trim()) ||
+    (question === 'vision' && !vision.trim())
   const next = () => {
     if (valid) go(step + 1)
   }
@@ -218,7 +223,7 @@ export function Onboarding() {
         sleep,
         areas,
         goals: allGoals,
-        profile: { occupation, energy, dailyMinutes, mood, struggles, barriers, motivators, strengths, support, nightMinutes, about, areaAnswers: chosenAnswers },
+        profile: { occupation, energy, dailyMinutes, mood, struggles, barriers, motivators, strengths, support, nightMinutes, about, ...(vision.trim() ? { vision: vision.trim().slice(0, MAX_VISION) } : {}), areaAnswers: chosenAnswers },
       })
     } catch {
       setError('No se ha podido guardar. Inténtalo otra vez.')
@@ -469,8 +474,15 @@ export function Onboarding() {
           </Ask>
         )}
 
+        {question === 'vision' && (
+          <Ask title={VISION_TITLE} sub={VISION_SUB}>
+            <textarea className="onb-input onb-textarea onb-vision" aria-label="La vida que quieres" value={vision} onChange={(e) => setVision(e.target.value)} placeholder={VISION_HINT} maxLength={MAX_VISION} rows={7} />
+            <p className="onb-note"><Sparkles size={14} strokeWidth={2} aria-hidden /> Puedes cambiarlo cuando quieras en «Tú». Con esto, Mentax te recomendará objetivos que te acerquen.</p>
+          </Ask>
+        )}
+
         {question === 'goals' && (
-          <Ask title="¿Tienes ya algún objetivo?" sub="Si lo tienes, apúntalo y cada día te propondré un paso para acercarte. Si no, puedes saltarlo.">
+          <Ask title="¿Tienes ya algún objetivo?" sub={vision.trim() ? 'Algo concreto que te acerque a esa vida. Apúntalo y cada día te propondré un paso. Si no se te ocurre, sáltalo: Mentax te recomendará alguno.' : 'Si lo tienes, apúntalo y cada día te propondré un paso para acercarte. Si no, puedes saltarlo.'}>
             <div className="onb-goal">
               <input className="onb-input" aria-label="Tu objetivo" value={goalText} onChange={(e) => setGoalText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addGoal()} placeholder="Por ejemplo: aprobar el carnet" maxLength={80} />
               <div className="onb-horizons">

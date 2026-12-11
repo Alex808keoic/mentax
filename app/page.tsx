@@ -160,7 +160,7 @@ export default function Page() {
     night: <NightScreen data={data} go={go} openNight={(date) => setLayer({ kind: 'night', date })} />,
     goals: <GoalsScreen data={data} notify={notify} go={go} openReview={openReview} />,
     study: <StudyScreen data={data} notify={notify} go={go} />,
-    me: <MeScreen data={data} openSettings={(view?: SettingsView) => setLayer({ kind: 'settings', view })} openReview={openReview} openPastReview={(week) => setLayer({ kind: 'pastReview', week })} />,
+    me: <MeScreen data={data} notify={notify} openSettings={(view?: SettingsView) => setLayer({ kind: 'settings', view })} openReview={openReview} openPastReview={(week) => setLayer({ kind: 'pastReview', week })} />,
   }[route.tab === 'study' && !isStudent(data.me.occupation) ? 'today' : route.tab]
 
   const minor = data.me.age < 18

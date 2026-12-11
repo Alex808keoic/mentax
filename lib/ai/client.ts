@@ -12,9 +12,10 @@ import { cookieTheme, localPhrase } from '../plan/phrases'
 import { formatHours, type ScreenState } from '../plan/screen'
 import { doneToday, studyTitle, studyToday, whenText, type StudyState } from '../plan/study'
 import { profileLines } from '../plan/profile'
+import { ideasDue, ideasKey, MAX_VISION, mergeIdeas, type GoalIdea } from '../plan/vision'
 import { applyMemoryUpdate, EMPTY_MEMORY, memoryLines, type MemoryUpdate } from '../plan/memory'
 import { extraFor, linkedTasksOn, withoutCovered, type Links } from '../plan/links'
-import { addNightChat, applyPlanTitles, db, getMe, getMemory, saveMemory, saveCookie, saveInsights, saveNightReply, setDirectness } from '../store/db'
+import { addNightChat, applyPlanTitles, db, getGoalIdeas, getMe, saveGoalIdeas, getMemory, saveMemory, saveCookie, saveInsights, saveNightReply, setDirectness } from '../store/db'
 import type { AIErrorCode, AIRequestBody, AIResponse, ChatResult, PlanProposal, PlanResult, InsightsContext, NightResult, PastNight, PersonContext, RoutineContext, WeekGoalsResult, WeekResult, WeekStatsContext } from './contract'
 
 export class AIUnavailableError extends Error {
@@ -67,7 +68,8 @@ const clip = (text: string, max: number) => {
 
 export function personOf(me: Me): PersonContext {
   const sobre = profileLines(me)
-  return { nombre: me.name, edad: me.age, directo: me.directness, areas: me.areas.map((a) => AREA_LABEL[a]), levanta: me.wake, acuesta: me.sleep, ...(sobre.length ? { sobre } : {}) }
+  const vida = me.vision?.trim()
+  return { nombre: me.name, edad: me.age, directo: me.directness, areas: me.areas.map((a) => AREA_LABEL[a]), levanta: me.wake, acuesta: me.sleep, ...(vida ? { vida: clip(vida, MAX_VISION) } : {}), ...(sobre.length ? { sobre } : {}) }
 }
 
 /** La persona con lo que Mentax recuerda de ella y cómo escribe. */
@@ -282,6 +284,42 @@ export async function askWeek(start: DayKey, selfText: string, stats: WeekStats)
 export async function askWeekGoals(start: DayKey, text: string, stats: WeekStats, comment?: string): Promise<WeekGoalsResult> {
   const me = await requireMe()
   return callAI<WeekGoalsResult>({ task: 'weekGoals', input: { persona: await personNow(me), semana: weekLabel(start), datos: statsContext(stats), ...(comment ? { comentarioSemana: clip(comment, 800) } : {}), texto: clip(text, 1500) } })
+}
+
+// ── Objetivos para la vida que quieres ──────────────────
+
+let ideasRequest: Promise<void> | null = null
+
+/**
+ * Si toca (hay visión y cambió algo, o ha pasado una semana), pide a la IA objetivos que le acerquen a la vida que
+ * quiere y que aún no tiene. Sin conexión o si falla, no pasa nada: se intenta la próxima vez que se abra.
+ */
+export function refreshGoalIdeas(force = false): Promise<void> {
+  ideasRequest ??= (async () => {
+    const me = await getMe()
+    const vision = me?.vision?.trim()
+    if (!me || !vision) return
+    const [objectives, prev] = await Promise.all([db.objectives.toArray(), getGoalIdeas()])
+    if (!force && !ideasDue(prev, vision, objectives, Date.now())) return
+    const result = await callAI<{ ideas: { titulo: string; plazo: GoalIdea['horizon']; porque: string }[] }>(
+      {
+        task: 'goalIdeas',
+        input: {
+          persona: await personNow(me),
+          objetivos: objectives.slice(0, 15).map((o) => ({ titulo: clip(o.title, 100), plazo: `plazo ${HORIZON_LABEL[o.horizon].toLowerCase()}`, conseguido: o.status === 'done' })),
+          descartados: (prev?.dismissed ?? []).slice(-15),
+        },
+      },
+      30_000,
+    )
+    const items = result.ideas.map((i, n) => ({ id: `${Date.now().toString(36)}-${n}`, title: i.titulo, horizon: i.plazo, why: i.porque }))
+    await saveGoalIdeas(mergeIdeas(prev, items, ideasKey(vision, objectives), objectives, Date.now()))
+  })()
+    .catch(() => {})
+    .finally(() => {
+      ideasRequest = null
+    })
+  return ideasRequest
 }
 
 // ── «Tú» ────────────────────────────────────────────────
