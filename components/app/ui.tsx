@@ -6,8 +6,8 @@ import { helpLines } from '@/lib/safety'
 
 export type Tab = 'today' | 'night' | 'goals' | 'study' | 'me'
 export const TABS: readonly Tab[] = ['today', 'night', 'goals', 'study', 'me']
-/** Las pestañas que se ven: «Estudios» solo si estudias. */
-export const tabsFor = (student: boolean): Tab[] => TABS.filter((t) => t !== 'study' || student)
+/** Las pestañas del dock: «Estudios» solo si estudias. «Tú» no está: se abre desde la «A» de Hoy. */
+export const tabsFor = (student: boolean): Tab[] => TABS.filter((t) => t !== 'me' && (t !== 'study' || student))
 
 const TAB_LABEL: Record<Tab, string> = { today: 'Hoy', night: 'Reflexión', goals: 'Objetivos', study: 'Estudios', me: 'Tú' }
 const TAB_ICON = { today: Sun, night: Moon, goals: Target, study: BookOpen, me: User }
@@ -15,7 +15,9 @@ const TAB_ICON = { today: Sun, night: Moon, goals: Target, study: BookOpen, me: 
 /** Una sola familia de iconos (lucide), trazo 1,75; el de la pestaña activa, un poco más firme. */
 export const ICON = { size: 20, strokeWidth: 1.75 } as const
 
-export function BottomNav({ active, onPick, tabs = TABS }: { active: Tab; onPick: (tab: Tab) => void; tabs?: readonly Tab[] }) {
+export function BottomNav({ active: current, onPick, tabs = TABS }: { active: Tab; onPick: (tab: Tab) => void; tabs?: readonly Tab[] }) {
+  // «Tú» se abre desde Hoy: mientras se ve, el dock sigue marcando Hoy.
+  const active: Tab = tabs.includes(current) ? current : 'today'
   const index = Math.max(0, tabs.indexOf(active))
   return (
     <nav className="bottom-nav" aria-label="Secciones">
