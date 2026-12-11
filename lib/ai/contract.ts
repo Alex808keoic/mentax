@@ -198,12 +198,15 @@ export interface CookieResult {
 
 export interface WeekResult {
   comentario: string
+  /** Vacía si hay que recomendar ayuda: en un momento así no toca una frase motivadora. */
   frase: string
+  ayuda: string | null
 }
 
 export interface WeekGoalsResult {
   comentario: string
   objetivos: string[]
+  ayuda: string | null
 }
 
 export interface InsightsResult {
@@ -249,13 +252,19 @@ const mood = (v: unknown): Mood | null => {
 }
 const unquote = (s: string) => s.replace(/^[«"“']+|[»"”']+$/g, '').trim()
 
+/** Si la IA solo trae la ayuda, se contesta con esto: la ayuda no se pierde nunca por un formato incompleto. */
+export const HELP_ONLY_MESSAGE = 'Gracias por contármelo. Lo que cuentas me importa, y ahora lo primero es que no estés a solas con esto.'
+
 export function cleanNight(raw: unknown): NightResult | null {
   if (!isObject(raw)) return null
-  const mensaje = text(raw.mensaje, 1600)
-  const frase = unquote(text(raw.frase, 200))
-  if (!mensaje || !frase) return null
-  const ajuste = raw.ajuste === 1 || raw.ajuste === -1 ? raw.ajuste : 0
-  return { mensaje, pregunta: optional(raw.pregunta, 240), frase, animo: mood(raw.animo), ayuda: optional(raw.ayudaProfesional, 500), ajuste }
+  const ayuda = optional(raw.ayudaProfesional, 500)
+  const mensaje = text(raw.mensaje, 1600) || (ayuda ? HELP_ONLY_MESSAGE : '')
+  // En crisis no hay frase motivadora (puede sonar a positividad forzada); si no, es obligatoria.
+  const frase = ayuda ? '' : unquote(text(raw.frase, 200))
+  if (!mensaje || (!ayuda && !frase)) return null
+  // Si hay que recomendar ayuda, nunca se endurece el tono.
+  const ajuste = ayuda ? -1 : raw.ajuste === 1 || raw.ajuste === -1 ? raw.ajuste : 0
+  return { mensaje, pregunta: optional(raw.pregunta, 240), frase, animo: mood(raw.animo), ayuda, ajuste }
 }
 
 export function cleanMemory(raw: unknown, ids: readonly string[]): MemoryUpdate | null {
@@ -278,8 +287,9 @@ export function cleanMemory(raw: unknown, ids: readonly string[]): MemoryUpdate 
 
 export function cleanChat(raw: unknown): ChatResult | null {
   if (!isObject(raw)) return null
-  const mensaje = text(raw.mensaje, 1200)
-  return mensaje ? { mensaje, ayuda: optional(raw.ayudaProfesional, 500) } : null
+  const ayuda = optional(raw.ayudaProfesional, 500)
+  const mensaje = text(raw.mensaje, 1200) || (ayuda ? HELP_ONLY_MESSAGE : '')
+  return mensaje ? { mensaje, ayuda } : null
 }
 
 export function cleanCookie(raw: unknown): CookieResult | null {
@@ -292,16 +302,19 @@ export function cleanCookie(raw: unknown): CookieResult | null {
 
 export function cleanWeek(raw: unknown): WeekResult | null {
   if (!isObject(raw)) return null
-  const comentario = text(raw.comentario, 1600)
-  const frase = unquote(text(raw.frase, 200))
-  return comentario && frase ? { comentario, frase } : null
+  const ayuda = optional(raw.ayudaProfesional, 500)
+  const comentario = text(raw.comentario, 1600) || (ayuda ? HELP_ONLY_MESSAGE : '')
+  const frase = ayuda ? '' : unquote(text(raw.frase, 200))
+  return comentario && (ayuda || frase) ? { comentario, frase, ayuda } : null
 }
 
 export function cleanWeekGoals(raw: unknown): WeekGoalsResult | null {
-  if (!isObject(raw) || !Array.isArray(raw.objetivos)) return null
-  const objetivos = raw.objetivos.map((o) => unquote(text(o, 90)).replace(/\.$/, '')).filter((o) => o.length >= 3).slice(0, 6)
-  const comentario = text(raw.comentario, 700)
-  return objetivos.length && comentario ? { comentario, objetivos } : null
+  if (!isObject(raw)) return null
+  const objetivos = (Array.isArray(raw.objetivos) ? raw.objetivos : []).map((o) => unquote(text(o, 90)).replace(/\.$/, '')).filter((o) => o.length >= 3).slice(0, 6)
+  const ayuda = optional(raw.ayudaProfesional, 500)
+  const comentario = text(raw.comentario, 700) || (ayuda ? HELP_ONLY_MESSAGE : '')
+  if (ayuda) return { comentario, objetivos, ayuda }
+  return objetivos.length && comentario ? { comentario, objetivos, ayuda } : null
 }
 
 const traits = (v: unknown): Trait[] =>

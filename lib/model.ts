@@ -189,9 +189,12 @@ export interface WeekReview {
   weekStart: DayKey
   selfText: string
   stats: WeekStats
-  comment?: { comentario: string; frase: string }
+  /** `frase` vacía y `ayuda` si Mentax recomendó ayuda profesional. */
+  comment?: { comentario: string; frase: string; ayuda?: string | null }
   nextText: string
   nextComment?: string
+  /** La ayuda que recomendó Mentax al recoger los objetivos, si la hubo. */
+  nextHelp?: string
   /** Los objetivos de la semana siguiente, ya recogidos por Mentax. */
   nextGoals: WeekGoal[]
   committedAt?: number

@@ -93,7 +93,7 @@ function MentaxReply({ night, minor, busyChat, chatError, onChat, onRetryChat }:
         {night.chat.map((l, i) => (
           <p key={i} className={`chat-line ${l.role === 'me' ? 'me' : 'mentax'}`}>{l.text}</p>
         ))}
-        <p className="reply-phrase">{reply.frase}</p>
+        {reply.frase && <p className="reply-phrase">{reply.frase}</p>}
         {busyChat && <p className="chat-line mentax typing" aria-label="Mentax está escribiendo"><i /><i /><i /></p>}
         {chatError && <Notice text={chatError} action={waiting ? 'Reintentar' : undefined} onAction={onRetryChat} />}
         {chatError && <HelpHint />}
@@ -302,7 +302,7 @@ export function PastNight({ night, minor }: { night: Night; minor: boolean }) {
             {paragraphs(night.reply.mensaje).map((p, i) => <p key={i}>{p}</p>)}
             {night.reply.pregunta && <p className="reply-question">{night.reply.pregunta}</p>}
             {night.chat.map((l, i) => <p key={i} className={`chat-line ${l.role === 'me' ? 'me' : 'mentax'}`}>{l.text}</p>)}
-            <p className="reply-phrase">{night.reply.frase}</p>
+            {night.reply.frase && <p className="reply-phrase">{night.reply.frase}</p>}
           </article>
         </>
       ) : (
