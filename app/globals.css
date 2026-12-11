@@ -873,3 +873,13 @@ html[data-nav='left']::view-transition-new(mentax-screen) { animation-name: tab-
 .today-stat.cheer .progress-ring { animation: cheer 650ms var(--ease-out); }
 @keyframes cheer { 0% { transform: scale(1); } 35% { transform: scale(1.14); } 100% { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .today-stat.cheer .progress-ring { animation: none; } }
+
+/* «¿Has completado esta misión?» */
+.checkin-close { position: absolute; top: 14px; right: 14px; }
+.study-ask.checkin .kicker { margin: 6px 0 0; }
+.study-ask.checkin h2 { margin-top: 0; }
+.checkin-goal { align-self: stretch; margin: 6px 0 10px; padding: 14px 16px; border-radius: 16px; background: var(--fill); display: flex; flex-direction: column; gap: 3px; }
+.checkin-goal b { font-size: 16px; font-weight: 650; line-height: 1.35; }
+.checkin-goal span { font-size: 13px; color: var(--text-3); }
+.checkin-stepper { align-self: stretch; margin-bottom: 10px; }
+.checkin-stepper b small { font-size: 18px; font-weight: 600; color: var(--text-3); }

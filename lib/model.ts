@@ -146,6 +146,8 @@ export interface Objective {
   current?: number
   status: 'active' | 'done'
   doneAt?: number
+  /** Última vez que Mentax preguntó «¿has completado esta misión?» (lib/plan/checkin.ts). */
+  checkedAt?: number
   createdAt: number
   updatedAt: number
 }

@@ -6,6 +6,9 @@ import { useAppData } from '@/components/app/data'
 import { BottomNav, Loading, TABS, tabsFor, type Tab } from '@/components/app/ui'
 import { StudyScreen } from '@/components/app/screens/study'
 import { StudyAsk } from '@/components/app/study-sheet'
+import { CheckinSheet } from '@/components/app/checkin-sheet'
+import { nextCheckin } from '@/lib/plan/checkin'
+import type { Objective } from '@/lib/model'
 import { isStudent, shouldAsk } from '@/lib/plan/study'
 import { Today } from '@/components/app/screens/today'
 import { NightScreen, PastNight } from '@/components/app/screens/night'
@@ -126,6 +129,27 @@ export default function Page() {
     }
   }, [hasMe, occupation, studyState])
 
+  // «¿Has completado esta misión?»: como mucho una vez al día, al abrir la app (sin pisar la pregunta de deberes).
+  const [checkin, setCheckin] = useState<Objective | null>(null)
+  const objectives = data?.objectives
+  useEffect(() => {
+    if (!hasMe || !objectives || asking || checkin) return
+    const check = () => {
+      if (document.visibilityState !== 'visible') return
+      const day = dayKey()
+      const next = nextCheckin(objectives, day, Date.now(), readCheckinOn())
+      if (!next) return
+      writeCheckinOn(day)
+      setCheckin(next)
+    }
+    const first = setTimeout(check, 900)
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      clearTimeout(first)
+      document.removeEventListener('visibilitychange', check)
+    }
+  }, [hasMe, objectives, asking, checkin])
+
   const restoring = eco.cloud.restoring && !hasMe
   if (!data || restoring) return <main className="app-shell"><div className="phone-frame"><div className="screen"><Loading text={restoring ? 'Recuperando tus datos…' : 'Cargando…'} /></div></div></main>
   if (!data.me) return <main className="app-shell"><div className="phone-frame"><Onboarding /></div></main>
@@ -159,8 +183,25 @@ export default function Page() {
         <BottomNav active={route.tab} onPick={go} tabs={tabsFor(isStudent(data.me.occupation))} />
         {overlay}
         {asking && !overlay && <StudyAsk study={data.study ?? { items: [] }} occupation={data.me.occupation} today={today} onClose={() => setAsking(false)} notify={notify} />}
+        {!asking && !overlay && checkin && <CheckinSheet key={checkin.id} objective={checkin} today={today} onClose={() => setCheckin(null)} notify={notify} />}
         {toast && <div className="toast" role="status">{toast}</div>}
       </div>
     </main>
   )
+}
+
+const CHECKIN_KEY = 'mentax.checkinOn'
+function readCheckinOn(): string | null {
+  try {
+    return window.localStorage.getItem(CHECKIN_KEY)
+  } catch {
+    return null
+  }
+}
+function writeCheckinOn(date: string) {
+  try {
+    window.localStorage.setItem(CHECKIN_KEY, date)
+  } catch {
+    // Sin almacenamiento: como mucho, se pregunta otra vez.
+  }
 }

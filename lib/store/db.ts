@@ -400,6 +400,7 @@ export async function saveObjective(draft: ObjectiveDraft, id?: string): Promise
     ...(draft.due ? { due: draft.due } : {}),
     ...(draft.kind === 'count' ? { target: Math.max(1, Math.round(draft.target ?? 1)), current: existing?.current ?? 0 } : {}),
     ...(existing?.doneAt ? { doneAt: existing.doneAt } : {}),
+    ...(existing?.checkedAt ? { checkedAt: existing.checkedAt } : {}),
   }
   await db.objectives.put(objective)
   return objective.id
@@ -417,6 +418,22 @@ export async function stepObjective(id: string, delta: number): Promise<void> {
 
 export async function setObjectiveDone(id: string, done: boolean): Promise<void> {
   await db.objectives.update(id, { status: done ? 'done' : 'active', doneAt: done ? Date.now() : undefined, updatedAt: Date.now() })
+}
+
+/** «¿Has completado esta misión?»: contestado (sí o todavía no). Se vuelve a preguntar pasado su plazo. */
+export async function checkObjective(id: string, outcome: { done: true } | { done: false } | { current: number }): Promise<'done' | 'active'> {
+  const o = await db.objectives.get(id)
+  if (!o) return 'active'
+  const now = Date.now()
+  if ('current' in outcome) {
+    const target = o.target ?? 1
+    const current = Math.max(0, Math.min(target, Math.round(outcome.current)))
+    const reached = current >= target
+    await db.objectives.update(id, { current, checkedAt: now, updatedAt: now, status: reached ? 'done' : 'active', doneAt: reached ? (o.doneAt ?? now) : undefined })
+    return reached ? 'done' : 'active'
+  }
+  await db.objectives.update(id, { checkedAt: now, updatedAt: now, ...(outcome.done ? { status: 'done', doneAt: now } : {}) })
+  return outcome.done ? 'done' : 'active'
 }
 
 export async function deleteObjective(id: string): Promise<void> {
