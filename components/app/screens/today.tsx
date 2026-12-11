@@ -1,7 +1,7 @@
 'use client'
 
 import { addDays, dayKey } from '@/lib/dates'
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { BookOpen, ExternalLink, Plus } from 'lucide-react'
 import { MOMENTS, MOMENT_LABEL, type Moment, type Task } from '@/lib/model'
 import { completionId, dayProgress, streak, tasksOn } from '@/lib/plan/schedule'
@@ -18,6 +18,7 @@ import { SCREEN_TEMPLATE } from '@/lib/plan/area-questions'
 import { formatHours } from '@/lib/plan/screen'
 import { colorOf, doneToday, isStudent, studySub, studyTitle, studyToday, type StudyItem } from '@/lib/plan/study'
 import { StudySheet } from '../study-sheet'
+import { celebrate } from '../confetti'
 import { reflectionDate } from './night'
 import { AppHeader, AvatarButton, Check, Chevron, Flame, Ring, Section, tick, type Tab } from '../ui'
 
@@ -47,6 +48,23 @@ function yesterdayLine(done: number, total: number): string {
 /** Ayer, solo con las tareas que ya existían entonces (las creadas hoy no cuentan para ayer). */
 function existedBy(task: Task, date: string): boolean {
   return !!task.once || dayKey(new Date(task.createdAt)) <= date
+}
+
+const CHEER_KEY = 'mentax.cheered'
+function readCheered(): string | null {
+  try {
+    return window.localStorage.getItem(CHEER_KEY)
+  } catch {
+    return null
+  }
+}
+function writeCheered(date: string | null) {
+  try {
+    if (date) window.localStorage.setItem(CHEER_KEY, date)
+    else window.localStorage.removeItem(CHEER_KEY)
+  } catch {
+    // Sin almacenamiento: puede repetirse la celebración, nada más.
+  }
 }
 
 type SheetState = { task?: Task; moment?: Moment } | null
@@ -94,6 +112,30 @@ export function Today({ data, notify, go, openReview, openNight }: { data: AppDa
   const run = streak(days, today)
   const pct = progress.pct ?? 0
 
+  // Día completo: confeti y vibración una vez por día, al completarlo (si fue en otra pestaña, al volver a Hoy).
+  const ringRef = useRef<HTMLDivElement>(null)
+  const [cheer, setCheer] = useState(false)
+  const complete = !onYesterday && progress.total > 0 && progress.done >= progress.total
+  useEffect(() => {
+    if (onYesterday) return
+    if (!complete) {
+      if (readCheered() === today) writeCheered(null)
+      return
+    }
+    if (readCheered() === today) return
+    writeCheered(today)
+    const go = setTimeout(() => {
+      const r = ringRef.current?.getBoundingClientRect()
+      celebrate(r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : undefined)
+      setCheer(true)
+    }, 180)
+    const stop = setTimeout(() => setCheer(false), 900)
+    return () => {
+      clearTimeout(go)
+      clearTimeout(stop)
+    }
+  }, [complete, today, onYesterday])
+
   /** La reflexión: la de esta noche (o la de anoche, antes de las 7) se escribe; la de ayer ya escrita, se lee. */
   const openNightRow = () => {
     if (onYesterday && nightWritten && reflectionDate(today) !== yesterday) openNight(yesterday)
@@ -124,7 +166,7 @@ export function Today({ data, notify, go, openReview, openNight }: { data: AppDa
 
       <div className="today-top">
         <div className="today-stats">
-          <div className="today-stat">
+          <div className={`today-stat ${cheer ? 'cheer' : ''}`} ref={ringRef}>
             <Ring pct={pct} label={`${pct}% del día hecho`} />
             <div>
               <b>{pct}%</b>

@@ -867,3 +867,9 @@ html[data-nav='left']::view-transition-new(mentax-screen) { animation-name: tab-
 
 /* Hoy · ver el día de ayer para marcar lo olvidado */
 .seg.day-switch { width: 168px; margin-top: -4px; margin-bottom: 4px; }
+
+/* Día completo: confeti encima de todo, sin tapar toques; el anillo da un saltito */
+.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 90; }
+.today-stat.cheer .progress-ring { animation: cheer 650ms var(--ease-out); }
+@keyframes cheer { 0% { transform: scale(1); } 35% { transform: scale(1.14); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .today-stat.cheer .progress-ring { animation: none; } }
