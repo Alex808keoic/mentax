@@ -241,7 +241,17 @@ export function parseAIRequest(raw: unknown): AIRequestBody | null {
 
 // ── Limpieza de lo que devuelve el modelo ───────────────
 
-const text = (v: unknown, max: number): string => (typeof v === 'string' ? v.replace(/\s+\n/g, '\n').trim().slice(0, max) : '')
+/** Texto limpio de como mucho `max` caracteres; si hay que cortar, por el final de una frase, no a media palabra. */
+export const text = (v: unknown, max: number): string => {
+  if (typeof v !== 'string') return ''
+  const t = v.replace(/\s+\n/g, '\n').trim()
+  if (t.length <= max) return t
+  const cut = t.slice(0, max)
+  const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '), cut.lastIndexOf('.\n'))
+  if (end >= max * 0.6) return cut.slice(0, end + 1)
+  const space = cut.lastIndexOf(' ')
+  return `${cut.slice(0, space > max * 0.6 ? space : max - 1).trimEnd()}…`
+}
 const optional = (v: unknown, max: number): string | null => {
   const t = text(v, max)
   return t ? t : null

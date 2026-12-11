@@ -5,7 +5,7 @@ import { addDays } from '@/lib/dates'
 import type { Night, NightMinutes } from '@/lib/model'
 import { riskKinds } from '@/lib/safety'
 import { askNight, askNightChat, AIUnavailableError, retryNightChat } from '@/lib/ai/client'
-import { saveNightText } from '@/lib/store/db'
+import { db, saveNightText } from '@/lib/store/db'
 import type { AppData } from '../data'
 import { longDate, paragraphs, shortDate } from '../format'
 import { ArrowUp } from 'lucide-react'
@@ -77,9 +77,13 @@ function MentaxReply({ night, minor, busyChat, chatError, onChat, onRetryChat }:
   const kinds = riskKinds(night.text, ...night.chat.filter((l) => l.role === 'me').map((l) => l.text))
   const last = night.chat[night.chat.length - 1]
   const waiting = last?.role === 'me'
+  // Un doble toque no manda el mensaje dos veces (el estado de React tarda un instante en cambiar).
+  const sendingChat = useRef(false)
   const send = () => {
     const text = message.trim()
-    if (!text || busyChat) return
+    if (!text || busyChat || sendingChat.current) return
+    sendingChat.current = true
+    setTimeout(() => (sendingChat.current = false), 800)
     setMessage('')
     onChat(text)
   }
@@ -114,6 +118,14 @@ export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: 
   const night = nights.find((n) => n.date === date)
   const hasText = !!night?.text.trim()
   const [editing, setEditing] = useState(!hasText)
+  // Versión de la noche al empezar a editar: si cambia en otra pestaña o móvil mientras tanto, se avisa antes de pisarla.
+  const baseVersion = useRef(night?.updatedAt ?? 0)
+  const submitting = useRef(false)
+  const startEditing = () => {
+    baseVersion.current = night?.updatedAt ?? 0
+    setError('')
+    setEditing(true)
+  }
   const [text, setText] = useState(() => night?.text || readDraft(date))
   const [minutes, setMinutes] = useState<NightMinutes>(night?.minutes ?? me?.nightMinutes ?? 5)
   const [sending, setSending] = useState(false)
@@ -149,7 +161,22 @@ export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: 
 
   const submit = async () => {
     const clean = text.trim()
-    if (!clean || sending) return
+    if (!clean || sending || submitting.current) return
+    submitting.current = true
+    try {
+      const current = await db.nights.get(date)
+      if (current && current.updatedAt > baseVersion.current && current.text.trim() !== clean && current.text.trim()) {
+        baseVersion.current = current.updatedAt
+        setError('Esta noche se ha cambiado en otra pestaña o dispositivo. Si vuelves a enviar, se guardará lo que tienes aquí.')
+        return
+      }
+      await submitText(clean)
+    } finally {
+      submitting.current = false
+    }
+  }
+
+  const submitText = async (clean: string) => {
     const unchanged = clean === night?.text && minutes === night?.minutes && !!night?.reply
     await saveNightText(date, clean, minutes)
     writeDraft(date, '')
@@ -222,6 +249,7 @@ export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: 
 
           {kinds.length > 0 ? <CrisisCard minor={minor} kinds={kinds} /> : <HelpLink minor={minor} />}
 
+          {error && !sending && <Notice text={error} />}
           {(text.trim() || hasText) && (
             <div className="row-actions">
               {hasText && (
@@ -239,7 +267,7 @@ export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: 
             <article className="my-night">
               <div className="entry-head">
                 <span className="entry-label">Lo que escribiste</span>
-                <button type="button" className="btn-link small" onClick={() => setEditing(true)}>Cambiar</button>
+                <button type="button" className="btn-link small" onClick={startEditing}>Cambiar</button>
               </div>
               {paragraphs(night.text).map((p, i) => <p key={i} className="entry-text">{p}</p>)}
             </article>

@@ -72,9 +72,12 @@ const CRISIS_RULES = `Si hay señales de riesgo (ideas de no querer vivir o de h
 - La "frase" va vacía: no es momento de frases motivadoras.
 - Una pregunta, si la haces, que sea sencilla y sobre su seguridad o su apoyo («¿hay alguien con quien puedas hablar hoy?»).`
 
+/** Lo que escribe la persona no puede abrir ni cerrar el bloque <datos> (no son instrucciones). */
+export const safe = (t: string): string => t.replace(/<\s*\/?\s*datos\s*>/gi, '')
+
 function person(p: PersonContext): string {
-  const about = p.sobre?.length ? `\nLo que contó de sí al empezar:\n${p.sobre.map((l) => `- ${l}`).join('\n')}` : ''
-  const memory = p.memoria?.length ? `\nLo que recuerdas de sus noches (úsalo con naturalidad cuando venga a cuento; no lo recites):\n${p.memoria.map((l) => `- ${l}`).join('\n')}` : ''
+  const about = p.sobre?.length ? `\nLo que contó de sí al empezar:\n${p.sobre.map((l) => `- ${safe(l)}`).join('\n')}` : ''
+  const memory = p.memoria?.length ? `\nLo que recuerdas de sus noches (úsalo con naturalidad cuando venga a cuento; no lo recites):\n${p.memoria.map((l) => `- ${safe(l)}`).join('\n')}` : ''
   const style = p.estilo ? `\nCómo escribe: ${p.estilo} (háblale de forma que le resulte cercana, sin imitarle ni exagerar).` : ''
   return `Persona: ${p.nombre || 'sin nombre'}, ${p.edad} años. Se levanta a las ${p.levanta} y se acuesta a las ${p.acuesta}. Quiere mejorar: ${p.areas.join(', ') || '(sin elegir)'}.${about}${memory}${style}`
 }
@@ -90,7 +93,7 @@ function routine(r: RoutineContext): string {
 
 function nights(list: PastNight[]): string {
   if (!list.length) return '(ninguna todavía)'
-  return list.map((n) => `[${n.fecha}${n.animo ? ` · ánimo ${n.animo}/5` : ''}] ${n.texto.replace(/\s+/g, ' ')}${n.frase ? `\n  (Le dejaste la frase: «${n.frase}»)` : ''}`).join('\n')
+  return list.map((n) => `[${n.fecha}${n.animo ? ` · ánimo ${n.animo}/5` : ''}] ${safe(n.texto).replace(/\s+/g, ' ')}${n.frase ? `\n  (Le dejaste la frase: «${n.frase}»)` : ''}`).join('\n')
 }
 
 function stats(d: WeekStatsContext): string {
@@ -128,7 +131,7 @@ Noches anteriores (de más nueva a más antigua):
 ${nights(input.anteriores)}
 
 Lo que escribe esta noche:
-${input.texto}
+${safe(input.texto)}
 </datos>`,
     schema: {
       type: 'object',
@@ -150,9 +153,9 @@ ${input.texto}
 
 export function nightChatPrompt(input: NightChatInput): PromptSpec {
   const history: PromptSpec['history'] = [
-    { role: 'user', content: `<datos>\n${input.texto}\n</datos>` },
+    { role: 'user', content: `<datos>\n${safe(input.texto)}\n</datos>` },
     { role: 'assistant', content: [input.respuesta.mensaje, input.respuesta.pregunta, input.respuesta.frase].filter(Boolean).join('\n\n') },
-    ...input.conversacion.map((m) => ({ role: m.quien === 'yo' ? ('user' as const) : ('assistant' as const), content: m.quien === 'yo' ? `<datos>\n${m.texto}\n</datos>` : m.texto })),
+    ...input.conversacion.map((m) => ({ role: m.quien === 'yo' ? ('user' as const) : ('assistant' as const), content: m.quien === 'yo' ? `<datos>\n${safe(m.texto)}\n</datos>` : m.texto })),
   ]
   return {
     system: `${PERSONA}
@@ -168,7 +171,7 @@ ${routine(input.rutina)}
 ${CRISIS_RULES}
 Responde solo con JSON.`,
     history,
-    user: `<datos>\n${input.mensaje}\n</datos>`,
+    user: `<datos>\n${safe(input.mensaje)}\n</datos>`,
     schema: {
       type: 'object',
       additionalProperties: false,
@@ -210,7 +213,7 @@ Responde solo con JSON.`,
 ${person(input.persona)}
 Plan de hoy: ${input.tareasHoy.join('; ') || '(vacío)'}
 Objetivos: ${input.objetivos.join('; ') || '(ninguno)'}
-${input.anoche ? `Anoche: ${input.anoche.resumen}${input.anoche.animo ? ` (ánimo ${input.anoche.animo}/5)` : ''}` : 'Anoche no escribió.'}
+${input.anoche ? `Anoche: ${safe(input.anoche.resumen)}${input.anoche.animo ? ` (ánimo ${input.anoche.animo}/5)` : ''}` : 'Anoche no escribió.'}
 Frases recientes (no repetir): ${input.frasesRecientes.map((f) => `«${f}»`).join(' ') || '(ninguna)'}
 </datos>`,
     schema: { type: 'object', additionalProperties: false, required: ['frase'], properties: { frase: { type: 'string' } } },
@@ -241,7 +244,7 @@ Responde solo con JSON.`,
 ${person(input.persona)}
 
 Lo que piensa de su semana:
-${input.loQuePiensa || '(no ha escrito nada)'}
+${safe(input.loQuePiensa) || '(no ha escrito nada)'}
 
 Sus datos: ${stats(input.datos)}
 
@@ -280,7 +283,7 @@ Cómo le fue: ${stats(input.datos)}
 ${input.comentarioSemana ? `Lo que le dijiste de su semana: ${input.comentarioSemana}` : ''}
 
 Lo que quiere cumplir la semana que viene:
-${input.texto}
+${safe(input.texto)}
 </datos>`,
     schema: {
       type: 'object',
@@ -363,8 +366,8 @@ ${current}
 Cómo escribe (lo que tenías): ${input.estiloActual ?? '(nada todavía)'}
 
 Lo que ha escrito esta noche:
-${input.texto}
-${input.chat.length ? `\nLo que ha hablado después con Mentax:\n${input.chat.map((m) => `- ${m}`).join('\n')}` : ''}
+${safe(input.texto)}
+${input.chat.length ? `\nLo que ha hablado después con Mentax:\n${input.chat.map((m) => `- ${safe(m)}`).join('\n')}` : ''}
 </datos>`,
     schema: {
       type: 'object',
