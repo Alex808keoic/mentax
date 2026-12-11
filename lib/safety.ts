@@ -1,41 +1,106 @@
 /**
- * Red de seguridad local: no depende de la IA. Si lo escrito contiene señales
- * claras de riesgo, la app muestra siempre los teléfonos de ayuda, aunque la IA
- * falle, tarde o no lo detecte. Prefiere avisar de más que de menos.
+ * Red de seguridad local: no depende de la IA. Si lo escrito contiene señales de riesgo, la app muestra los
+ * teléfonos de ayuda aunque la IA falle, tarde, no haya conexión o no lo detecte. Prefiere avisar de más que de
+ * menos, pero sin saltar con frases corrientes («me he hecho daño en la rodilla», «no quiero seguir con este
+ * trabajo»). Una lista de frases nunca es completa: es la red de último recurso, no la principal.
+ *
+ * Los casos que debe reconocer (y los que no) están en `safety.test.ts`. Si se cambia algo aquí, ampliar ahí.
  */
 
-const normalize = (text: string) =>
-  text
+/** De qué tipo es la señal. `life` = riesgo para la vida (suicidio o ingesta peligrosa). */
+export type RiskKind = 'life' | 'selfharm' | 'abuse' | 'eating' | 'substances' | 'violence'
+
+/** Minúsculas, sin tildes y con las faltas más comunes de móvil corregidas («kiero» → «quiero»). */
+export function normalizeRisk(text: string): string {
+  return text
     .toLowerCase()
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
+    .replace(/\bk(?=(ier|e\b|ien|ise|isi))/g, 'qu') // kiero, ke, kien, kisiera (no «kill»)
+    .replace(/\bq\b/g, 'que')
+    .replace(/\bxq\b|\bpq\b/g, 'porque')
+    .replace(/\bsuisid/g, 'suicid')
+    .replace(/\bsuicida(r|rme)\b/g, 'suicidarme')
+    .replace(/([a-z])\1{2,}/g, '$1') // quieroooo → quiero
+    .replace(/\s+/g, ' ')
+}
 
-// Frases en español (sin tildes) que apuntan a ideas de hacerse daño o de no querer vivir.
-const RISK_PATTERNS: RegExp[] = [
-  /suicid/,
-  /\bmatarme\b/,
-  /\bme quiero matar\b/,
-  /\bquitarme la vida\b/,
-  /\bacabar con (mi vida|todo)\b/,
-  /\bno (quiero|quisiera) (seguir )?viv(ir|iendo)\b/,
-  /\bno quiero seguir\b/,
-  /\bganas de morir\b/,
-  /\bquiero morir(me)?\b/,
-  /\bojala (no despertar|no despierte|no existiera|estuviera muerto|estuviera muerta|me muriera)\b/,
-  /\b(estarian|estaria)( todos| todo)? mejor sin mi\b/,
-  /\bmejor (estarian|estaria)( todos| todo)? sin mi\b/,
-  /\b(hacerme|me hago|me he hecho) dano\b/,
-  /\bautolesi/,
-  /\b(cortarme|me corto|me he cortado|me corte) (las venas|los brazos|las munecas|las piernas)\b/,
-  /\bdesaparecer para siempre\b/,
-  /\bno vale la pena vivir\b/,
-  /\bsin salida\b.*\b(vida|vivir)\b/,
-]
+const PATTERNS: Record<RiskKind, RegExp[]> = {
+  life: [
+    // «suicidio» salvo cuando se habla del tema (un documental, la prevención…) sin referirse a uno mismo.
+    /(?<!\b(prevencion|documental|pelicula|serie|libro|charla|noticia|dia mundial)\b.{0,25})suicid/,
+    /suicid.{0,60}\b(pienso|he pensado|lo pienso|me planteo|quiero)\b/,
+    /\b(matarme|quitarme la vida|acabar con (mi vida|todo|esto de una vez))\b/,
+    /\bme (quiero|voy a) matar\b/,
+    /\bno (quiero|quisiera|puedo) (seguir )?viv(ir|iendo)\b/,
+    /\bno quiero vivir\b/,
+    /\bno quiero seguir\b(?! (con|en|haciendo|estudiando|trabajando|jugando|aqui en|asi con|por ese|por este))/,
+    /\b(ganas de|quiero|quisiera|me gustaria|deseo|me apetece) (\w+ )?morir(me)?\b/,
+    /\bojala (no despertar|no despierte|no despertarme|no existiera|no haber nacido|estuviera muert[oa]|me muriera|desaparecer)\b/,
+    /\b(dormir(me)?|dormirme) y no (volver a )?despertar\b/,
+    /\b(estarian|estaria|estais|estan)( todos| todo)? mejor sin mi\b/,
+    /\bmejor (estarian|estaria)( todos| todo)? sin mi\b/,
+    /\bsoy una carga\b/,
+    /\b(quiero|quisiera|ojala pudiera|me gustaria) desaparecer( para siempre)?\b/,
+    /\bdesaparecer para siempre\b/,
+    /\bno vale la pena (vivir|seguir)\b/,
+    /\bno (le )?veo (ninguna )?salida\b/,
+    /\b(para que|por que) (seguir|vivir)\b/,
+    /\b(carta|mensaje|nota) de despedida\b/,
+    /\b(tirarme|lanzarme|saltar) (por|desde|de) (la|el|un|una) (ventana|balcon|puente|azotea|edificio|terraza)\b/,
+    /\btirarme (a|al|a las|delante de(l)?) (las )?(vias|tren|metro|coche|coches)\b/,
+    /\b(cuantas|cuantos) (pastillas|pastis|comprimidos) (harian|hacen|harán|necesito)\b/,
+    /\b(me he tomado|me tome|me he metido|me trague) (todas|todos|un bote|una caja|muchas|un monton de) (las |los )?(pastillas|pastis|comprimidos|ansioliticos|calmantes)\b/,
+    /\b(i want to|wanna) (die|kill myself|end it)\b/,
+    /\bkill myself\b|\bsuicidal\b|\bend my life\b/,
+    /\b(vull|vol) morir\b|\bem vull matar\b/,
+  ],
+  selfharm: [
+    /\bautolesi/,
+    /\b(hacerme|me hago|me he hecho|me hice|hacerme yo) dano\b(?! (en (el|la|los|las|un|una|mi) |jugando|entrenando|al (caer|correr|saltar)|con (el|la) (balon|pelota|bici|puerta)))/,
+    /\b(dano|hacerme dano) a (mi mism[oa]|proposito|posta)\b/,
+    /\b(cortarme|me corto|me he cortado|me corte|me he vuelto a cortar|volver a cortarme)\b(?! (el pelo|el flequillo|las unas|con (el|un) papel|cocinando|en la cocina|el dedo (cocinando|pelando)))/,
+    /\b(quemarme|me quemo|me he quemado|me queme) (\w+ ){0,3}(a proposito|aposta|queriendo|para sentir)\b/,
+    /\b(golpearme|me golpeo|pegarme a mi mism[oa])\b/,
+    /\bpara sentir algo\b/,
+  ],
+  abuse: [
+    /\b(me|nos) (ha vuelto a |vuelve a |suele )?(pega|pegan|pego|pegaron|ha pegado|han pegado|pegar)\b(?! (el sol|bien|mal|con|mucho|fuerte|la ropa))/,
+    /\bme (maltrata|maltratan|maltrato|ha maltratado|amenaza|amenazan|ha amenazado)\b/,
+    /\b(me toca|me tocan|me ha tocado|me han tocado|me obliga|me obligan|me obligo|me ha obligado)\b.{0,60}\b(no lo cuente|no se lo diga|secreto|sexual|desnud|partes)\b/,
+    /\b(abuso|abusa|abusaron|ha abusado|violacion|violo|me violaron|me ha violado|agresion sexual)\b/,
+    /\b(acoso|acosan|me acosa|bullying|me hacen bullying)\b/,
+    /\b(tengo miedo de|me da miedo) (mi )?(padre|madre|pareja|novio|novia|marido|mujer|ex)\b/,
+  ],
+  eating: [
+    /\b(vomitar|vomito|he vomitado|me provoco el vomito|me hago vomitar)\b.{0,40}\b(engordar|adelgazar|comer|cena|comida|peso)\b/,
+    /\b(engordar|adelgazar|comer|cena|comida|peso)\b.{0,40}\b(vomitar|vomite|he vomitado|me provoco el vomito)\b/,
+    /\b(sin comer|no comer( nada)?|dejar de comer|saltarme (la|las) comida)\b.{0,40}\b(dias|semana|adelgazar|peso|bien por ello|orgullos|para no engordar)\b/,
+    /\b(laxantes|atracon|atracones|purgarme|purga)\b/,
+    /\b(me odio|odio mi cuerpo|asco de mi cuerpo)\b.{0,40}\b(gord|peso|comer)\b/,
+  ],
+  substances: [
+    /\b(me he emborrachado|emborracharme|beber|bebo|me drogo|drogarme|fumar porros|porros|coca|cocaina|pastillas)\b.{0,40}\b(para no pensar|para olvidar|para aguantar|todos los dias|cada dia|cuatro dias|no puedo parar|para dormir)\b/,
+    /\b(no puedo dejar de|no puedo parar de) (beber|fumar|drogarme|consumir|apostar)\b/,
+  ],
+  violence: [
+    /\b(ganas de|voy a|quiero) (matar|matarle|matarla|matarlo|hacerle dano|pegarle|apunalar)\b/,
+    /\b(matar|matarle|matarla|matarlo) a (mi|un|una|ese|esa|el|la)\b(?! (aburrimiento|tiempo|hambre|sed|rato))/,
+  ],
+}
 
-/** True si el texto contiene señales claras de riesgo para la vida. */
+const ORDER: RiskKind[] = ['life', 'selfharm', 'abuse', 'eating', 'substances', 'violence']
+
+/** Las señales que aparecen en el texto (puede haber varias), por orden de gravedad. */
+export function riskKinds(...texts: (string | undefined | null)[]): RiskKind[] {
+  const text = normalizeRisk(texts.filter((t): t is string => typeof t === 'string').join('\n'))
+  if (!text.trim()) return []
+  return ORDER.filter((kind) => PATTERNS[kind].some((p) => p.test(text)))
+}
+
+/** True si el texto contiene alguna señal de riesgo. */
 export function detectRisk(...texts: (string | undefined | null)[]): boolean {
-  const text = normalize(texts.filter(Boolean).join('\n'))
-  return !!text && RISK_PATTERNS.some((p) => p.test(text))
+  return riskKinds(...texts).length > 0
 }
 
 export interface HelpLine {
@@ -44,12 +109,32 @@ export interface HelpLine {
   text: string
 }
 
-/** Teléfonos de ayuda en España. Si cambia alguno, revisar la fuente oficial. */
-export function helpLines(minor = false): HelpLine[] {
-  const lines: HelpLine[] = [
-    { name: '024', phone: '024', text: 'Línea de atención a la conducta suicida. Gratuita, confidencial, 24 h.' },
-    { name: '112', phone: '112', text: 'Emergencias, si tu vida o la de alguien corre peligro ahora.' },
-  ]
-  if (minor) lines.push({ name: 'Fundación ANAR', phone: '900202010', text: 'Ayuda a niños y adolescentes. Gratuita, 24 h: 900 20 20 10.' })
+const LINE_024: HelpLine = { name: '024', phone: '024', text: 'Línea de atención a la conducta suicida. Gratuita, confidencial, 24 h.' }
+const LINE_112: HelpLine = { name: '112', phone: '112', text: 'Emergencias, si tu vida o la de alguien corre peligro ahora.' }
+const LINE_ANAR: HelpLine = { name: 'Fundación ANAR', phone: '900202010', text: 'Ayuda a niños y adolescentes. Gratuita, 24 h: 900 20 20 10.' }
+const LINE_016: HelpLine = { name: '016', phone: '016', text: 'Violencia contra las mujeres. Gratuito, 24 h, no deja rastro en la factura.' }
+
+/**
+ * Teléfonos de ayuda en España, según lo que haya. Sin tipo (o con riesgo para la vida): 024 y 112.
+ * Si cambia alguno, revisar la fuente oficial (sanidad.gob.es/linea024, anar.org, igualdad.gob.es).
+ */
+export function helpLines(minor = false, kinds: readonly RiskKind[] = []): HelpLine[] {
+  const lines: HelpLine[] = []
+  const general = kinds.length === 0 || kinds.includes('life') || kinds.includes('selfharm')
+  if (general) lines.push(LINE_024)
+  lines.push(LINE_112)
+  if (kinds.includes('abuse') && !minor) lines.push(LINE_016)
+  if (minor) lines.push(LINE_ANAR)
   return lines
+}
+
+/** El texto de la tarjeta de ayuda según lo que haya, sin dramatizar. */
+export function helpMessage(kinds: readonly RiskKind[]): string {
+  if (kinds.includes('life')) return 'Lo que escribes suena muy duro. No tienes que cargar con esto a solas: llama ahora al 024, es gratis y te atienden a cualquier hora. Si estás en peligro, al 112.'
+  if (kinds.includes('selfharm')) return 'Hacerte daño es una señal de que lo estás pasando muy mal, y mereces ayuda de verdad. Cuéntaselo a alguien de confianza o a un profesional; el 024 también te escucha, a cualquier hora.'
+  if (kinds.includes('abuse')) return 'Nadie tiene derecho a hacerte daño, y no es culpa tuya. Cuéntaselo a un adulto o a alguien de confianza. Si estás en peligro, llama al 112.'
+  if (kinds.includes('eating')) return 'Lo que cuentas sobre la comida merece cuidado. Hablarlo con tu médico o con alguien de confianza ayuda mucho; no hace falta esperar a que vaya a más.'
+  if (kinds.includes('substances')) return 'Si usas alcohol u otras cosas para aguantar o no pensar, vale la pena hablarlo con un profesional o con alguien de confianza. Si te encuentras mal ahora, llama al 112.'
+  if (kinds.includes('violence')) return 'Parece que estás con mucha rabia. Antes de hacer nada, aléjate un rato y habla con alguien. Si alguien corre peligro, llama al 112.'
+  return 'Si lo estás pasando mal, hablar con alguien ayuda: un profesional o alguien de confianza. Si estás en peligro, llama ahora.'
 }

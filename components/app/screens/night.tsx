@@ -3,13 +3,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { addDays } from '@/lib/dates'
 import type { Night, NightMinutes } from '@/lib/model'
-import { detectRisk } from '@/lib/safety'
+import { riskKinds } from '@/lib/safety'
 import { askNight, askNightChat, AIUnavailableError, retryNightChat } from '@/lib/ai/client'
 import { saveNightText } from '@/lib/store/db'
 import type { AppData } from '../data'
 import { longDate, paragraphs, shortDate } from '../format'
 import { ArrowUp } from 'lucide-react'
-import { AppHeader, Chevron, CrisisCard, MentaxHead, Notice, Section, type Tab } from '../ui'
+import { AppHeader, Chevron, CrisisCard, HelpHint, HelpLink, MentaxHead, Notice, Section, type Tab } from '../ui'
 
 const MINUTE_OPTIONS: { value: NightMinutes; label: string }[] = [
   { value: 2, label: '2 min' },
@@ -74,7 +74,7 @@ function useWritingTimer(minutes: NightMinutes, started: boolean) {
 function MentaxReply({ night, minor, busyChat, chatError, onChat, onRetryChat }: { night: Night; minor: boolean; busyChat: boolean; chatError: string; onChat: (text: string) => void; onRetryChat: () => void }) {
   const reply = night.reply!
   const [message, setMessage] = useState('')
-  const risk = detectRisk(night.text, ...night.chat.filter((l) => l.role === 'me').map((l) => l.text))
+  const kinds = riskKinds(night.text, ...night.chat.filter((l) => l.role === 'me').map((l) => l.text))
   const last = night.chat[night.chat.length - 1]
   const waiting = last?.role === 'me'
   const send = () => {
@@ -85,7 +85,7 @@ function MentaxReply({ night, minor, busyChat, chatError, onChat, onRetryChat }:
   }
   return (
     <>
-      {(risk || reply.ayuda) && <CrisisCard minor={minor} message={reply.ayuda} />}
+      {(kinds.length > 0 || reply.ayuda) && <CrisisCard minor={minor} message={reply.ayuda} kinds={kinds} />}
       <article className="reply">
         <MentaxHead />
         {paragraphs(reply.mensaje).map((p, i) => <p key={i}>{p}</p>)}
@@ -96,6 +96,7 @@ function MentaxReply({ night, minor, busyChat, chatError, onChat, onRetryChat }:
         <p className="reply-phrase">{reply.frase}</p>
         {busyChat && <p className="chat-line mentax typing" aria-label="Mentax está escribiendo"><i /><i /><i /></p>}
         {chatError && <Notice text={chatError} action={waiting ? 'Reintentar' : undefined} onAction={onRetryChat} />}
+        {chatError && <HelpHint />}
         <div className="reply-input">
           <input aria-label="Responder a Mentax" placeholder={reply.pregunta && night.chat.length === 0 ? 'Contéstale…' : 'Responder…'} value={message} onChange={(e) => setMessage(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && send()} maxLength={1500} disabled={busyChat} />
           <button type="button" onClick={send} disabled={!message.trim() || busyChat} aria-label="Enviar">
@@ -121,7 +122,7 @@ export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: 
   const [chatError, setChatError] = useState('')
   const left = useWritingTimer(minutes, editing && text.trim().length > 0)
   const minor = (me?.age ?? 18) < 18
-  const risk = detectRisk(text)
+  const kinds = riskKinds(text)
 
   // Si cambia de día con la pantalla abierta, empieza en blanco.
   const shownDate = useRef(date)
@@ -219,7 +220,7 @@ export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: 
             </div>
           </div>
 
-          {risk && <CrisisCard minor={minor} />}
+          {kinds.length > 0 ? <CrisisCard minor={minor} kinds={kinds} /> : <HelpLink minor={minor} />}
 
           {(text.trim() || hasText) && (
             <div className="row-actions">
@@ -254,8 +255,10 @@ export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: 
 
             {!sending && !night.reply && (
               <>
-                {detectRisk(night.text) && <CrisisCard minor={minor} />}
+                {riskKinds(night.text).length > 0 && <CrisisCard minor={minor} kinds={riskKinds(night.text)} />}
                 <Notice text={error || 'Guardado. Cuando quieras, Mentax te contesta.'} action={error ? 'Reintentar' : 'Pedir respuesta'} onAction={() => void ask()} />
+                {/* Sin respuesta de Mentax, el 024 a mano aunque la red local no haya reconocido nada. */}
+                {riskKinds(night.text).length === 0 && <HelpHint />}
               </>
             )}
           </>
@@ -293,7 +296,7 @@ export function PastNight({ night, minor }: { night: Night; minor: boolean }) {
       </article>
       {night.reply ? (
         <>
-          {(night.reply.ayuda || detectRisk(night.text)) && <CrisisCard minor={minor} message={night.reply.ayuda} />}
+          {(night.reply.ayuda || riskKinds(night.text).length > 0) && <CrisisCard minor={minor} message={night.reply.ayuda} kinds={riskKinds(night.text)} />}
           <article className="reply">
             <MentaxHead />
             {paragraphs(night.reply.mensaje).map((p, i) => <p key={i}>{p}</p>)}

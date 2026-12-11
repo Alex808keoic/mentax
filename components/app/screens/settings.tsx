@@ -18,7 +18,7 @@ import { useBackLayer } from '@/lib/navigation/use-back'
 import { dayKey } from '@/lib/dates'
 import { DEFAULT_THEME, readTheme, setTheme, THEME_LABEL, THEMES, type Theme } from '@/lib/theme'
 import { dayMonthOf } from '../format'
-import { Check, Chevron, Layer, Section } from '../ui'
+import { Check, Chevron, HelpLink, Layer, Section } from '../ui'
 
 export type SettingsView = 'root' | 'profile' | 'about' | 'cloud' | 'legacy'
 type View = SettingsView
@@ -339,6 +339,9 @@ export function SettingsScreen({ me, notify, onClose, initialView = 'root' }: { 
   }
   const toRoot = () => setView('root')
   useBackLayer(view !== 'root', toRoot)
+  // Que diga la verdad: con la copia en la nube, lo que escribes también se guarda en tu cuenta.
+  const inCloud = eco.account.status === 'signedIn' && eco.cloud.enabled
+  const dataFoot = `${inCloud ? 'Se guarda en este móvil y en tu copia en la nube (tu cuenta de Google, servidor en la UE).' : 'Se guarda solo en este móvil.'} Para contestarte, lo que escribes se envía al servicio de IA; a AXIS solo van números, nunca tus textos.`
 
   const download = async () => {
     downloadText(`mentax-${dayKey()}.json`, await exportAll())
@@ -386,6 +389,10 @@ export function SettingsScreen({ me, notify, onClose, initialView = 'root' }: { 
 
             {isStudent(me.occupation) && <StudyRegionSection />}
 
+            <Section title="Ayuda">
+              <HelpLink minor={me.age < 18} />
+            </Section>
+
             <Section title="Apariencia" foot={theme === 'auto' ? 'Clara u oscura según tengas el móvil.' : theme === 'light' ? 'Siempre en blanco.' : 'Siempre en oscuro.'}>
               <div className="seg" role="radiogroup" aria-label="Apariencia">
                 {THEMES.map((t) => (
@@ -394,7 +401,7 @@ export function SettingsScreen({ me, notify, onClose, initialView = 'root' }: { 
               </div>
             </Section>
 
-            <Section title="Tus datos" foot="Todo se guarda en este móvil. Lo que escribes solo sale de aquí para que Mentax te conteste y no se guarda en ningún servidor.">
+            <Section title="Tus datos" foot={dataFoot}>
               <div className="list with-lead">
                 <button type="button" className="row" onClick={() => void download()}>
                   <span className="row-lead"><Download {...ICON} /></span>

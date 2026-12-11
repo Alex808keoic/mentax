@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { BookOpen, ChevronLeft, ChevronRight, Flame as FlameIcon, Moon, Sun, Target, User } from 'lucide-react'
-import { helpLines } from '@/lib/safety'
+import { helpLines, helpMessage, type RiskKind } from '@/lib/safety'
 
 export type Tab = 'today' | 'night' | 'goals' | 'study' | 'me'
 export const TABS: readonly Tab[] = ['today', 'night', 'goals', 'study', 'me']
@@ -195,19 +195,47 @@ export function MentaxHead({ label = 'Mentax' }: { label?: string }) {
   )
 }
 
-/** Teléfonos de ayuda en España (024, 112 y, si es menor, ANAR). No depende de la IA. */
-export function CrisisCard({ minor, message }: { minor: boolean; message?: string | null }) {
-  const lines = helpLines(minor)
+/**
+ * Teléfonos de ayuda en España según lo que haya (024 y 112; 016 si hay abuso; ANAR si es menor). No depende
+ * de la IA: `kinds` sale de la red local (`riskKinds`); `message`, si lo hay, es el de la IA.
+ */
+export function CrisisCard({ minor, message, kinds = [] }: { minor: boolean; message?: string | null; kinds?: readonly RiskKind[] }) {
+  const lines = helpLines(minor, kinds)
   return (
     <section className="crisis-card" role="note" aria-label="Ayuda">
-      <b>No tienes que pasar por esto solo</b>
-      <p>{message || 'Lo que escribes suena muy duro. Hablar con alguien ayuda: un profesional, o alguien de confianza. Si estás en peligro, llama ahora.'}</p>
+      <b>No tienes que pasar por esto a solas</b>
+      <p>{message || helpMessage(kinds)}</p>
       {lines.map((l) => (
         <a key={l.phone} className="crisis-line" href={`tel:${l.phone}`}>
           <span><em>{l.name}</em><small>{l.text}</small></span>
         </a>
       ))}
     </section>
+  )
+}
+
+/**
+ * Una línea discreta de ayuda que se ve siempre que Mentax no puede contestar (sin IA, sin conexión…): así,
+ * aunque la red local no reconozca lo escrito, el 024 está a mano.
+ */
+export function HelpHint() {
+  return (
+    <p className="help-hint">
+      Si lo estás pasando muy mal, no esperes a Mentax: el <a href="tel:024">024</a> te atiende gratis a cualquier hora, y si estás en peligro, el <a href="tel:112">112</a>.
+    </p>
+  )
+}
+
+/** Acceso a la ayuda que no depende de detectar nada: se abre al tocarlo. */
+export function HelpLink({ minor }: { minor: boolean }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="help-link">
+      <button type="button" className="btn-link small" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        {open ? 'Ocultar' : '¿Lo estás pasando mal? Ayuda ahora'}
+      </button>
+      {open && <CrisisCard minor={minor} message="Si algo te pesa demasiado, hablarlo ayuda: alguien de confianza, un profesional o estas líneas gratuitas." />}
+    </div>
   )
 }
 
