@@ -315,7 +315,9 @@ export async function refreshInsights(today: DayKey = dayKey()): Promise<Insight
   })
   const insights: Insights = { virtudes: result.virtudes, mejorar: result.mejorar, patrones: result.patrones, nights: written.length, updatedAt: Date.now() }
   await saveInsights(insights)
-  await setDirectness(result.directo)
+  // Si hace poco Mentax recomendó ayuda, no se endurece el tono aunque la IA lo proponga (auditoría 2026-12, M-3).
+  const recentHelp = written.some((n) => n.reply?.ayuda && n.date >= addDays(today, -14))
+  await setDirectness(recentHelp ? Math.min(result.directo, me.directness) : result.directo)
   return insights
 }
 

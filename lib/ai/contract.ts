@@ -297,7 +297,8 @@ export function cleanCookie(raw: unknown): CookieResult | null {
   const frase = unquote(text(raw.frase, 160))
   // Corta y sencilla: si se alarga, mejor la frase de reserva.
   const words = frase.split(/\s+/).filter(Boolean).length
-  return frase.length >= 8 && words <= 18 ? { frase } : null
+  // El prompt pide 12 palabras; se admite un poco de margen, no el doble.
+  return frase.length >= 8 && words <= 14 ? { frase } : null
 }
 
 export function cleanWeek(raw: unknown): WeekResult | null {
