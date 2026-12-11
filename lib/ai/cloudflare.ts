@@ -1,5 +1,6 @@
 /**
- * Proveedor de IA (endpoint compatible con OpenAI), solo en el servidor.
+ * Proveedores de IA (endpoints compatibles con OpenAI), solo en el servidor. Se usan en cadena: si uno da
+ * límite de uso o falla, se prueba el siguiente (`readAIConfigs`).
  * - Cloudflare Workers AI: `CF_ACCOUNT_ID` + `CF_API_TOKEN`; modelo opcional en `CF_AI_MODEL`.
  * - Groq: `GROQ_API_KEY`; modelo opcional en `GROQ_MODEL`.
  * - Si no, Vercel AI Gateway: en Vercel se autentica solo (OIDC); fuera, con
@@ -21,22 +22,38 @@ export interface AIConfig {
   token: () => Promise<string>
 }
 
-export function readAIConfig(env: Record<string, string | undefined> = process.env): AIConfig | null {
+/**
+ * Los proveedores configurados, en orden: Cloudflare → Groq (gratuitos). AI Gateway solo si no hay ninguno
+ * gratuito (como antes: puede tener coste cuando se acaba su saldo, así que nunca entra como respaldo).
+ */
+export function readAIConfigs(env: Record<string, string | undefined> = process.env): AIConfig[] {
+  const configs: AIConfig[] = []
   const accountId = env.CF_ACCOUNT_ID?.trim()
   const apiToken = env.CF_API_TOKEN?.trim()
-  if (accountId && apiToken) return {
+  if (accountId && apiToken) configs.push({
     provider: 'Cloudflare',
     url: `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/v1/chat/completions`,
     model: env.CF_AI_MODEL?.trim() || CLOUDFLARE_DEFAULT_MODEL,
     token: async () => apiToken,
-  }
+  })
   const groqKey = env.GROQ_API_KEY?.trim()
-  if (groqKey) return {
+  if (groqKey) configs.push({
     provider: 'Groq',
     url: 'https://api.groq.com/openai/v1/chat/completions',
     model: env.GROQ_MODEL?.trim() || GROQ_DEFAULT_MODEL,
     token: async () => groqKey,
-  }
+  })
+  if (configs.length) return configs
+  const gateway = gatewayConfig(env)
+  return gateway ? [gateway] : []
+}
+
+/** El primero de la cadena, o null si no hay IA. */
+export function readAIConfig(env: Record<string, string | undefined> = process.env): AIConfig | null {
+  return readAIConfigs(env)[0] ?? null
+}
+
+function gatewayConfig(env: Record<string, string | undefined>): AIConfig | null {
   const gatewayKey = env.AI_GATEWAY_API_KEY?.trim()
   if (!gatewayKey && env.VERCEL !== '1') return null
   return {

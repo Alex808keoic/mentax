@@ -146,7 +146,7 @@ export async function askNight(date: DayKey): Promise<NightResult> {
   })
   await saveNightReply(date, { mensaje: result.mensaje, pregunta: result.pregunta, frase: result.frase, animo: result.animo, ayuda: result.ayuda, createdAt: Date.now() })
   if (result.ajuste !== 0) await setDirectness(me.directness + result.ajuste)
-  void rememberNight(date)
+  scheduleMemory(date, 20_000)
   return result
 }
 
@@ -171,7 +171,7 @@ export async function askNightChat(date: DayKey, message: string): Promise<ChatR
   })
   await addNightChat(date, { role: 'mentax', text: result.mensaje })
   if (result.ayuda && !night.reply.ayuda) await saveNightReply(date, { ...night.reply, ayuda: result.ayuda })
-  void rememberNight(date)
+  scheduleMemory(date, 45_000)
   return result
 }
 
@@ -185,6 +185,37 @@ export async function retryNightChat(date: DayKey): Promise<ChatResult> {
 }
 
 // ── La memoria ──────────────────────────────────────────
+
+/**
+ * La memoria no corre justo detrás de la respuesta: así no compite con ella por el límite de uso del proveedor
+ * (auditoría 2026-12, F-IA-1). En el chat se espera a que acabe la conversación; si sales de la app antes, se
+ * apunta en ese momento.
+ */
+const memoryTimers = new Map<DayKey, ReturnType<typeof setTimeout>>()
+let memoryFlushReady = false
+
+function scheduleMemory(date: DayKey, delayMs: number): void {
+  if (typeof window === 'undefined') {
+    void rememberNight(date)
+    return
+  }
+  clearTimeout(memoryTimers.get(date))
+  memoryTimers.set(date, setTimeout(() => {
+    memoryTimers.delete(date)
+    void rememberNight(date)
+  }, delayMs))
+  if (!memoryFlushReady) {
+    memoryFlushReady = true
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'hidden') return
+      for (const [d, timer] of memoryTimers) {
+        clearTimeout(timer)
+        memoryTimers.delete(d)
+        void rememberNight(d)
+      }
+    })
+  }
+}
 
 /**
  * Después de cada noche (y de cada mensaje del chat), Mentax apunta lo importante que has contado. Va en segundo
@@ -387,11 +418,8 @@ export function refinePlan(today: DayKey = dayKey()): Promise<void> {
         30_000,
       )
     try {
-      // Los modelos gratuitos fallan a veces sin motivo: un segundo intento suele salir bien.
-      result = await ask().catch((error) => {
-        if (error instanceof AIUnavailableError && error.code === 'failed' && online()) return ask()
-        throw error
-      })
+      // Sin reintento aquí: el servidor ya prueba el siguiente proveedor si uno falla (no gastar cuota de más).
+      result = await ask()
     } catch (error) {
       // Sin IA configurada no se vuelve a intentar hoy; si falla la conexión, sí, la próxima vez.
       if (error instanceof AIUnavailableError && error.code === 'not-configured') await db.settings.put({ key: PLAN_KEY, value: { date: today } })
