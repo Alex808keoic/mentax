@@ -12,10 +12,10 @@ import { cookieTheme, localPhrase } from '../plan/phrases'
 import { formatHours, type ScreenState } from '../plan/screen'
 import { doneToday, studyTitle, studyToday, whenText, type StudyState } from '../plan/study'
 import { profileLines } from '../plan/profile'
-import { ideasDue, ideasKey, MAX_VISION, mergeIdeas, type GoalIdea } from '../plan/vision'
+import { ideasDue, ideasKey, MAX_VISION, mergeIdeas, normalize, readFits, type GoalIdea, type VisionRead } from '../plan/vision'
 import { applyMemoryUpdate, EMPTY_MEMORY, memoryLines, type MemoryUpdate } from '../plan/memory'
 import { extraFor, linkedTasksOn, withoutCovered, type Links } from '../plan/links'
-import { addNightChat, applyPlanTitles, db, getGoalIdeas, getMe, saveGoalIdeas, getMemory, saveMemory, saveCookie, saveInsights, saveNightReply, setDirectness } from '../store/db'
+import { addNightChat, applyPlanTitles, db, getGoalIdeas, getMe, getVisionRead, saveGoalIdeas, saveVisionRead, getMemory, saveMemory, saveCookie, saveInsights, saveNightReply, setDirectness } from '../store/db'
 import type { AIErrorCode, AIRequestBody, AIResponse, ChatResult, PlanProposal, PlanResult, InsightsContext, NightResult, PastNight, PersonContext, RoutineContext, WeekGoalsResult, WeekResult, WeekStatsContext } from './contract'
 
 export class AIUnavailableError extends Error {
@@ -72,11 +72,12 @@ export function personOf(me: Me): PersonContext {
   return { nombre: me.name, edad: me.age, directo: me.directness, areas: me.areas.map((a) => AREA_LABEL[a]), levanta: me.wake, acuesta: me.sleep, ...(vida ? { vida: clip(vida, MAX_VISION) } : {}), ...(sobre.length ? { sobre } : {}) }
 }
 
-/** La persona con lo que Mentax recuerda de ella y cómo escribe. */
+/** La persona con lo que Mentax recuerda de ella, cómo escribe y lo que vio en la vida que quiere. */
 async function personNow(me: Me): Promise<PersonContext> {
-  const memory = await getMemory()
+  const [memory, read] = await Promise.all([getMemory(), getVisionRead()])
   const memoria = memoryLines(memory)
-  return { ...personOf(me), ...(memoria.length ? { memoria } : {}), ...(memory?.style ? { estilo: memory.style } : {}) }
+  const lectura = readFits(read, me.vision) ? { texto: read.text, valores: read.values, nota: read.note } : undefined
+  return { ...personOf(me), ...(memoria.length ? { memoria } : {}), ...(memory?.style ? { estilo: memory.style } : {}), ...(lectura ? { lectura } : {}) }
 }
 
 async function requireMe(): Promise<Me> {
@@ -284,6 +285,36 @@ export async function askWeek(start: DayKey, selfText: string, stats: WeekStats)
 export async function askWeekGoals(start: DayKey, text: string, stats: WeekStats, comment?: string): Promise<WeekGoalsResult> {
   const me = await requireMe()
   return callAI<WeekGoalsResult>({ task: 'weekGoals', input: { persona: await personNow(me), semana: weekLabel(start), datos: statsContext(stats), ...(comment ? { comentarioSemana: clip(comment, 800) } : {}), texto: clip(text, 1500) } })
+}
+
+// ── Lo que Mentax ve en la vida que quieres ─────────────
+
+/** Lee la visión de la persona y le dice un poco cómo es (sin guardar: el onboarding lo guarda al terminar). */
+export async function readVision(persona: PersonContext): Promise<VisionRead> {
+  const vida = persona.vida?.trim()
+  if (!vida) throw new AIUnavailableError('bad-request')
+  const { lectura: _old, ...fresh } = persona
+  void _old
+  const r = await callAI<{ lectura: string; valores: string[]; nota: string }>({ task: 'visionRead', input: { persona: fresh } }, 30_000)
+  return { text: r.lectura, values: r.valores, note: r.nota, for: normalize(vida), createdAt: Date.now() }
+}
+
+let readRequest: Promise<VisionRead | null> | null = null
+
+/** La lectura de la visión de ahora: la guardada si vale; si no (o si cambió), la pide y la guarda. */
+export function refreshVisionRead(): Promise<VisionRead | null> {
+  readRequest ??= (async () => {
+    const me = await getMe()
+    if (!me?.vision?.trim()) return null
+    const saved = await getVisionRead()
+    if (readFits(saved, me.vision)) return saved
+    const read = await readVision(await personNow(me))
+    await saveVisionRead(read)
+    return read
+  })().finally(() => {
+    readRequest = null
+  })
+  return readRequest
 }
 
 // ── Objetivos para la vida que quieres ──────────────────

@@ -144,7 +144,7 @@ export function MeScreen({ data, notify, openSettings, openReview, openPastRevie
         </div>
       </section>
 
-      <VisionCard vision={me.vision} notify={notify} />
+      <VisionCard vision={me.vision} read={data.visionRead} notify={notify} />
 
       {!hasAbout(me) && (
         <div className="list">

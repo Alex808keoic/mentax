@@ -59,3 +59,14 @@ describe('las ideas que devuelve la IA', () => {
     assert.equal(cleanGoalIdeas({}), null)
   })
 })
+
+describe('lo que Mentax ve en tu visión', () => {
+  it('vale mientras no cambies lo que escribiste (sin contar mayúsculas ni espacios)', async () => {
+    const { readFits, normalize } = await import('./vision')
+    const read = { text: 'x', values: [], note: '', for: normalize(VISION), createdAt: NOW }
+    assert.equal(readFits(read, `  ${VISION.toUpperCase()} `), true)
+    assert.equal(readFits(read, 'Otra vida distinta'), false)
+    assert.equal(readFits(null, VISION), false)
+    assert.equal(readFits(read, ''), false)
+  })
+})

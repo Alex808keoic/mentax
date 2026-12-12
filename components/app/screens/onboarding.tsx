@@ -23,13 +23,15 @@ import {
 } from '@/lib/plan/profile'
 import { AREA_QUESTIONS, easyAreas, keepAreas, MAX_AREAS, preferredTemplates, screenGoalHours, type AreaAnswers } from '@/lib/plan/area-questions'
 import { screenTaskTitle, startLimit } from '@/lib/plan/screen'
-import { FIRST_TASKS_MAX, finishOnboarding } from '@/lib/store/db'
+import { FIRST_TASKS_MAX, finishOnboarding, saveVisionRead } from '@/lib/store/db'
 import { useBackLayer } from '@/lib/navigation/use-back'
 import { Check } from '../ui'
 import { Chips, Choice } from '../choices'
 import { useEcosystem } from '@/components/mentax/ecosystem'
-import { MAX_VISION } from '@/lib/plan/vision'
-import { VISION_HINT, VISION_SUB, VISION_TITLE } from '../vision'
+import { MAX_VISION, readFits, type VisionRead } from '@/lib/plan/vision'
+import { VISION_HINT, VISION_SUB, VISION_TITLE, VisionReadCard } from '../vision'
+import { readVision } from '@/lib/ai/client'
+import { DIRECTNESS_FOR, profileLines } from '@/lib/plan/profile'
 
 const AREA_ICON: Record<AreaId, string> = {
   health: 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z',
@@ -126,6 +128,9 @@ export function Onboarding() {
   const [nightMinutes, setNightMinutes] = useState<NightMinutes>()
   const [about, setAbout] = useState('')
   const [vision, setVision] = useState('')
+  /** Lo que Mentax ve en tu visión (se pide al darle a «Continuar» y se guarda al terminar). */
+  const [read, setRead] = useState<VisionRead | null>(null)
+  const [reading, setReading] = useState(false)
   const [checked, setChecked] = useState(0)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -188,7 +193,35 @@ export function Onboarding() {
     (question === 'about' && !about.trim()) ||
     (question === 'vision' && !vision.trim())
   const next = () => {
-    if (valid) go(step + 1)
+    if (!valid || reading) return
+    // Tras escribir la vida que quieres, Mentax la lee y te dice un poco cómo eres (sin conexión, se sigue).
+    if (question === 'vision' && vision.trim() && !readFits(read, vision)) {
+      void readNow()
+      return
+    }
+    go(step + 1)
+  }
+
+  const readNow = async () => {
+    setReading(true)
+    try {
+      setRead(
+        await readVision({
+          nombre: cleanName,
+          edad: age,
+          directo: support ? DIRECTNESS_FOR[support] : 4,
+          areas: areas.map((a) => AREA_LABEL[a]),
+          levanta: wake,
+          acuesta: sleep,
+          vida: vision.trim().slice(0, MAX_VISION),
+          sobre: profileLines({ occupation, energy, dailyMinutes, mood, struggles, barriers, motivators, strengths, support, areaAnswers: keepAreas(areaAnswers, areas) }),
+        }),
+      )
+    } catch {
+      go(step + 1)
+    } finally {
+      setReading(false)
+    }
   }
 
   const sleepMinutes = ((toMinutes(wake) - toMinutes(sleep)) % 1440 + 1440) % 1440
@@ -216,6 +249,7 @@ export function Onboarding() {
     setSaving(true)
     setError('')
     try {
+      if (readFits(read, vision)) await saveVisionRead(read)
       await finishOnboarding({
         name: cleanName,
         age,
@@ -476,8 +510,19 @@ export function Onboarding() {
 
         {question === 'vision' && (
           <Ask title={VISION_TITLE} sub={VISION_SUB}>
-            <textarea className="onb-input onb-textarea onb-vision" aria-label="La vida que quieres" value={vision} onChange={(e) => setVision(e.target.value)} placeholder={VISION_HINT} maxLength={MAX_VISION} rows={7} />
-            <p className="onb-note"><Sparkles size={14} strokeWidth={2} aria-hidden /> Puedes cambiarlo cuando quieras en «Tú». Con esto, Mentax te recomendará objetivos que te acerquen.</p>
+            {reading ? (
+              <div className="vision-reading" role="status">
+                <span className="vision-reading-dot" aria-hidden />
+                Mentax está leyendo lo que has escrito…
+              </div>
+            ) : readFits(read, vision) ? (
+              <VisionReadCard read={read} onEdit={() => setRead(null)} />
+            ) : (
+              <>
+                <textarea className="onb-input onb-textarea onb-vision" aria-label="La vida que quieres" value={vision} onChange={(e) => setVision(e.target.value)} placeholder={VISION_HINT} maxLength={MAX_VISION} rows={7} />
+                <p className="onb-note"><Sparkles size={14} strokeWidth={2} aria-hidden /> Puedes cambiarlo cuando quieras en «Tú». Con esto, Mentax te dirá lo que ve en ti y te recomendará objetivos.</p>
+              </>
+            )}
           </Ask>
         )}
 
@@ -518,7 +563,7 @@ export function Onboarding() {
       </section>
 
       <footer className="onb-foot">
-        <button type="button" className="btn-primary" onClick={next} disabled={!valid}>
+        <button type="button" className="btn-primary" onClick={next} disabled={!valid || reading}>
           {optional && empty ? 'Saltar' : step === TOTAL - 1 ? 'Preparar mi plan' : 'Continuar'}
           <ArrowRight size={18} strokeWidth={2.2} aria-hidden />
         </button>

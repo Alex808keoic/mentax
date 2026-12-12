@@ -29,6 +29,8 @@ export interface PersonContext {
   estilo?: string
   /** La vida que quiere tener en el futuro, con sus palabras: su brújula. */
   vida?: string
+  /** Lo que Mentax vio en esa visión: cómo es, sus valores y cómo acompañarle. */
+  lectura?: { texto: string; valores: string[]; nota: string }
 }
 
 /** Cómo va su rutina y sus objetivos, en pocas líneas. */
@@ -163,8 +165,15 @@ export type AIRequestBody =
   | { task: 'plan'; input: PlanInput }
   | { task: 'memory'; input: MemoryInput }
   | { task: 'goalIdeas'; input: GoalIdeasInput }
+  | { task: 'visionRead'; input: { persona: PersonContext } }
 
-export const AI_TASKS = ['night', 'nightChat', 'cookie', 'week', 'weekGoals', 'insights', 'plan', 'memory', 'goalIdeas'] as const
+export const AI_TASKS = ['night', 'nightChat', 'cookie', 'week', 'weekGoals', 'insights', 'plan', 'memory', 'goalIdeas', 'visionRead'] as const
+
+export interface VisionReadResult {
+  lectura: string
+  valores: string[]
+  nota: string
+}
 
 /** Objetivos que le acercarían a la vida que quiere y que todavía no tiene. */
 export interface GoalIdeasInput {
@@ -249,6 +258,7 @@ export function parseAIRequest(raw: unknown): AIRequestBody | null {
   if (raw.task === 'weekGoals' && typeof input.texto !== 'string') return null
   if (raw.task === 'memory' && (typeof input.texto !== 'string' || !Array.isArray(input.actual) || !Array.isArray(input.chat))) return null
   if (raw.task === 'goalIdeas' && (!Array.isArray(input.objetivos) || !Array.isArray(input.descartados) || typeof (input.persona as Record<string, unknown>).vida !== 'string')) return null
+  if (raw.task === 'visionRead' && typeof (input.persona as Record<string, unknown>).vida !== 'string') return null
   if (raw.task === 'plan' && (!Array.isArray(input.propuestas) || input.propuestas.length === 0 || input.propuestas.length > 8)) return null
   return raw as unknown as AIRequestBody
 }
@@ -322,6 +332,14 @@ export function cleanGoalIdeas(raw: unknown): GoalIdeasResult | null {
     .filter((i): i is GoalIdeasResult['ideas'][number] => i.titulo.length >= 3 && !!i.porque && (i.plazo === 'short' || i.plazo === 'medium' || i.plazo === 'long'))
     .slice(0, 3)
   return { ideas }
+}
+
+export function cleanVisionRead(raw: unknown): VisionReadResult | null {
+  if (!isObject(raw)) return null
+  const lectura = text(raw.lectura, 900)
+  const valores = Array.isArray(raw.valores) ? raw.valores.map((v) => unquote(text(v, 24)).replace(/[.;]+$/, '')).filter((v) => v.length >= 3).map((v) => v.charAt(0).toUpperCase() + v.slice(1)).slice(0, 4) : []
+  const nota = text(raw.nota, 240)
+  return lectura.length >= 40 ? { lectura, valores, nota } : null
 }
 
 export function cleanWeekGoals(raw: unknown): WeekGoalsResult | null {

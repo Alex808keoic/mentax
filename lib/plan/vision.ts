@@ -72,3 +72,21 @@ export function dismissIdea(state: GoalIdeas, id: string): GoalIdeas {
   if (!idea) return state
   return { ...state, items: state.items.filter((i) => i.id !== id), dismissed: [...state.dismissed, idea.title].slice(-30) }
 }
+
+/** Lo que Mentax ve en ti al leer la vida que quieres: se te enseña y la IA lo tiene siempre en cuenta. */
+export interface VisionRead {
+  /** 3–5 frases para la persona: cómo es y qué le importa, según lo que escribió. */
+  text: string
+  /** 2–4 valores («Libertad», «Creatividad»…). */
+  values: string[]
+  /** Nota interna para la IA: cómo acompañarle (no se enseña). */
+  note: string
+  /** Para qué visión se hizo (normalizada): si la cambia, se vuelve a leer. */
+  for: string
+  createdAt: number
+}
+
+/** La lectura vale si se hizo para la visión de ahora. */
+export function readFits(read: VisionRead | null | undefined, vision: string | undefined): read is VisionRead {
+  return !!read && !!vision?.trim() && read.for === normalize(vision)
+}

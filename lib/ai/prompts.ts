@@ -63,7 +63,8 @@ function person(p: PersonContext): string {
   const memory = p.memoria?.length ? `\nLo que recuerdas de sus noches (úsalo con naturalidad cuando venga a cuento; no lo recites):\n${p.memoria.map((l) => `- ${l}`).join('\n')}` : ''
   const style = p.estilo ? `\nCómo escribe: ${p.estilo} (háblale de forma que le resulte cercana, sin imitarle ni exagerar).` : ''
   const life = p.vida ? `\nLa vida que quiere tener en el futuro (con sus palabras): «${p.vida}»` : ''
-  return `Persona: ${p.nombre || 'sin nombre'}, ${p.edad} años. Se levanta a las ${p.levanta} y se acuesta a las ${p.acuesta}. Quiere mejorar: ${p.areas.join(', ') || '(sin elegir)'}.${life}${about}${memory}${style}`
+  const read = p.lectura ? `\nLo que viste en esa visión y le dijiste (tenlo siempre presente): ${p.lectura.texto}${p.lectura.valores.length ? ` Lo que más le importa: ${p.lectura.valores.join(', ')}.` : ''}${p.lectura.nota ? ` Cómo acompañarle: ${p.lectura.nota}` : ''}` : ''
+  return `Persona: ${p.nombre || 'sin nombre'}, ${p.edad} años. Se levanta a las ${p.levanta} y se acuesta a las ${p.acuesta}. Quiere mejorar: ${p.areas.join(', ') || '(sin elegir)'}.${life}${read}${about}${memory}${style}`
 }
 
 function routine(r: RoutineContext): string {
@@ -237,6 +238,31 @@ ${nights(input.noches)}
     maxOutputTokens: 800,
     temperature: 0.7,
     reasoning: 'medium',
+  }
+}
+
+export function visionReadPrompt(input: { persona: PersonContext }): PromptSpec {
+  return {
+    system: `${PERSONA}
+
+${voice(input.persona)}
+
+Tu tarea: la persona te acaba de contar, con sus palabras, la vida que quiere tener en el futuro. Léelo con atención y dile un poco cómo es. Devuelve:
+- "lectura": 3–5 frases hablándole de tú. Qué dice esa vida de cómo es y de lo que le importa (lee entre líneas y usa sus propias palabras y detalles), lo que te parece valioso de verdad de esa visión, y una observación sincera y útil: lo que le va a pedir llegar ahí, una tensión entre dos cosas que quiere o algo importante que no ha mencionado. Sin desanimar ni sermonear, y nada que valga para cualquiera (nada de horóscopo). Sin listas.
+- "valores": de 2 a 4 palabras con lo que más le importa, sustantivos empezando en mayúscula («Libertad», «Creatividad», «Amistad», «Tranquilidad»).
+- "nota": una línea para ti, que no verá (máximo 25 palabras): cómo te conviene acompañarle a partir de ahora según esto (qué le motiva, qué recordarle, qué tono le ayudará).
+Responde solo con JSON.`,
+    user: `<datos>
+${person(input.persona)}
+</datos>`,
+    schema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['lectura', 'valores', 'nota'],
+      properties: { lectura: { type: 'string' }, valores: { type: 'array', items: { type: 'string' } }, nota: { type: 'string' } },
+    },
+    maxOutputTokens: 500,
+    temperature: 0.6,
   }
 }
 

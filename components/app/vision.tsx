@@ -1,10 +1,10 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { Compass, Plus, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Compass, Plus, Sparkles, X } from 'lucide-react'
 import { HORIZON_LABEL, type Objective } from '@/lib/model'
-import { MAX_VISION, visibleIdeas, type GoalIdeas } from '@/lib/plan/vision'
-import { refreshGoalIdeas } from '@/lib/ai/client'
+import { MAX_VISION, readFits, visibleIdeas, type GoalIdeas, type VisionRead } from '@/lib/plan/vision'
+import { refreshGoalIdeas, refreshVisionRead } from '@/lib/ai/client'
 import { acceptGoalIdea, dismissGoalIdea, saveVision } from '@/lib/store/db'
 import { Chevron, Section, Sheet, tick } from './ui'
 
@@ -23,8 +23,8 @@ export function VisionSheet({ initial, onClose, notify }: { initial: string; onC
     setSaving(true)
     await saveVision(text)
     onClose()
-    notify(text.trim() ? 'Guardado. Mentax lo tendrá en cuenta en todo.' : 'Borrado.')
-    if (text.trim()) void refreshGoalIdeas(true)
+    notify(text.trim() ? 'Guardado. Mentax lo está leyendo…' : 'Borrado.')
+    if (text.trim()) void refreshVisionRead().catch(() => {}).finally(() => void refreshGoalIdeas(true))
   }
 
   return (
@@ -44,10 +44,37 @@ export function VisionSheet({ initial, onClose, notify }: { initial: string; onC
   )
 }
 
-/** En «Tú»: la vida que quieres, para leerla y cambiarla. */
-export function VisionCard({ vision, notify }: { vision: string | undefined; notify: (m: string) => void }) {
+/** «Lo que veo en ti»: lo que Mentax ha leído en la vida que quieres, con tus valores. */
+export function VisionReadCard({ read, onEdit }: { read: VisionRead; onEdit?: () => void }) {
+  return (
+    <div className="vision-read">
+      <span className="vision-read-head"><Sparkles size={15} strokeWidth={2.2} aria-hidden />Lo que veo en ti</span>
+      <p>{read.text}</p>
+      {read.values.length > 0 && (
+        <div className="vision-values" aria-label="Lo que más te importa">
+          {read.values.map((v) => <span key={v}>{v}</span>)}
+        </div>
+      )}
+      {onEdit && <button type="button" className="btn-link" onClick={onEdit}>Cambiar lo que he escrito</button>}
+    </div>
+  )
+}
+
+/** En «Tú»: la vida que quieres, para leerla y cambiarla, y lo que Mentax ve en ella. */
+export function VisionCard({ vision, read, notify }: { vision: string | undefined; read: VisionRead | null; notify: (m: string) => void }) {
   const [editing, setEditing] = useState(false)
+  const [busy, setBusy] = useState(false)
   const text = vision?.trim() ?? ''
+  const fits = readFits(read, text)
+  const tried = useRef('')
+
+  // Si aún no hay lectura de esta visión (sin conexión al escribirla, o la cambiaste), Mentax la hace al entrar.
+  useEffect(() => {
+    if (!text || fits || editing || tried.current === text) return
+    tried.current = text
+    setBusy(true)
+    void refreshVisionRead().catch(() => {}).finally(() => setBusy(false))
+  }, [text, fits, editing])
   return (
     <>
       {text ? (
@@ -56,6 +83,7 @@ export function VisionCard({ vision, notify }: { vision: string | undefined; not
             <span className="vision-text">{text}</span>
             <span className="vision-edit">Cambiar</span>
           </button>
+          {fits ? <VisionReadCard read={read} /> : busy ? <div className="vision-reading" role="status"><span className="vision-reading-dot" aria-hidden />Mentax está leyendo tu visión…</div> : null}
         </Section>
       ) : (
         <div className="list">
