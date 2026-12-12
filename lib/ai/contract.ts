@@ -270,10 +270,22 @@ export function parseAIRequest(raw: unknown): AIRequestBody | null {
 
 // ── Limpieza de lo que devuelve el modelo ───────────────
 
+/**
+ * Mentax no sabe el género de la persona y el modelo tiende a suponerlo («no estás sola»), aunque el prompt lo
+ * prohíba (prueba real 2026-12-12). Las frases de siempre se pasan a forma neutra. Solo tras estos verbos, para
+ * no tocar «solo» como adverbio («solo quiero dormir»).
+ */
+export function neutral(t: string): string {
+  return t
+    .replace(/\b(est[aá]s|estar|estes|estés|quedes|quedarte|te quedas|sentirte|te sientes|te sientas|sientes|pasar esto|pasarlo|vivirlo|cargar con esto|enfrentarlo|afrontarlo)\s+(?:tú\s+)?sol[oa](?:\/[oa])?\b/gi, '$1 a solas')
+    .replace(/\b(sentirte|te sientes|te sientas|estar|estás|est[eé]s)\s+acompañad[oa](?:\/[oa])?\b/gi, '$1 en compañía')
+    .replace(/\b(solo|sola)\/a\b/gi, 'a solas')
+}
+
 /** Texto limpio de como mucho `max` caracteres; si hay que cortar, por el final de una frase, no a media palabra. */
 export const text = (v: unknown, max: number): string => {
   if (typeof v !== 'string') return ''
-  const t = v.replace(/\s+\n/g, '\n').trim()
+  const t = neutral(v.replace(/\s+\n/g, '\n').trim())
   if (t.length <= max) return t
   const cut = t.slice(0, max)
   const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '), cut.lastIndexOf('.\n'))

@@ -85,3 +85,21 @@ describe('IA: textos (auditoría 2026-12, U-5 y U-6)', async () => {
     assert.equal((p.user.match(/<\/datos>/g) || []).length, 1)
   })
 })
+
+describe('IA: sin suponer el género (prueba real 2026-12-12)', async () => {
+  const { neutral, cleanNight } = await import('./contract')
+  it('pasa a neutro las frases de siempre', () => {
+    assert.equal(neutral('Lo que cuentas es muy serio y no estás sola en esto.'), 'Lo que cuentas es muy serio y no estás a solas en esto.')
+    assert.equal(neutral('No te quedes sola. No estás solo/a.'), 'No te quedes a solas. No estás a solas.')
+    assert.equal(neutral('no deberías quedarte sola con eso'), 'no deberías quedarte a solas con eso')
+    assert.equal(neutral('¿Hay alguien con quien sentirte acompañado/a?'), '¿Hay alguien con quien sentirte en compañía?')
+  })
+  it('no toca «solo» como adverbio', () => {
+    assert.equal(neutral('Solo quiero que descanses. Hoy solo has dormido cinco horas.'), 'Solo quiero que descanses. Hoy solo has dormido cinco horas.')
+  })
+  it('se aplica a lo que devuelve la IA', () => {
+    const r = cleanNight({ mensaje: 'No estás sola.', pregunta: null, frase: '', animo: 2, ayudaProfesional: 'Llama ahora al 112. No te quedes sola.' })
+    assert.equal(r?.mensaje, 'No estás a solas.')
+    assert.equal(r?.ayuda, 'Llama ahora al 112. No te quedes a solas.')
+  })
+})
