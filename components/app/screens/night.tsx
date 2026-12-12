@@ -2,14 +2,15 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { addDays } from '@/lib/dates'
+import { lateNightDate, reflectionDate } from '@/lib/plan/night-day'
 import type { Night, NightMinutes } from '@/lib/model'
-import { detectRisk } from '@/lib/safety'
+import { riskKinds } from '@/lib/safety'
 import { askNight, askNightChat, AIUnavailableError, retryNightChat } from '@/lib/ai/client'
-import { saveNightText } from '@/lib/store/db'
+import { db, saveNightText } from '@/lib/store/db'
 import type { AppData } from '../data'
 import { longDate, paragraphs, shortDate } from '../format'
 import { ArrowUp } from 'lucide-react'
-import { AppHeader, Chevron, CrisisCard, MentaxHead, Notice, Section, type Tab } from '../ui'
+import { AppHeader, Chevron, CrisisCard, HelpHint, HelpLink, MentaxHead, Notice, Section, type Tab } from '../ui'
 
 const MINUTE_OPTIONS: { value: NightMinutes; label: string }[] = [
   { value: 2, label: '2 min' },
@@ -23,9 +24,14 @@ const PLACEHOLDER: Record<NightMinutes, string> = {
   0: 'Sin prisa. Escribe todo lo que quieras, como si hablaras con alguien de confianza.',
 }
 
-/** La noche de la reflexión: antes de las 7 de la mañana, todavía es la del día anterior. */
-export function reflectionDate(today: string, now: Date = new Date()): string {
-  return now.getHours() < 7 ? addDays(today, -1) : today
+export { reflectionDate } from '@/lib/plan/night-day'
+
+/**
+ * Pedir que Reflexión se abra en «la de ayer» (desde Hoy). Se consume al montar la pantalla, una vez.
+ */
+let lateRequest: string | null = null
+export function requestLateNight(date: string): void {
+  lateRequest = date
 }
 
 const MOOD_WORD: Record<number, string> = { 1: 'Día duro', 2: 'Regular', 3: 'Normal', 4: 'Buen día', 5: 'Gran día' }
@@ -74,18 +80,22 @@ function useWritingTimer(minutes: NightMinutes, started: boolean) {
 function MentaxReply({ night, minor, busyChat, chatError, onChat, onRetryChat }: { night: Night; minor: boolean; busyChat: boolean; chatError: string; onChat: (text: string) => void; onRetryChat: () => void }) {
   const reply = night.reply!
   const [message, setMessage] = useState('')
-  const risk = detectRisk(night.text, ...night.chat.filter((l) => l.role === 'me').map((l) => l.text))
+  const kinds = riskKinds(night.text, ...night.chat.filter((l) => l.role === 'me').map((l) => l.text))
   const last = night.chat[night.chat.length - 1]
   const waiting = last?.role === 'me'
+  // Un doble toque no manda el mensaje dos veces (el estado de React tarda un instante en cambiar).
+  const sendingChat = useRef(false)
   const send = () => {
     const text = message.trim()
-    if (!text || busyChat) return
+    if (!text || busyChat || sendingChat.current) return
+    sendingChat.current = true
+    setTimeout(() => (sendingChat.current = false), 800)
     setMessage('')
     onChat(text)
   }
   return (
     <>
-      {(risk || reply.ayuda) && <CrisisCard minor={minor} message={reply.ayuda} />}
+      {(kinds.length > 0 || reply.ayuda) && <CrisisCard minor={minor} message={reply.ayuda} kinds={kinds} />}
       <article className="reply">
         <MentaxHead />
         {paragraphs(reply.mensaje).map((p, i) => <p key={i}>{p}</p>)}
@@ -93,9 +103,10 @@ function MentaxReply({ night, minor, busyChat, chatError, onChat, onRetryChat }:
         {night.chat.map((l, i) => (
           <p key={i} className={`chat-line ${l.role === 'me' ? 'me' : 'mentax'}`}>{l.text}</p>
         ))}
-        <p className="reply-phrase">{reply.frase}</p>
+        {reply.frase && <p className="reply-phrase">{reply.frase}</p>}
         {busyChat && <p className="chat-line mentax typing" aria-label="Mentax está escribiendo"><i /><i /><i /></p>}
         {chatError && <Notice text={chatError} action={waiting ? 'Reintentar' : undefined} onAction={onRetryChat} />}
+        {chatError && <HelpHint />}
         <div className="reply-input">
           <input aria-label="Responder a Mentax" placeholder={reply.pregunta && night.chat.length === 0 ? 'Contéstale…' : 'Responder…'} value={message} onChange={(e) => setMessage(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && send()} maxLength={1500} disabled={busyChat} />
           <button type="button" onClick={send} disabled={!message.trim() || busyChat} aria-label="Enviar">
@@ -109,10 +120,36 @@ function MentaxReply({ night, minor, busyChat, chatError, onChat, onRetryChat }:
 
 export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: Tab) => void; openNight: (date: string) => void }) {
   const { me, nights } = data
-  const date = reflectionDate(data.today)
+  // La de ayer, si no la escribiste, se puede escribir hasta que acabe hoy (si quieres; la de hoy sigue siendo la principal).
+  const lateDate = lateNightDate(data.today, new Set(nights.filter((n) => n.text.trim()).map((n) => n.date)), me?.createdAt)
+  const [late, setLate] = useState(() => {
+    const asked = lateRequest !== null && lateRequest === addDays(data.today, -1)
+    lateRequest = null
+    return asked
+  })
+  // Al cambiar de día, se vuelve a la de hoy.
+  const shownToday = useRef(data.today)
+  useEffect(() => {
+    if (shownToday.current === data.today) return
+    shownToday.current = data.today
+    setLate(false)
+  }, [data.today])
+  // Si ya no se puede (la escribiste en otro móvil, o ya es otro día), se vuelve a la de hoy.
+  useEffect(() => {
+    if (late && lateDate === null && !nights.some((n) => n.date === addDays(data.today, -1) && n.text.trim())) setLate(false)
+  }, [late, lateDate, nights, data.today])
+  const date = late ? addDays(data.today, -1) : reflectionDate(data.today)
   const night = nights.find((n) => n.date === date)
   const hasText = !!night?.text.trim()
   const [editing, setEditing] = useState(!hasText)
+  // Versión de la noche al empezar a editar: si cambia en otra pestaña o móvil mientras tanto, se avisa antes de pisarla.
+  const baseVersion = useRef(night?.updatedAt ?? 0)
+  const submitting = useRef(false)
+  const startEditing = () => {
+    baseVersion.current = night?.updatedAt ?? 0
+    setError('')
+    setEditing(true)
+  }
   const [text, setText] = useState(() => night?.text || readDraft(date))
   const [minutes, setMinutes] = useState<NightMinutes>(night?.minutes ?? me?.nightMinutes ?? 5)
   const [sending, setSending] = useState(false)
@@ -121,7 +158,7 @@ export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: 
   const [chatError, setChatError] = useState('')
   const left = useWritingTimer(minutes, editing && text.trim().length > 0)
   const minor = (me?.age ?? 18) < 18
-  const risk = detectRisk(text)
+  const kinds = riskKinds(text)
 
   // Si cambia de día con la pantalla abierta, empieza en blanco.
   const shownDate = useRef(date)
@@ -132,6 +169,7 @@ export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: 
     setText(n?.text || readDraft(date))
     setEditing(!n?.text.trim())
     setError('')
+    baseVersion.current = n?.updatedAt ?? 0
   }, [date, nights])
 
   const ask = async () => {
@@ -148,7 +186,22 @@ export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: 
 
   const submit = async () => {
     const clean = text.trim()
-    if (!clean || sending) return
+    if (!clean || sending || submitting.current) return
+    submitting.current = true
+    try {
+      const current = await db.nights.get(date)
+      if (current && current.updatedAt > baseVersion.current && current.text.trim() !== clean && current.text.trim()) {
+        baseVersion.current = current.updatedAt
+        setError('Esta noche se ha cambiado en otra pestaña o dispositivo. Si vuelves a enviar, se guardará lo que tienes aquí.')
+        return
+      }
+      await submitText(clean)
+    } finally {
+      submitting.current = false
+    }
+  }
+
+  const submitText = async (clean: string) => {
     const unchanged = clean === night?.text && minutes === night?.minutes && !!night?.reply
     await saveNightText(date, clean, minutes)
     writeDraft(date, '')
@@ -188,8 +241,14 @@ export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: 
     <div className="screen night">
       <AppHeader />
       <div className="title-block">
-        <p className="kicker">{date === data.today ? longDate(date) : `${longDate(date)} · anoche`}</p>
-        <h1>{hasText && !editing ? 'Tu noche' : '¿Cómo ha ido hoy?'}</h1>
+        <p className="kicker">{date === data.today ? longDate(date) : late ? `${longDate(date)} · la de ayer` : `${longDate(date)} · anoche`}</p>
+        <h1>{hasText && !editing ? 'Tu noche' : late ? '¿Cómo te fue ayer?' : '¿Cómo ha ido hoy?'}</h1>
+        {late && (
+          <button type="button" className="btn-link small" onClick={() => setLate(false)}>Volver a la de hoy</button>
+        )}
+        {!late && lateDate && editing && !text.trim() && (
+          <button type="button" className="btn-link small" onClick={() => setLate(true)}>¿Se te pasó la de ayer? Puedes escribirla hasta el final de hoy</button>
+        )}
       </div>
 
       {editing ? (
@@ -219,8 +278,9 @@ export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: 
             </div>
           </div>
 
-          {risk && <CrisisCard minor={minor} />}
+          {kinds.length > 0 ? <CrisisCard minor={minor} kinds={kinds} /> : <HelpLink minor={minor} />}
 
+          {error && !sending && <Notice text={error} />}
           {(text.trim() || hasText) && (
             <div className="row-actions">
               {hasText && (
@@ -238,7 +298,7 @@ export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: 
             <article className="my-night">
               <div className="entry-head">
                 <span className="entry-label">Lo que escribiste</span>
-                <button type="button" className="btn-link small" onClick={() => setEditing(true)}>Cambiar</button>
+                <button type="button" className="btn-link small" onClick={startEditing}>Cambiar</button>
               </div>
               {paragraphs(night.text).map((p, i) => <p key={i} className="entry-text">{p}</p>)}
             </article>
@@ -254,8 +314,10 @@ export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: 
 
             {!sending && !night.reply && (
               <>
-                {detectRisk(night.text) && <CrisisCard minor={minor} />}
+                {riskKinds(night.text).length > 0 && <CrisisCard minor={minor} kinds={riskKinds(night.text)} />}
                 <Notice text={error || 'Guardado. Cuando quieras, Mentax te contesta.'} action={error ? 'Reintentar' : 'Pedir respuesta'} onAction={() => void ask()} />
+                {/* Sin respuesta de Mentax, el 024 a mano aunque la red local no haya reconocido nada. */}
+                {riskKinds(night.text).length === 0 && <HelpHint />}
               </>
             )}
           </>
@@ -293,13 +355,13 @@ export function PastNight({ night, minor }: { night: Night; minor: boolean }) {
       </article>
       {night.reply ? (
         <>
-          {(night.reply.ayuda || detectRisk(night.text)) && <CrisisCard minor={minor} message={night.reply.ayuda} />}
+          {(night.reply.ayuda || riskKinds(night.text).length > 0) && <CrisisCard minor={minor} message={night.reply.ayuda} kinds={riskKinds(night.text)} />}
           <article className="reply">
             <MentaxHead />
             {paragraphs(night.reply.mensaje).map((p, i) => <p key={i}>{p}</p>)}
             {night.reply.pregunta && <p className="reply-question">{night.reply.pregunta}</p>}
             {night.chat.map((l, i) => <p key={i} className={`chat-line ${l.role === 'me' ? 'me' : 'mentax'}`}>{l.text}</p>)}
-            <p className="reply-phrase">{night.reply.frase}</p>
+            {night.reply.frase && <p className="reply-phrase">{night.reply.frase}</p>}
           </article>
         </>
       ) : (

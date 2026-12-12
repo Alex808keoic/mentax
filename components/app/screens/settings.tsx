@@ -6,11 +6,12 @@ import { db, setStudyRegion } from '@/lib/store/db'
 import { Chips, Choice } from '../choices'
 import { AREA_QUESTIONS, keepAreas, MAX_AREAS, type AreaAnswers } from '@/lib/plan/area-questions'
 import { BARRIERS, DAILY_MINUTES, ENERGIES, hasAbout, MOTIVATORS, OCCUPATIONS, STRENGTHS, STRUGGLES } from '@/lib/plan/profile'
-import { useEffect, useState } from 'react'
-import { Cloud, Download, History, Sparkles, Trash2, UserRound } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Cloud, Download, History, Sparkles, Trash2, Upload, UserRound } from 'lucide-react'
 import { AREA_IDS, AREA_LABEL, type AreaId, type Me } from '@/lib/model'
 import { clearAll, saveMe } from '@/lib/store/db'
-import { deleteLegacy, downloadText, exportAll, exportLegacy, hasLegacyData } from '@/lib/store/legacy'
+import { deleteLegacy, downloadText, exportAll, exportLegacy, hasLegacyData, restoreBackup } from '@/lib/store/legacy'
+import { parseBackup, type ParsedBackup } from '@/lib/store/backup'
 import { AXIS_URL } from '@/lib/ecosystem/client'
 import { DEFAULT_METRICS, MENTAX_METRICS, METRIC_LABELS, type MentaxMetric } from '@/lib/ecosystem/sharing'
 import { useEcosystem } from '@/components/mentax/ecosystem'
@@ -18,7 +19,7 @@ import { useBackLayer } from '@/lib/navigation/use-back'
 import { dayKey } from '@/lib/dates'
 import { DEFAULT_THEME, readTheme, setTheme, THEME_LABEL, THEMES, type Theme } from '@/lib/theme'
 import { dayMonthOf } from '../format'
-import { Check, Chevron, Layer, Section } from '../ui'
+import { Check, Chevron, HelpLink, Layer, Section } from '../ui'
 
 export type SettingsView = 'root' | 'profile' | 'about' | 'cloud' | 'legacy'
 type View = SettingsView
@@ -339,6 +340,9 @@ export function SettingsScreen({ me, notify, onClose, initialView = 'root' }: { 
   }
   const toRoot = () => setView('root')
   useBackLayer(view !== 'root', toRoot)
+  // Que diga la verdad: con la copia en la nube, lo que escribes también se guarda en tu cuenta.
+  const inCloud = eco.account.status === 'signedIn' && eco.cloud.enabled
+  const dataFoot = `${inCloud ? 'Se guarda en este móvil y en tu copia en la nube (tu cuenta de Google, servidor en la UE).' : 'Se guarda solo en este móvil.'} Para contestarte, lo que escribes se envía al servicio de IA; a AXIS solo van números, nunca tus textos.`
 
   const download = async () => {
     downloadText(`mentax-${dayKey()}.json`, await exportAll())
@@ -386,6 +390,10 @@ export function SettingsScreen({ me, notify, onClose, initialView = 'root' }: { 
 
             {isStudent(me.occupation) && <StudyRegionSection />}
 
+            <Section title="Ayuda">
+              <HelpLink minor={me.age < 18} />
+            </Section>
+
             <Section title="Apariencia" foot={theme === 'auto' ? 'Clara u oscura según tengas el móvil.' : theme === 'light' ? 'Siempre en blanco.' : 'Siempre en oscuro.'}>
               <div className="seg" role="radiogroup" aria-label="Apariencia">
                 {THEMES.map((t) => (
@@ -394,12 +402,13 @@ export function SettingsScreen({ me, notify, onClose, initialView = 'root' }: { 
               </div>
             </Section>
 
-            <Section title="Tus datos" foot="Todo se guarda en este móvil. Lo que escribes solo sale de aquí para que Mentax te conteste y no se guarda en ningún servidor.">
+            <Section title="Tus datos" foot={dataFoot}>
               <div className="list with-lead">
                 <button type="button" className="row" onClick={() => void download()}>
                   <span className="row-lead"><Download {...ICON} /></span>
                   <span className="row-main"><span className="row-title">Descargar mis datos</span></span>
                 </button>
+                <RestoreRows notify={notify} inCloud={inCloud} />
                 {legacy && (
                   <button type="button" className="row" onClick={() => setView('legacy')}>
                     <span className="row-lead"><History {...ICON} /></span>
@@ -423,6 +432,45 @@ export function SettingsScreen({ me, notify, onClose, initialView = 'root' }: { 
         {view === 'legacy' && <LegacyView notify={notify} gone={() => { setLegacy(false); toRoot() }} />}
       </div>
     </Layer>
+  )
+}
+
+/** Recuperar una copia descargada antes (auditoría 2026-12, U-1). Se lee y valida; reemplaza solo tras confirmar. */
+function RestoreRows({ notify, inCloud }: { notify: (m: string) => void; inCloud: boolean }) {
+  const [parsed, setParsed] = useState<ParsedBackup | null>(null)
+  const input = useRef<HTMLInputElement>(null)
+  const pick = async (file: File | undefined) => {
+    if (!file) return
+    const result = parseBackup(await file.text().catch(() => ''))
+    if (input.current) input.current.value = ''
+    if ('error' in result) {
+      setParsed(null)
+      notify(result.error)
+    } else setParsed(result)
+  }
+  return (
+    <>
+      <button type="button" className="row" onClick={() => input.current?.click()}>
+        <span className="row-lead"><Upload {...ICON} /></span>
+        <span className="row-main"><span className="row-title">Recuperar desde una copia</span><span className="row-sub">{parsed ? `${parsed.nights} noches y ${parsed.objectives} objetivos${parsed.skipped ? ` (${parsed.skipped} registros dañados se quedan fuera)` : ''}` : 'Un archivo de «Descargar mis datos»'}</span></span>
+      </button>
+      <input ref={input} type="file" accept="application/json,.json" hidden aria-hidden onChange={(e) => void pick(e.target.files?.[0])} />
+      {parsed && (
+        <DangerRow
+          label={`Reemplazar lo de este móvil por la copia${inCloud ? ' (también en la nube)' : ''}`}
+          confirm="Toca otra vez: se reemplaza lo de este móvil"
+          onConfirm={async () => {
+            try {
+              await restoreBackup(parsed)
+              setParsed(null)
+              notify('Copia recuperada')
+            } catch {
+              notify('No se ha podido recuperar. No se ha cambiado nada.')
+            }
+          }}
+        />
+      )}
+    </>
   )
 }
 

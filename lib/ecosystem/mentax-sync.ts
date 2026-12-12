@@ -9,6 +9,7 @@
 import type { Table } from 'dexie'
 import { db } from '../store/db'
 import type { RemoteChange, SyncAdapter } from './cloud-sync'
+import { SANITIZERS } from '../store/sanitize'
 
 const SYNCED_TABLES = ['settings', 'tasks', 'completions', 'days', 'nights', 'objectives', 'reviews', 'cookies'] as const
 
@@ -38,7 +39,11 @@ export const mentaxSyncAdapter: SyncAdapter = {
     await db.transaction('rw', stores.map(table), async () => {
       for (const change of known) {
         if (change.value === null) await table(change.store).delete(change.key)
-        else await table(change.store).put(change.value as Record<string, unknown>)
+        else {
+          // Lo que llega de la nube se valida antes de guardarlo: un registro roto no entra (auditoría 2026-12, D-1).
+          const clean = SANITIZERS[change.store] ? SANITIZERS[change.store](change.value) : change.value
+          if (clean !== null) await table(change.store).put(clean as Record<string, unknown>)
+        }
       }
     })
   },

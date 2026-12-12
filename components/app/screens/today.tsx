@@ -19,7 +19,8 @@ import { formatHours } from '@/lib/plan/screen'
 import { colorOf, doneToday, isStudent, studySub, studyTitle, studyToday, type StudyItem } from '@/lib/plan/study'
 import { StudySheet } from '../study-sheet'
 import { celebrate } from '../confetti'
-import { reflectionDate } from './night'
+import { reflectionDate, requestLateNight } from './night'
+import { lateNightDate } from '@/lib/plan/night-day'
 import { AppHeader, AvatarButton, Check, Chevron, Flame, Ring, Section, tick, type Tab } from '../ui'
 
 /** Debajo del nombre, solo lo que aporta: tu descripción o el objetivo al que te acerca. */
@@ -273,15 +274,28 @@ export function Today({ data, notify, go, openReview, openNight }: { data: AppDa
                 </a>
               ))}
               {isNight && onYesterday && !(nightWritten || reflectionDate(today) === yesterday) && (
-                <div className="row task" key={completionId('night', date)}>
-                  <span className="task-check" aria-hidden><span className="box" /></span>
-                  <span className="task-body">
-                    <span className="row-main">
-                      <span className="row-title">Reflexión de la noche</span>
-                      <span className="row-sub">No la escribiste · se puede hasta las 7 de la mañana</span>
+                lateNightDate(today, new Set(nights.filter((n) => n.text.trim()).map((n) => n.date)), me?.createdAt) === yesterday ? (
+                  <div className="row task" key={completionId('night', date)}>
+                    <span className="task-check" aria-hidden><span className="box" /></span>
+                    <button type="button" className="task-body" onClick={() => { requestLateNight(yesterday); go('night') }}>
+                      <span className="row-main">
+                        <span className="row-title">Reflexión de la noche</span>
+                        <span className="row-sub">No la escribiste · puedes escribirla hasta el final de hoy</span>
+                      </span>
+                      <Chevron />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="row task" key={completionId('night', date)}>
+                    <span className="task-check" aria-hidden><span className="box" /></span>
+                    <span className="task-body">
+                      <span className="row-main">
+                        <span className="row-title">Reflexión de la noche</span>
+                        <span className="row-sub">No la escribiste</span>
+                      </span>
                     </span>
-                  </span>
-                </div>
+                  </div>
+                )
               )}
               {isNight && (!onYesterday || nightWritten || reflectionDate(today) === yesterday) && (
                 <div className={`row task ${nightWritten ? 'is-done' : ''}`} key={completionId('night', date)}>

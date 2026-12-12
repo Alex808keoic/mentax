@@ -11,7 +11,8 @@ import { useBackLayer } from '@/lib/navigation/use-back'
 import type { AppData } from '../data'
 import { paragraphs, weekRange } from '../format'
 import { Plus, X } from 'lucide-react'
-import { BackButton, Check, Flame, MentaxHead, Notice, Section } from '../ui'
+import { BackButton, Check, CrisisCard, Flame, HelpHint, MentaxHead, Notice, Section } from '../ui'
+import { riskKinds } from '@/lib/safety'
 
 const DAY_LETTER = ['L', 'M', 'X', 'J', 'V', 'S', 'D']
 const MAX_GOALS = 6
@@ -55,7 +56,7 @@ function CommentView({ comment }: { comment: NonNullable<WeekReview['comment']> 
     <article className="reply">
       <MentaxHead label="Lo que opina Mentax" />
       {paragraphs(comment.comentario).map((p, i) => <p key={i}>{p}</p>)}
-      <p className="reply-phrase">{comment.frase}</p>
+      {comment.frase && <p className="reply-phrase">{comment.frase}</p>}
     </article>
   )
 }
@@ -76,14 +77,19 @@ export function ReviewFlow({ data, week, onClose, notify }: { data: AppData; wee
   const [goals, setGoals] = useState<WeekGoal[]>(existing?.nextGoals ?? [])
   const [goalsFor, setGoalsFor] = useState(existing?.nextGoals.length ? existing.nextText : '')
   const [nextComment, setNextComment] = useState(existing?.nextComment ?? '')
+  const [nextHelp, setNextHelp] = useState(existing?.nextHelp ?? '')
+  // La red local también aquí (auditoría 2026-12, S-2): lo que escribes el domingo se mira igual que la noche.
+  const minor = (data.me?.age ?? 18) < 18
+  const selfKinds = riskKinds(selfText)
+  const nextKinds = riskKinds(nextText)
   const [goalsBusy, setGoalsBusy] = useState(false)
   const [goalsNote, setGoalsNote] = useState('')
   const [newGoal, setNewGoal] = useState('')
   const [committing, setCommitting] = useState(false)
 
   const draft = useCallback(
-    (over: Partial<Draft> = {}): Draft => ({ weekStart: week, selfText: selfText.trim(), stats, ...(comment ? { comment } : {}), nextText: nextText.trim(), ...(nextComment ? { nextComment } : {}), nextGoals: goals, ...over }),
-    [week, selfText, stats, comment, nextText, nextComment, goals],
+    (over: Partial<Draft> = {}): Draft => ({ weekStart: week, selfText: selfText.trim(), stats, ...(comment ? { comment } : {}), nextText: nextText.trim(), ...(nextComment ? { nextComment } : {}), ...(nextHelp ? { nextHelp } : {}), nextGoals: goals, ...over }),
+    [week, selfText, stats, comment, nextText, nextComment, nextHelp, goals],
   )
 
   // Lo escrito se va guardando: si sales a medias, al volver sigue ahí.
@@ -132,6 +138,7 @@ export function ReviewFlow({ data, week, onClose, notify }: { data: AppData; wee
       const result = await askWeekGoals(week, text, stats, comment?.comentario)
       setGoals(result.objetivos.slice(0, MAX_GOALS).map((t) => ({ id: newId(), text: t, done: false })))
       setNextComment(result.comentario)
+      setNextHelp(result.ayuda ?? '')
     } catch (e) {
       setGoals(splitGoals(text).map((t) => ({ id: newId(), text: t, done: false })))
       setNextComment('')
@@ -194,6 +201,7 @@ export function ReviewFlow({ data, week, onClose, notify }: { data: AppData; wee
             <div className="write-paper">
               <textarea className="night-text" aria-label="Cómo te ha ido la semana" rows={7} value={selfText} onChange={(e) => setSelfText(e.target.value)} placeholder="Creo que…" maxLength={3000} autoFocus />
             </div>
+            {selfKinds.length > 0 && <CrisisCard minor={minor} kinds={selfKinds} />}
           </>
         )}
 
@@ -213,8 +221,10 @@ export function ReviewFlow({ data, week, onClose, notify }: { data: AppData; wee
                 <p className="chat-line typing" aria-label="Mentax está escribiendo"><i /><i /><i /></p>
               </div>
             )}
+            {!commentBusy && (comment?.ayuda || selfKinds.length > 0) && <CrisisCard minor={minor} message={comment?.ayuda} kinds={selfKinds} />}
             {!commentBusy && comment && <CommentView comment={comment} />}
             {!commentBusy && commentError && <Notice text={commentError} action="Reintentar" onAction={() => void loadComment()} />}
+            {!commentBusy && commentError && selfKinds.length === 0 && <HelpHint />}
           </>
         )}
 
@@ -224,6 +234,7 @@ export function ReviewFlow({ data, week, onClose, notify }: { data: AppData; wee
             <div className="write-paper">
               <textarea className="night-text" style={{ minHeight: 96 }} aria-label="Qué quieres cumplir" rows={3} value={nextText} onChange={(e) => setNextText(e.target.value)} placeholder="Por ejemplo: entrenar 3 días y acostarme antes de las 12 entre semana." maxLength={1500} />
             </div>
+            {(nextHelp || nextKinds.length > 0) && <CrisisCard minor={minor} message={nextHelp || null} kinds={nextKinds} />}
             {(goalsStale || goals.length === 0) && (
               <button type="button" className="btn-secondary" style={{ marginTop: -12 }} disabled={!nextText.trim() || goalsBusy} onClick={() => void collectGoals()}>
                 {goalsBusy ? 'Mentax lo está mirando…' : goals.length ? 'Volver a recogerlo' : 'Que Mentax lo recoja'}

@@ -884,6 +884,12 @@ html[data-nav='left']::view-transition-new(mentax-screen) { animation-name: tab-
 .checkin-stepper { align-self: stretch; margin-bottom: 10px; }
 .checkin-stepper b small { font-size: 18px; font-weight: 600; color: var(--text-3); }
 
+/* Ayuda siempre a mano (auditoría 2026-12: no depende de detectar nada). */
+.help-hint { margin: 10px 2px 0; font-size: 13px; line-height: 1.5; color: var(--text-2); }
+.help-hint a { color: var(--danger); font-weight: 600; text-decoration: none; }
+.help-link { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+.help-link > .btn-link { align-self: flex-start; color: var(--text-2); }
+
 /* La vida que quieres: la tarjeta de «Tú» y las recomendaciones de «Objetivos» */
 .vision-card { width: 100%; gap: 10px; }
 .vision-text { font-size: 15px; line-height: 1.55; color: var(--ink); white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }

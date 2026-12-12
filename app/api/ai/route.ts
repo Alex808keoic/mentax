@@ -1,11 +1,17 @@
 /**
- * POST /api/ai — único punto de contacto con la IA. Recibe el contexto mínimo de una tarea, llama al
- * proveedor gratuito (Cloudflare → Groq → AI Gateway) y devuelve la salida ya limpia. No guarda nada.
+ * POST /api/ai — único punto de contacto con la IA. Recibe el contexto mínimo de una tarea, llama a los
+ * proveedores gratuitos en cadena (Cloudflare → Groq; AI Gateway solo si no hay ninguno) y devuelve la salida
+ * ya limpia. Si uno da límite de uso, falla o devuelve algo inservible, prueba el siguiente. No guarda nada.
+ *
+ * Solo atiende a la propia app (misma procedencia): así nadie puede usar las claves desde otra web. No es una
+ * autenticación (un script puede falsear la cabecera), pero frena el uso desde navegadores ajenos.
+ * La cabecera `x-mentax-provider` dice qué proveedor contestó (para revisar límites; no lleva datos).
  */
 import { NextResponse } from 'next/server'
-import { cleanChat, cleanCookie, cleanGoalIdeas, cleanInsights, cleanVisionRead, cleanMemory, cleanNight, cleanPlan, cleanWeek, cleanWeekGoals, MAX_BODY_BYTES, parseAIRequest, type AIErrorCode, type AIResponse } from '@/lib/ai/contract'
-import { AICallError, readAIConfig, runAI } from '@/lib/ai/cloudflare'
-import { cookiePrompt, goalIdeasPrompt, insightsPrompt, visionReadPrompt, memoryPrompt, planPrompt, nightChatPrompt, nightPrompt, weekGoalsPrompt, weekPrompt } from '@/lib/ai/prompts'
+import { cleanChat, cleanCookie, cleanGoalIdeas, cleanInsights, cleanMemory, cleanVisionRead, cleanNight, cleanPlan, cleanWeek, cleanWeekGoals, MAX_BODY_BYTES, parseAIRequest, type AIErrorCode, type AIRequestBody, type AIResponse } from '@/lib/ai/contract'
+import { AICallError, readAIConfigs, runAI, type AIConfig } from '@/lib/ai/cloudflare'
+import { sameOrigin } from '@/lib/ai/origin'
+import { cookiePrompt, goalIdeasPrompt, insightsPrompt, memoryPrompt, visionReadPrompt, planPrompt, nightChatPrompt, nightPrompt, weekGoalsPrompt, weekPrompt } from '@/lib/ai/prompts'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -25,9 +31,24 @@ function limited(ip: string, now: number): boolean {
 
 const fail = (error: AIErrorCode, status: number) => NextResponse.json<AIResponse<never>>({ ok: false, error }, { status })
 
+/** Una tarea con un proveedor: la salida ya limpia, o null si no sirve. */
+async function runTask(config: AIConfig, body: AIRequestBody): Promise<unknown> {
+  if (body.task === 'night') return cleanNight(await runAI(config, nightPrompt(body.input)))
+  if (body.task === 'nightChat') return cleanChat(await runAI(config, nightChatPrompt(body.input)))
+  if (body.task === 'cookie') return cleanCookie(await runAI(config, cookiePrompt(body.input), fetch, 15_000))
+  if (body.task === 'week') return cleanWeek(await runAI(config, weekPrompt(body.input)))
+  if (body.task === 'weekGoals') return cleanWeekGoals(await runAI(config, weekGoalsPrompt(body.input)))
+  if (body.task === 'goalIdeas') return cleanGoalIdeas(await runAI(config, goalIdeasPrompt(body.input), fetch, 25_000))
+  if (body.task === 'visionRead') return cleanVisionRead(await runAI(config, visionReadPrompt(body.input), fetch, 25_000))
+  if (body.task === 'memory') return cleanMemory(await runAI(config, memoryPrompt(body.input), fetch, 20_000), body.input.actual.map((i) => i.id))
+  if (body.task === 'plan') return cleanPlan(await runAI(config, planPrompt(body.input), fetch, 25_000), body.input.propuestas.map((p) => p.id))
+  return cleanInsights(await runAI(config, insightsPrompt(body.input)))
+}
+
 export async function POST(request: Request) {
-  const config = readAIConfig()
-  if (!config) return fail('not-configured', 503)
+  const configs = readAIConfigs()
+  if (!configs.length) return fail('not-configured', 503)
+  if (!sameOrigin(request.headers)) return fail('bad-request', 403)
 
   const ip = request.headers.get('x-forwarded-for')?.split(',')[0].trim() || 'local'
   if (limited(ip, Date.now())) return fail('rate-limit', 429)
@@ -43,26 +64,18 @@ export async function POST(request: Request) {
   const body = parseAIRequest(raw)
   if (!body) return fail('bad-request', 400)
 
-  try {
-    let data: unknown
-    if (body.task === 'night') data = cleanNight(await runAI(config, nightPrompt(body.input)))
-    else if (body.task === 'nightChat') data = cleanChat(await runAI(config, nightChatPrompt(body.input)))
-    else if (body.task === 'cookie') data = cleanCookie(await runAI(config, cookiePrompt(body.input), fetch, 15_000))
-    else if (body.task === 'week') data = cleanWeek(await runAI(config, weekPrompt(body.input)))
-    else if (body.task === 'weekGoals') data = cleanWeekGoals(await runAI(config, weekGoalsPrompt(body.input)))
-    else if (body.task === 'goalIdeas') data = cleanGoalIdeas(await runAI(config, goalIdeasPrompt(body.input), fetch, 25_000))
-    else if (body.task === 'visionRead') data = cleanVisionRead(await runAI(config, visionReadPrompt(body.input), fetch, 25_000))
-    else if (body.task === 'memory') data = cleanMemory(await runAI(config, memoryPrompt(body.input), fetch, 20_000), body.input.actual.map((i) => i.id))
-    else if (body.task === 'plan') data = cleanPlan(await runAI(config, planPrompt(body.input), fetch, 25_000), body.input.propuestas.map((p) => p.id))
-    else data = cleanInsights(await runAI(config, insightsPrompt(body.input)))
-    if (!data) return fail('failed', 502)
-    return NextResponse.json<AIResponse<unknown>>({ ok: true, data })
-  } catch (error) {
-    if (error instanceof AICallError) {
-      console.error(`[mentax/ai] ${body.task}: ${error.message}`)
-      return fail(error.kind, error.kind === 'rate-limit' ? 429 : 502)
+  let rateLimited = false
+  for (const config of configs) {
+    try {
+      const data = await runTask(config, body)
+      if (data) return NextResponse.json<AIResponse<unknown>>({ ok: true, data }, { headers: { 'x-mentax-provider': config.provider } })
+      console.error(`[mentax/ai] ${body.task}: ${config.provider}: salida inservible`)
+    } catch (error) {
+      if (error instanceof AICallError) {
+        if (error.kind === 'rate-limit') rateLimited = true
+        console.error(`[mentax/ai] ${body.task}: ${error.message}`)
+      } else console.error(`[mentax/ai] ${body.task}: ${config.provider}: error inesperado`)
     }
-    console.error(`[mentax/ai] ${body.task}: error inesperado`)
-    return fail('failed', 500)
   }
+  return rateLimited ? fail('rate-limit', 429) : fail('failed', 502)
 }

@@ -5,6 +5,7 @@
  */
 import Dexie from 'dexie'
 import { db } from './db'
+import { BACKUP_TABLES, type ParsedBackup } from './backup'
 
 export const LEGACY_DB = 'mentax'
 
@@ -65,4 +66,21 @@ export function downloadText(filename: string, content: string): void {
   a.click()
   a.remove()
   setTimeout(() => URL.revokeObjectURL(url), 2000)
+}
+
+/**
+ * Reemplaza lo de este móvil por una copia ya validada (`parseBackup`). En una transacción: o entra todo o
+ * nada. Lo compartido con AXIS (ajuste «ecosystem») se queda como estaba en este móvil.
+ */
+export async function restoreBackup(backup: ParsedBackup): Promise<void> {
+  const tables = BACKUP_TABLES.map((name) => db.table(name))
+  await db.transaction('rw', tables, async () => {
+    const keepEcosystem = await db.settings.get('ecosystem')
+    for (const name of BACKUP_TABLES) {
+      const table = db.table(name)
+      await table.clear()
+      if (backup.tables[name].length) await table.bulkPut(backup.tables[name])
+    }
+    if (keepEcosystem) await db.settings.put(keepEcosystem)
+  })
 }

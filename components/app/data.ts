@@ -3,6 +3,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { dayKey } from '@/lib/dates'
 import { db } from '@/lib/store/db'
+import { sanitizeCookie, sanitizeRows, sanitizeSetting } from '@/lib/store/sanitize'
 import type { Links } from '@/lib/plan/links'
 import type { ScreenState } from '@/lib/plan/screen'
 import type { StudyState } from '@/lib/plan/study'
@@ -34,14 +35,15 @@ export interface AppData {
 
 /** Datos vivos de la base local; undefined mientras cargan. Las pantallas se actualizan solas al guardar. */
 export function useAppData(today: string = dayKey()): AppData | undefined {
-  const me = useLiveQuery(async () => ((await db.settings.get('me'))?.value as Me | undefined) ?? null)
-  const tasks = useLiveQuery(() => db.tasks.toArray())
-  const completions = useLiveQuery(() => db.completions.toArray())
-  const days = useLiveQuery(() => db.days.toArray())
-  const nights = useLiveQuery(() => db.nights.orderBy('date').reverse().toArray())
-  const objectives = useLiveQuery(async () => (await db.objectives.toArray()).sort((a, b) => a.createdAt - b.createdAt))
-  const reviews = useLiveQuery(() => db.reviews.orderBy('weekStart').reverse().toArray())
-  const cookie = useLiveQuery(async () => (await db.cookies.get(today)) ?? null, [today])
+  // Todo pasa por el validador: un registro con forma rara se arregla o se ignora, nunca tumba la pantalla.
+  const me = useLiveQuery(async () => (sanitizeSetting(await db.settings.get('me'))?.value as Me | undefined) ?? null)
+  const tasks = useLiveQuery(async () => sanitizeRows<Task>('tasks', await db.tasks.toArray()))
+  const completions = useLiveQuery(async () => sanitizeRows<Completion>('completions', await db.completions.toArray()))
+  const days = useLiveQuery(async () => sanitizeRows<DayLog>('days', await db.days.toArray()))
+  const nights = useLiveQuery(async () => sanitizeRows<Night>('nights', await db.nights.toArray()).sort((a, b) => (a.date < b.date ? 1 : -1)))
+  const objectives = useLiveQuery(async () => sanitizeRows<Objective>('objectives', await db.objectives.toArray()).sort((a, b) => a.createdAt - b.createdAt))
+  const reviews = useLiveQuery(async () => sanitizeRows<WeekReview>('reviews', await db.reviews.toArray()).sort((a, b) => (a.weekStart < b.weekStart ? 1 : -1)))
+  const cookie = useLiveQuery(async () => sanitizeCookie(await db.cookies.get(today)), [today])
   const insights = useLiveQuery(async () => ((await db.settings.get('insights'))?.value as Insights | undefined) ?? null)
   const links = useLiveQuery(async () => ((await db.settings.get('links'))?.value as Links | undefined) ?? null)
   const study = useLiveQuery(async () => ((await db.settings.get('study'))?.value as StudyState | undefined) ?? null)

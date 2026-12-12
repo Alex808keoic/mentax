@@ -12,6 +12,7 @@ import { cookieTheme, localPhrase } from '../plan/phrases'
 import { formatHours, type ScreenState } from '../plan/screen'
 import { doneToday, studyTitle, studyToday, whenText, type StudyState } from '../plan/study'
 import { profileLines } from '../plan/profile'
+import { isLateNight } from '../plan/night-day'
 import { ideasDue, ideasKey, MAX_VISION, mergeIdeas, normalize, readFits, type GoalIdea, type VisionRead } from '../plan/vision'
 import { applyMemoryUpdate, EMPTY_MEMORY, memoryLines, type MemoryUpdate } from '../plan/memory'
 import { extraFor, linkedTasksOn, withoutCovered, type Links } from '../plan/links'
@@ -145,11 +146,11 @@ export async function askNight(date: DayKey): Promise<NightResult> {
   const previous = (await db.nights.where('date').below(date).reverse().limit(6).toArray()).filter((n) => n.text.trim())
   const result = await callAI<NightResult>({
     task: 'night',
-    input: { persona: await personNow(me), rutina: await routineOf(date), diaSemana: weekdayOf(date), texto: clip(night.text, 6000), minutos: night.minutes, anteriores: previous.map((n) => pastOf(n)), perfil: await insightsContext() },
+    input: { persona: await personNow(me), rutina: await routineOf(date), diaSemana: weekdayOf(date), texto: clip(night.text, 6000), minutos: night.minutes, ...(isLateNight(date) ? { tarde: true } : {}), anteriores: previous.map((n) => pastOf(n)), perfil: await insightsContext() },
   })
   await saveNightReply(date, { mensaje: result.mensaje, pregunta: result.pregunta, frase: result.frase, animo: result.animo, ayuda: result.ayuda, createdAt: Date.now() })
   if (result.ajuste !== 0) await setDirectness(me.directness + result.ajuste)
-  void rememberNight(date)
+  scheduleMemory(date, 20_000)
   return result
 }
 
@@ -174,7 +175,7 @@ export async function askNightChat(date: DayKey, message: string): Promise<ChatR
   })
   await addNightChat(date, { role: 'mentax', text: result.mensaje })
   if (result.ayuda && !night.reply.ayuda) await saveNightReply(date, { ...night.reply, ayuda: result.ayuda })
-  void rememberNight(date)
+  scheduleMemory(date, 45_000)
   return result
 }
 
@@ -188,6 +189,37 @@ export async function retryNightChat(date: DayKey): Promise<ChatResult> {
 }
 
 // ── La memoria ──────────────────────────────────────────
+
+/**
+ * La memoria no corre justo detrás de la respuesta: así no compite con ella por el límite de uso del proveedor
+ * (auditoría 2026-12, F-IA-1). En el chat se espera a que acabe la conversación; si sales de la app antes, se
+ * apunta en ese momento.
+ */
+const memoryTimers = new Map<DayKey, ReturnType<typeof setTimeout>>()
+let memoryFlushReady = false
+
+function scheduleMemory(date: DayKey, delayMs: number): void {
+  if (typeof window === 'undefined') {
+    void rememberNight(date)
+    return
+  }
+  clearTimeout(memoryTimers.get(date))
+  memoryTimers.set(date, setTimeout(() => {
+    memoryTimers.delete(date)
+    void rememberNight(date)
+  }, delayMs))
+  if (!memoryFlushReady) {
+    memoryFlushReady = true
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'hidden') return
+      for (const [d, timer] of memoryTimers) {
+        clearTimeout(timer)
+        memoryTimers.delete(d)
+        void rememberNight(d)
+      }
+    })
+  }
+}
 
 /**
  * Después de cada noche (y de cada mensaje del chat), Mentax apunta lo importante que has contado. Va en segundo
@@ -384,7 +416,9 @@ export async function refreshInsights(today: DayKey = dayKey()): Promise<Insight
   })
   const insights: Insights = { virtudes: result.virtudes, mejorar: result.mejorar, patrones: result.patrones, nights: written.length, updatedAt: Date.now() }
   await saveInsights(insights)
-  await setDirectness(result.directo)
+  // Si hace poco Mentax recomendó ayuda, no se endurece el tono aunque la IA lo proponga (auditoría 2026-12, M-3).
+  const recentHelp = written.some((n) => n.reply?.ayuda && n.date >= addDays(today, -14))
+  await setDirectness(recentHelp ? Math.min(result.directo, me.directness) : result.directo)
   return insights
 }
 
@@ -454,11 +488,8 @@ export function refinePlan(today: DayKey = dayKey()): Promise<void> {
         30_000,
       )
     try {
-      // Los modelos gratuitos fallan a veces sin motivo: un segundo intento suele salir bien.
-      result = await ask().catch((error) => {
-        if (error instanceof AIUnavailableError && error.code === 'failed' && online()) return ask()
-        throw error
-      })
+      // Sin reintento aquí: el servidor ya prueba el siguiente proveedor si uno falla (no gastar cuota de más).
+      result = await ask()
     } catch (error) {
       // Sin IA configurada no se vuelve a intentar hoy; si falla la conexión, sí, la próxima vez.
       if (error instanceof AIUnavailableError && error.code === 'not-configured') await db.settings.put({ key: PLAN_KEY, value: { date: today } })
