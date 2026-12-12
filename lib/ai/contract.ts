@@ -27,6 +27,8 @@ export interface PersonContext {
   memoria?: string[]
   /** Cómo escribe y habla. */
   estilo?: string
+  /** La vida que quiere tener en el futuro, con sus palabras: su brújula. */
+  vida?: string
 }
 
 /** Cómo va su rutina y sus objetivos, en pocas líneas. */
@@ -162,8 +164,22 @@ export type AIRequestBody =
   | { task: 'insights'; input: InsightsInput }
   | { task: 'plan'; input: PlanInput }
   | { task: 'memory'; input: MemoryInput }
+  | { task: 'goalIdeas'; input: GoalIdeasInput }
 
-export const AI_TASKS = ['night', 'nightChat', 'cookie', 'week', 'weekGoals', 'insights', 'plan', 'memory'] as const
+export const AI_TASKS = ['night', 'nightChat', 'cookie', 'week', 'weekGoals', 'insights', 'plan', 'memory', 'goalIdeas'] as const
+
+/** Objetivos que le acercarían a la vida que quiere y que todavía no tiene. */
+export interface GoalIdeasInput {
+  persona: PersonContext
+  /** Sus objetivos (activos y conseguidos), para no repetirlos. */
+  objetivos: { titulo: string; plazo: string; conseguido: boolean }[]
+  /** Ideas que ya descartó: no volver a proponerlas. */
+  descartados: string[]
+}
+
+export interface GoalIdeasResult {
+  ideas: { titulo: string; plazo: 'short' | 'medium' | 'long'; porque: string }[]
+}
 
 /** Después de una noche: actualizar lo que Mentax recuerda de la persona. */
 export interface MemoryInput {
@@ -237,6 +253,7 @@ export function parseAIRequest(raw: unknown): AIRequestBody | null {
   if (raw.task === 'week' && typeof input.loQuePiensa !== 'string') return null
   if (raw.task === 'weekGoals' && typeof input.texto !== 'string') return null
   if (raw.task === 'memory' && (typeof input.texto !== 'string' || !Array.isArray(input.actual) || !Array.isArray(input.chat))) return null
+  if (raw.task === 'goalIdeas' && (!Array.isArray(input.objetivos) || !Array.isArray(input.descartados) || typeof (input.persona as Record<string, unknown>).vida !== 'string')) return null
   if (raw.task === 'plan' && (!Array.isArray(input.propuestas) || input.propuestas.length === 0 || input.propuestas.length > 8)) return null
   return raw as unknown as AIRequestBody
 }
@@ -319,6 +336,16 @@ export function cleanWeek(raw: unknown): WeekResult | null {
   const comentario = text(raw.comentario, 1600) || (ayuda ? HELP_ONLY_MESSAGE : '')
   const frase = ayuda ? '' : unquote(text(raw.frase, 200))
   return comentario && (ayuda || frase) ? { comentario, frase, ayuda } : null
+}
+
+export function cleanGoalIdeas(raw: unknown): GoalIdeasResult | null {
+  if (!isObject(raw) || !Array.isArray(raw.ideas)) return null
+  const ideas = raw.ideas
+    .filter(isObject)
+    .map((i) => ({ titulo: unquote(text(i.titulo, 80).replace(/[.;]+$/, '')).replace(/[.;]+$/, ''), plazo: i.plazo, porque: text(i.porque, 200) }))
+    .filter((i): i is GoalIdeasResult['ideas'][number] => i.titulo.length >= 3 && !!i.porque && (i.plazo === 'short' || i.plazo === 'medium' || i.plazo === 'long'))
+    .slice(0, 3)
+  return { ideas }
 }
 
 export function cleanWeekGoals(raw: unknown): WeekGoalsResult | null {

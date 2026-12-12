@@ -7,6 +7,7 @@ import { sanitizeCookie, sanitizeRows, sanitizeSetting } from '@/lib/store/sanit
 import type { Links } from '@/lib/plan/links'
 import type { ScreenState } from '@/lib/plan/screen'
 import type { StudyState } from '@/lib/plan/study'
+import type { GoalIdeas } from '@/lib/plan/vision'
 import type { Completion, Cookie, DayLog, Insights, Me, Night, Objective, Task, WeekReview } from '@/lib/model'
 
 export interface AppData {
@@ -26,6 +27,8 @@ export interface AppData {
   screen: ScreenState | null
   /** Deberes, exámenes y trabajos (lib/plan/study.ts). */
   study: StudyState | null
+  /** Objetivos que Mentax recomienda para la vida que quieres (lib/plan/vision.ts). */
+  goalIdeas: GoalIdeas | null
 }
 
 /** Datos vivos de la base local; undefined mientras cargan. Las pantallas se actualizan solas al guardar. */
@@ -42,7 +45,8 @@ export function useAppData(today: string = dayKey()): AppData | undefined {
   const insights = useLiveQuery(async () => ((await db.settings.get('insights'))?.value as Insights | undefined) ?? null)
   const links = useLiveQuery(async () => ((await db.settings.get('links'))?.value as Links | undefined) ?? null)
   const study = useLiveQuery(async () => ((await db.settings.get('study'))?.value as StudyState | undefined) ?? null)
+  const goalIdeas = useLiveQuery(async () => ((await db.settings.get('goalIdeas'))?.value as GoalIdeas | undefined) ?? null)
   const screen = useLiveQuery(async () => ((await db.settings.get('screen'))?.value as ScreenState | undefined) ?? null)
-  if (me === undefined || !tasks || !completions || !days || !nights || !objectives || !reviews || cookie === undefined || insights === undefined || links === undefined || screen === undefined || study === undefined) return undefined
-  return { today, me, tasks, completions, days, nights, objectives, reviews, cookie, insights, links, screen, study }
+  if (me === undefined || !tasks || !completions || !days || !nights || !objectives || !reviews || cookie === undefined || insights === undefined || links === undefined || screen === undefined || study === undefined || goalIdeas === undefined) return undefined
+  return { today, me, tasks, completions, days, nights, objectives, reviews, cookie, insights, links, screen, study, goalIdeas }
 }

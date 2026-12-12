@@ -125,6 +125,8 @@ export interface Profile {
   nightMinutes?: NightMinutes
   /** «¿Algo más que quieras que sepa?», con sus palabras. */
   about?: string
+  /** «¿Qué vida quieres tener en el futuro?», con sus palabras (lib/plan/vision.ts). La IA la recibe aparte, como brújula. */
+  vision?: string
   /** Lo que contestó de cada área que quiere mejorar (lib/plan/area-questions.ts). */
   areaAnswers?: AreaAnswers
 }

@@ -14,6 +14,7 @@ import type { DayLog, Night, WeekReview } from '@/lib/model'
 import type { AppData } from '../data'
 import { weekTitle } from '../format'
 import { AppHeader, Chevron, Notice, Section } from '../ui'
+import { VisionCard } from '../vision'
 
 function weeksText(n: number): string {
   if (n === 0) return 'con Mentax desde esta semana'
@@ -99,7 +100,7 @@ function DaysMap({ days, today }: { days: DayLog[]; today: string }) {
   )
 }
 
-export function MeScreen({ data, openSettings, openReview, openPastReview }: { data: AppData; openSettings: (view?: 'about') => void; openReview: (week: string) => void; openPastReview: (week: string) => void }) {
+export function MeScreen({ data, notify, openSettings, openReview, openPastReview }: { data: AppData; notify: (m: string) => void; openSettings: (view?: 'about') => void; openReview: (week: string) => void; openPastReview: (week: string) => void }) {
   const { me, nights, insights, reviews, days, today } = data
   const written = nights.filter((n) => n.text.trim()).length
   const [busy, setBusy] = useState(false)
@@ -142,6 +143,8 @@ export function MeScreen({ data, openSettings, openReview, openPastReview }: { d
           <p>{me.age} años · {weeksText(weeksSince(me.createdAt))}</p>
         </div>
       </section>
+
+      <VisionCard vision={me.vision} notify={notify} />
 
       {!hasAbout(me) && (
         <div className="list">

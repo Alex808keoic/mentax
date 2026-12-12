@@ -14,6 +14,7 @@ import { easyAreas, keepAreas, preferredByArea, preferredTemplates, SCREEN_TEMPL
 import { forget, type Memory } from '../plan/memory'
 import { addSubject, editSubject, EMPTY_STUDY, removeSubject, toggleStudy, type StudyItem, type StudyRegion, type StudyState, type StudySubject } from '../plan/study'
 import { dayKey } from '../dates'
+import { dismissIdea, MAX_VISION, type GoalIdea, type GoalIdeas } from '../plan/vision'
 import { isScreenTitle, logScreenHours, screenStateFor, screenTaskTitle, type ScreenState } from '../plan/screen'
 import type { AreaId, ChatLine, Completion, Horizon, Cookie, DayKey, DayLog, Insights, Me, Moment, Night, NightMinutes, NightReply, Objective, Task, WeekReview } from '../model'
 
@@ -107,6 +108,39 @@ export async function getMemory(): Promise<Memory | null> {
 
 export async function saveMemory(memory: Memory): Promise<void> {
   await db.settings.put({ key: 'memory', value: memory })
+}
+
+// ── La vida que quieres ─────────────────────────────────
+
+/** Guarda «¿Qué vida quieres tener?» (vacío la borra). */
+export async function saveVision(text: string): Promise<void> {
+  const me = await getMe()
+  if (!me) return
+  const clean = text.trim().slice(0, MAX_VISION)
+  const { vision: _old, ...rest } = me
+  void _old
+  await db.settings.put({ key: 'me', value: { ...rest, ...(clean ? { vision: clean } : {}), updatedAt: Date.now() } })
+}
+
+export async function getGoalIdeas(): Promise<GoalIdeas | null> {
+  return ((await db.settings.get('goalIdeas'))?.value as GoalIdeas | undefined) ?? null
+}
+
+export async function saveGoalIdeas(ideas: GoalIdeas): Promise<void> {
+  await db.settings.put({ key: 'goalIdeas', value: ideas })
+}
+
+/** «No me interesa»: se quita y no se vuelve a proponer. */
+export async function dismissGoalIdea(id: string): Promise<void> {
+  const ideas = await getGoalIdeas()
+  if (ideas) await saveGoalIdeas(dismissIdea(ideas, id))
+}
+
+/** «Añadir»: pasa a ser un objetivo suyo. */
+export async function acceptGoalIdea(idea: GoalIdea): Promise<void> {
+  await saveObjective({ title: idea.title, horizon: idea.horizon, kind: 'date' })
+  const ideas = await getGoalIdeas()
+  if (ideas) await saveGoalIdeas({ ...ideas, items: ideas.items.filter((i) => i.id !== idea.id) })
 }
 
 /** Olvida una cosa, o todo (sin id). */
