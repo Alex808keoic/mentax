@@ -65,6 +65,8 @@ export interface NightInput {
   /** Lo que escribe esta noche. */
   texto: string
   minutos: 2 | 5 | 0
+  /** La escribe al día siguiente (la de ayer, a destiempo). */
+  tarde?: boolean
   anteriores: PastNight[]
   perfil?: InsightsContext
 }

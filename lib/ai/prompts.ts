@@ -120,7 +120,7 @@ Tu tarea: es de noche y la persona te cuenta libremente cómo le ha ido el día.
 - ${serious(input.persona.edad)}
 ${CRISIS_RULES}
 Responde solo con JSON.`,
-    user: `Hoy es ${input.diaSemana}.
+    user: `${input.tarde ? `Lo escribe al día siguiente: habla del ${input.diaSemana} (ayer). Contéstale sobre ese día, en pasado, sin reprocharle que lo escriba tarde.` : `Hoy es ${input.diaSemana}.`}
 
 <datos>
 ${person(input.persona)}

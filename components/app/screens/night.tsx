@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { addDays } from '@/lib/dates'
+import { lateNightDate, reflectionDate } from '@/lib/plan/night-day'
 import type { Night, NightMinutes } from '@/lib/model'
 import { riskKinds } from '@/lib/safety'
 import { askNight, askNightChat, AIUnavailableError, retryNightChat } from '@/lib/ai/client'
@@ -23,9 +24,14 @@ const PLACEHOLDER: Record<NightMinutes, string> = {
   0: 'Sin prisa. Escribe todo lo que quieras, como si hablaras con alguien de confianza.',
 }
 
-/** La noche de la reflexión: antes de las 7 de la mañana, todavía es la del día anterior. */
-export function reflectionDate(today: string, now: Date = new Date()): string {
-  return now.getHours() < 7 ? addDays(today, -1) : today
+export { reflectionDate } from '@/lib/plan/night-day'
+
+/**
+ * Pedir que Reflexión se abra en «la de ayer» (desde Hoy). Se consume al montar la pantalla, una vez.
+ */
+let lateRequest: string | null = null
+export function requestLateNight(date: string): void {
+  lateRequest = date
 }
 
 const MOOD_WORD: Record<number, string> = { 1: 'Día duro', 2: 'Regular', 3: 'Normal', 4: 'Buen día', 5: 'Gran día' }
@@ -114,7 +120,25 @@ function MentaxReply({ night, minor, busyChat, chatError, onChat, onRetryChat }:
 
 export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: Tab) => void; openNight: (date: string) => void }) {
   const { me, nights } = data
-  const date = reflectionDate(data.today)
+  // La de ayer, si no la escribiste, se puede escribir hasta que acabe hoy (si quieres; la de hoy sigue siendo la principal).
+  const lateDate = lateNightDate(data.today, new Set(nights.filter((n) => n.text.trim()).map((n) => n.date)), me?.createdAt)
+  const [late, setLate] = useState(() => {
+    const asked = lateRequest !== null && lateRequest === addDays(data.today, -1)
+    lateRequest = null
+    return asked
+  })
+  // Al cambiar de día, se vuelve a la de hoy.
+  const shownToday = useRef(data.today)
+  useEffect(() => {
+    if (shownToday.current === data.today) return
+    shownToday.current = data.today
+    setLate(false)
+  }, [data.today])
+  // Si ya no se puede (la escribiste en otro móvil, o ya es otro día), se vuelve a la de hoy.
+  useEffect(() => {
+    if (late && lateDate === null && !nights.some((n) => n.date === addDays(data.today, -1) && n.text.trim())) setLate(false)
+  }, [late, lateDate, nights, data.today])
+  const date = late ? addDays(data.today, -1) : reflectionDate(data.today)
   const night = nights.find((n) => n.date === date)
   const hasText = !!night?.text.trim()
   const [editing, setEditing] = useState(!hasText)
@@ -145,6 +169,7 @@ export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: 
     setText(n?.text || readDraft(date))
     setEditing(!n?.text.trim())
     setError('')
+    baseVersion.current = n?.updatedAt ?? 0
   }, [date, nights])
 
   const ask = async () => {
@@ -216,8 +241,14 @@ export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: 
     <div className="screen night">
       <AppHeader />
       <div className="title-block">
-        <p className="kicker">{date === data.today ? longDate(date) : `${longDate(date)} · anoche`}</p>
-        <h1>{hasText && !editing ? 'Tu noche' : '¿Cómo ha ido hoy?'}</h1>
+        <p className="kicker">{date === data.today ? longDate(date) : late ? `${longDate(date)} · la de ayer` : `${longDate(date)} · anoche`}</p>
+        <h1>{hasText && !editing ? 'Tu noche' : late ? '¿Cómo te fue ayer?' : '¿Cómo ha ido hoy?'}</h1>
+        {late && (
+          <button type="button" className="btn-link small" onClick={() => setLate(false)}>Volver a la de hoy</button>
+        )}
+        {!late && lateDate && editing && !text.trim() && (
+          <button type="button" className="btn-link small" onClick={() => setLate(true)}>¿Se te pasó la de ayer? Puedes escribirla hasta el final de hoy</button>
+        )}
       </div>
 
       {editing ? (

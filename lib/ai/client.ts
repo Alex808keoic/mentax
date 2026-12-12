@@ -12,6 +12,7 @@ import { cookieTheme, localPhrase } from '../plan/phrases'
 import { formatHours, type ScreenState } from '../plan/screen'
 import { doneToday, studyTitle, studyToday, whenText, type StudyState } from '../plan/study'
 import { profileLines } from '../plan/profile'
+import { isLateNight } from '../plan/night-day'
 import { applyMemoryUpdate, EMPTY_MEMORY, memoryLines, type MemoryUpdate } from '../plan/memory'
 import { extraFor, linkedTasksOn, withoutCovered, type Links } from '../plan/links'
 import { addNightChat, applyPlanTitles, db, getMe, getMemory, saveMemory, saveCookie, saveInsights, saveNightReply, setDirectness } from '../store/db'
@@ -142,7 +143,7 @@ export async function askNight(date: DayKey): Promise<NightResult> {
   const previous = (await db.nights.where('date').below(date).reverse().limit(6).toArray()).filter((n) => n.text.trim())
   const result = await callAI<NightResult>({
     task: 'night',
-    input: { persona: await personNow(me), rutina: await routineOf(date), diaSemana: weekdayOf(date), texto: clip(night.text, 6000), minutos: night.minutes, anteriores: previous.map((n) => pastOf(n)), perfil: await insightsContext() },
+    input: { persona: await personNow(me), rutina: await routineOf(date), diaSemana: weekdayOf(date), texto: clip(night.text, 6000), minutos: night.minutes, ...(isLateNight(date) ? { tarde: true } : {}), anteriores: previous.map((n) => pastOf(n)), perfil: await insightsContext() },
   })
   await saveNightReply(date, { mensaje: result.mensaje, pregunta: result.pregunta, frase: result.frase, animo: result.animo, ayuda: result.ayuda, createdAt: Date.now() })
   if (result.ajuste !== 0) await setDirectness(me.directness + result.ajuste)
