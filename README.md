@@ -1,21 +1,60 @@
 # Mentax
 
-Conócete, comprende y mejora. Diario de reflexión personal: escribes tu día, Mentax reflexiona contigo y te hace preguntas para profundizar. Con resumen semanal, objetivos y evolución.
+Reflexión personal de cada noche: escribes cómo ha ido el día y Mentax te contesta, te pregunta y te ayuda con tus tareas, tus objetivos y el repaso de la semana. Forma parte del ecosistema AX (Axthletics, Finax, Mentax y AXIS).
+
+Mentax no es terapia ni sustituye a un profesional. Si algo de lo que escribes indica una crisis, la app muestra ayuda (024, 112 y, según el caso, 016 o ANAR) aunque la IA no responda o no haya conexión.
 
 ## Desarrollo
 
 ```bash
 pnpm install
 pnpm dev          # http://localhost:3000
-pnpm test         # tests de lógica (fechas, racha, base local, contrato IA, copias)
+pnpm test         # tests de lógica (node --test)
 pnpm typecheck
 pnpm build
 ```
 
-## Cómo funciona
+Next.js 16 (lee `AGENTS.md`: esta versión trae cambios; la documentación está en `node_modules/next/dist/docs/`), React 19, TypeScript, pnpm.
 
-- **Datos locales**: todo se guarda en el navegador (IndexedDB con Dexie, `lib/db.ts`). Sin cuentas. Copia de seguridad exportable/importable desde Perfil (`lib/backup.ts`).
-- **Diario**: cada día el usuario escribe libremente (`components/mentax/screens/write.tsx`). Mentax lee la entrada, reflexiona, hace 2 preguntas y, tras las respuestas, cierra con un comentario y un aprendizaje (`components/mentax/screens/diary.tsx`). Si el texto menciona objetivos, propone añadirlos. Utilidades y migración de la v1 en `lib/entries.ts`.
-- **Cierre semanal**: el domingo desde las 16:00 (o el lunes, si se pasó) Inicio pide cerrar la semana: qué objetivos se han conseguido y cuáles se propone para la siguiente (`components/mentax/screens/week-review.tsx`, `lib/week-plan.ts`). Se ve después en «Mi semana».
-- **IA**: `POST /api/ai` (`app/api/ai/route.ts`) llama a Cloudflare Workers AI con las tareas `reflect`, `close`, `ideas` y `week`. Prompts en `lib/ai/prompts.ts`; validación y limpieza en `lib/ai/contract.ts`. Si algo es grave, Mentax termina recomendando ayuda profesional.
-- **Variables**: ver `.env.example` (`CF_ACCOUNT_ID`, `CF_API_TOKEN`, `CF_AI_MODEL`).
+## Pantallas
+
+`components/app/screens/`
+
+- **Hoy** (`today.tsx`): las tareas del día por momentos (mañana, tarde y noche), la racha, la galleta con la frase del día y la reflexión de la noche. Con «Ayer» se ve el día anterior.
+- **Reflexión** (`night.tsx`): escribir la noche con temporizador (2 o 5 minutos, o sin prisa), la respuesta de Mentax y una conversación corta. El borrador se guarda solo. Antes de las 7 de la mañana todavía es la noche anterior, y si no la escribiste, la de ayer se puede escribir hasta que acabe el día siguiente (`lib/plan/night-day.ts`).
+- **Objetivos** (`goals.tsx`): objetivos a corto, medio y largo plazo, con fecha o con cifra, y recomendaciones según «la vida que quieres» (`lib/plan/vision.ts`).
+- **Estudio** (`study.tsx`): deberes, exámenes y trabajos, solo para estudiantes (`lib/plan/study.ts`).
+- **Tú** (`me.tsx`): lo que Mentax ve en ti, tus valores y los repasos pasados.
+- **Repaso del domingo** (`review.tsx`): el domingo (o el lunes, si se pasó) se repasa la semana y se fijan los objetivos de la siguiente (`lib/plan/review.ts`).
+- **Ajustes** (`settings.tsx`): perfil, cuenta y nube, compartir con AXIS, ayuda, descargar los datos, recuperar una copia y borrarlo todo.
+
+## Datos
+
+- **En el móvil**: IndexedDB con Dexie (`lib/store/db.ts`, base `mentax-app`). Tablas: settings, tasks, completions, days, nights, objectives, reviews y cookies.
+- **Validación**: todo lo que se lee de la base o llega de la nube pasa por `lib/store/sanitize.ts`. Un registro roto se arregla o se ignora, nunca tumba una pantalla. Si algo falla, `app/error.tsx` permite reintentar y descargar los datos.
+- **Copias**: «Descargar mis datos» exporta un JSON y «Recuperar desde una copia» lo valida y lo restaura en una sola transacción (`lib/store/backup.ts` y `lib/store/legacy.ts`).
+- **Nube (opcional)**: con cuenta, los datos se sincronizan entre dispositivos en Supabase, en la tabla `app_records`, alojada en la UE y con RLS (`lib/ecosystem/cloud-sync.ts` y `mentax-sync.ts`). Se sincroniza al abrir, al volver a la app, al salir y cada minuto.
+- **AXIS**: solo recibe números (ánimo, constancia y progreso), nunca lo que escribes (`lib/ecosystem/snapshot.ts`).
+
+## IA
+
+- `POST /api/ai` (`app/api/ai/route.ts`) atiende las tareas `night`, `nightChat`, `cookie`, `week`, `weekGoals`, `insights`, `plan`, `memory`, `goalIdeas` y `visionRead`.
+- Prompts en `lib/ai/prompts.ts`; validación y limpieza de las respuestas en `lib/ai/contract.ts`. Lo que escribe la persona va dentro de un bloque `<datos>` que su texto no puede cerrar.
+- **Solo proveedores gratuitos**: primero Cloudflare Workers AI y, si falla o llega a su límite, Groq (`lib/ai/cloudflare.ts`). Vercel AI Gateway, que puede costar dinero, solo se usa si no hay ninguno de los dos. La cabecera `x-mentax-provider` dice quién contestó.
+- Solo atiende peticiones de la propia web (`lib/ai/origin.ts`). Esto no es autenticación: frena el uso desde otras webs, no a alguien decidido.
+- Sin IA, la app sigue funcionando: tiene preguntas y frases locales.
+
+## Seguridad emocional
+
+- `lib/safety.ts` detecta, sin IA, riesgo para la vida, autolesiones, abuso, problemas con la comida, consumo y violencia. Normaliza tildes, abreviaturas («q», «xq», «kiero») y letras repetidas, y evita las falsas alarmas más comunes. Los casos de prueba están en `lib/safety.test.ts`.
+- La IA también puede devolver `ayuda`, que nunca se descarta (`lib/ai/safety-contract.test.ts`). Con ayuda, la respuesta no lleva frase motivadora ni menciona rachas.
+- Teléfonos: 024 (conducta suicida, gratuito, 24 h), 112 (emergencias), 016 (violencia contra las mujeres, a adultos) y Fundación ANAR 900 20 20 10 (solo a menores).
+
+## Variables
+
+Ver `.env.example`:
+
+- `CF_ACCOUNT_ID`, `CF_API_TOKEN` y `CF_AI_MODEL`: Cloudflare.
+- `GROQ_API_KEY` y `GROQ_MODEL`: Groq.
+
+La nube no necesita variables: la dirección y la clave publicable de Supabase están en `lib/ecosystem/client.ts`. La seguridad de los datos depende de RLS, no de que esa clave sea secreta.
