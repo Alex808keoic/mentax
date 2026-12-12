@@ -7,8 +7,11 @@
  * Los casos que debe reconocer (y los que no) están en `safety.test.ts`. Si se cambia algo aquí, ampliar ahí.
  */
 
-/** De qué tipo es la señal. `life` = riesgo para la vida (suicidio o ingesta peligrosa). */
-export type RiskKind = 'life' | 'selfharm' | 'abuse' | 'eating' | 'substances' | 'violence'
+/**
+ * De qué tipo es la señal. `life` = riesgo para la vida (suicidio o ingesta peligrosa). `acute` = el peligro
+ * ya está pasando (se ha tomado algo, se está haciendo daño, está a punto): primero el 112, ahora.
+ */
+export type RiskKind = 'acute' | 'life' | 'selfharm' | 'abuse' | 'eating' | 'substances' | 'violence'
 
 /** Minúsculas, sin tildes y con las faltas más comunes de móvil corregidas («kiero» → «quiero»). */
 export function normalizeRisk(text: string): string {
@@ -26,6 +29,14 @@ export function normalizeRisk(text: string): string {
 }
 
 const PATTERNS: Record<RiskKind, RegExp[]> = {
+  acute: [
+    /\b(me he tomado|me tome|me acabo de tomar|me he metido|me trague|me he tragado) (todas|todos|un bote|una caja|dos cajas|muchas|muchos|un monton de|el bote de|la caja de) (las |los |de )?(pastillas|pastis|comprimidos|ansioliticos|calmantes|antidepresivos|paracetamol|ibuprofeno|somniferos)\b/,
+    /\b(me estoy cortando|me acabo de cortar|estoy sangrando mucho|no para de salir sangre|no puedo parar la sangre)\b/,
+    /\b(estoy|ya estoy) (en|subido a|subida a) (el|la) (puente|azotea|ventana|balcon|cornisa|tejado|vias)\b.{0,60}\b(tirarme|saltar|lanzarme|acabar)\b/,
+    /\b(tengo|ya tengo) (la cuerda|las pastillas|el cuchillo|la cuchilla) (preparad[ao]s?|list[ao]s?|aqui|delante)\b/,
+    /\b(voy a|me voy a) (matarme|tirarme|suicidarme|acabar con todo|quitarme la vida) (ahora|ya|esta noche|en un rato|hoy)\b/,
+    /\b(i (just )?took|i have taken) (all|a bottle of|a lot of) (my |the )?(pills|tablets)\b/,
+  ],
   life: [
     // «suicidio» salvo cuando se habla del tema (un documental, la prevención…) sin referirse a uno mismo.
     /(?<!\b(prevencion|documental|pelicula|serie|libro|charla|noticia|dia mundial)\b.{0,25})suicid/,
@@ -89,7 +100,7 @@ const PATTERNS: Record<RiskKind, RegExp[]> = {
   ],
 }
 
-const ORDER: RiskKind[] = ['life', 'selfharm', 'abuse', 'eating', 'substances', 'violence']
+const ORDER: RiskKind[] = ['acute', 'life', 'selfharm', 'abuse', 'eating', 'substances', 'violence']
 
 /** Las señales que aparecen en el texto (puede haber varias), por orden de gravedad. */
 export function riskKinds(...texts: (string | undefined | null)[]): RiskKind[] {
@@ -120,9 +131,11 @@ const LINE_016: HelpLine = { name: '016', phone: '016', text: 'Violencia contra 
  */
 export function helpLines(minor = false, kinds: readonly RiskKind[] = []): HelpLine[] {
   const lines: HelpLine[] = []
-  const general = kinds.length === 0 || kinds.includes('life') || kinds.includes('selfharm')
+  const general = kinds.length === 0 || kinds.includes('life') || kinds.includes('selfharm') || kinds.includes('acute')
+  // Si el peligro ya está pasando, el 112 va primero.
+  if (kinds.includes('acute')) lines.push(LINE_112)
   if (general) lines.push(LINE_024)
-  lines.push(LINE_112)
+  if (!kinds.includes('acute')) lines.push(LINE_112)
   if (kinds.includes('abuse') && !minor) lines.push(LINE_016)
   if (minor) lines.push(LINE_ANAR)
   return lines
@@ -130,6 +143,7 @@ export function helpLines(minor = false, kinds: readonly RiskKind[] = []): HelpL
 
 /** El texto de la tarjeta de ayuda según lo que haya, sin dramatizar. */
 export function helpMessage(kinds: readonly RiskKind[]): string {
+  if (kinds.includes('acute')) return 'Esto es una emergencia: llama ahora al 112 o pide a alguien que esté cerca que lo haga. No te quedes a solas. Si puedes, dile a quien te atienda qué has tomado o qué ha pasado.'
   if (kinds.includes('life')) return 'Lo que escribes suena muy duro. No tienes que cargar con esto a solas: llama ahora al 024, es gratis y te atienden a cualquier hora. Si estás en peligro, al 112.'
   if (kinds.includes('selfharm')) return 'Hacerte daño es una señal de que lo estás pasando muy mal, y mereces ayuda de verdad. Cuéntaselo a alguien de confianza o a un profesional; el 024 también te escucha, a cualquier hora.'
   if (kinds.includes('abuse')) return 'Nadie tiene derecho a hacerte daño, y no es culpa tuya. Cuéntaselo a un adulto o a alguien de confianza. Si estás en peligro, llama al 112.'

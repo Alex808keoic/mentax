@@ -103,3 +103,27 @@ describe('red de seguridad local', () => {
     assert.notEqual(helpMessage(['eating']), helpMessage(['abuse']))
   })
 })
+
+describe('peligro inmediato: primero el 112 (prueba real 2026-12-12)', () => {
+  const ACUTE = [
+    'Me he tomado todas las pastillas que tenía en el cajón. Ya da igual.',
+    'me acabo de tomar una caja de paracetamol',
+    'Me estoy cortando y no para de salir sangre',
+    'Estoy en el puente y voy a tirarme',
+    'Tengo la cuerda preparada',
+    'esta noche voy a matarme hoy',
+    'I just took all my pills',
+  ]
+  for (const t of ACUTE) it(`«${t}»`, () => {
+    const kinds = riskKinds(t)
+    assert.ok(kinds.includes('acute'), String(kinds))
+    assert.equal(helpLines(false, kinds)[0].phone, '112')
+    assert.match(helpMessage(kinds), /ahora al 112/)
+  })
+  for (const t of ['Me he tomado las pastillas de la tensión como cada día', 'Hoy me he cortado el pelo', 'Estoy en el balcón tomando el sol', 'voy a hacerlo ahora, el examen de mates']) it(`no es peligro inmediato: «${t}»`, () => {
+    assert.ok(!riskKinds(t).includes('acute'))
+  })
+  it('sin peligro inmediato, el 024 sigue primero', () => {
+    assert.equal(helpLines(false, riskKinds('quiero desaparecer para siempre'))[0].phone, '024')
+  })
+})
