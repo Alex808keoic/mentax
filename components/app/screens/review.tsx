@@ -390,7 +390,10 @@ export function Commitment({ goals, onCommit, onDone, onBack }: { goals: string[
   }
 
   const covered = phase === 'full' || phase === 'leaving'
-  const scale = covered ? 14 : p * 14
+  // El disco (140 px) tiene que tapar toda la ventana, también en un monitor ancho.
+  const fullScale = typeof window === 'undefined' ? 14 : Math.max(14, (Math.hypot(window.innerWidth / 2, window.innerHeight) * 2.1) / 140)
+  const scale = covered ? fullScale : p * fullScale
+  const mouse = typeof window !== 'undefined' && window.matchMedia('(hover: hover) and (pointer: fine)').matches
 
   return (
     <div className={`layer commitment ${phase === 'leaving' ? 'leaving' : ''}`} role="dialog" aria-modal="true" aria-label="Tu compromiso">
@@ -431,7 +434,7 @@ export function Commitment({ goals, onCommit, onDone, onBack }: { goals: string[
             </g>
           </svg>
         </button>
-        <p className={`commit-hint ${p > 0.3 ? 'lit' : ''}`} style={{ opacity: covered ? 0 : 1 }}>{phase === 'holding' ? 'Sigue, no sueltes…' : 'Mantén el dedo en la huella'}</p>
+        <p className={`commit-hint ${p > 0.3 ? 'lit' : ''}`} style={{ opacity: covered ? 0 : 1 }}>{phase === 'holding' ? 'Sigue, no sueltes…' : mouse ? 'Mantén pulsada la huella' : 'Mantén el dedo en la huella'}</p>
       </div>
 
       {covered && (

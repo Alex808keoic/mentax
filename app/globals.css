@@ -808,6 +808,8 @@ html[data-nav='left']::view-transition-new(mentax-screen) { animation-name: tab-
 /* ── Estudios ─────────────────────────────────────────── */
 .add-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 22px; margin-top: -22px; }
 .add-row .add-task { margin: 0; }
+/* En el repaso, «Añadir otro…» es una fila más de la lista: sin el margen de arriba, que la montaba sobre la anterior. */
+.row.add-row { margin-top: 0; flex-wrap: nowrap; }
 .study-ask { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding-top: 4px; }
 .study-ask h2 { margin: 4px 0 0; font-size: 21px; font-weight: 700; letter-spacing: -.02em; }
 .study-ask p { margin: 0 0 8px; max-width: 300px; font-size: 14px; line-height: 1.5; color: var(--text-2); }
@@ -915,3 +917,148 @@ html[data-nav='left']::view-transition-new(mentax-screen) { animation-name: tab-
 .vision-reading { align-self: stretch; display: flex; align-items: center; gap: 10px; padding: 16px; margin-top: 10px; border-radius: var(--r-surface); background: var(--fill); color: var(--text-2); font-size: 14px; }
 .vision-reading-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--brand); animation: breathe 1.1s ease-in-out infinite; }
 @keyframes breathe { 0%, 100% { opacity: .35; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.1); } }
+
+
+/* ════════════════════════════════════════════════════════════
+   Modo ordenador (1024 px o más), como Axthletics, Finax y AXIS:
+   sin marco de móvil, contenido a lo ancho (hasta 1120 px) y el
+   dock flotando abajo. En el móvil y la tableta no cambia nada.
+   ════════════════════════════════════════════════════════════ */
+/* Agrupan bloques para las columnas del ordenador; en el móvil es como si no estuvieran. */
+.desk-group { display: contents; }
+
+@media (min-width: 1024px) {
+  /* Armazón: desplaza la página entera (rueda y teclado funcionan en cualquier punto). */
+  html { scrollbar-width: none; }
+  html:has(.layer) { overflow: hidden; }
+  html, body, html[data-theme], html[data-theme] body, html:not([data-theme='light']), html:not([data-theme='light']) body { background: var(--page); }
+  .app-shell { display: block; height: auto; min-height: 100dvh; padding: 0; }
+  .phone-frame { width: 100%; height: auto; min-height: 100dvh; aspect-ratio: auto; border: 0; border-radius: 0; box-shadow: none; overflow: visible; }
+  .screen { min-height: 100dvh; overflow: visible; gap: 28px; padding: 32px max(40px, calc(50% - 560px)) 136px; }
+  /* Las ventanas que abre una pantalla van por encima del dock. */
+  .screen:has(.sheet-backdrop) { position: relative; z-index: 7; }
+
+  /* Texto, un punto más grande que en el móvil. */
+  .app-header { min-height: 42px; margin-bottom: 0; }
+  .wordmark img { width: 30px; height: 30px; }
+  .wordmark span { font-size: 21px; }
+  .round-btn { width: 42px; height: 42px; font-size: 15px; }
+  .title-block h1, .page-title, .me-hero h1 { font-size: 34px; }
+  .title-block .kicker { font-size: 12px; }
+  .lead { font-size: 15px; }
+  .section { gap: 12px; }
+  .section-head h2 { font-size: 17px; }
+  .section-head .meta, .section-foot { font-size: 13px; }
+  .row { min-height: 54px; padding: 0 18px; }
+  .row.task { padding: 0; gap: 2px; }
+  .task-check { padding-left: 8px; }
+  .objective-progress b { font-size: 10px; }
+  .row-title { font-size: 15px; }
+  .row-sub, .row-trail { font-size: 13px; }
+
+  /* Columnas */
+  .desk-group { display: grid; gap: 24px; align-items: start; min-width: 0; }
+  .desk-group:empty { display: none; }
+  .desk-col { display: flex; flex-direction: column; align-items: stretch; gap: 28px; }
+
+  /* Hoy: título y acciones en una línea, resumen en fila y el día entero en columnas. */
+  .screen.today { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-content: start; gap: 28px 0; }
+  .screen.today > * { grid-column: 1 / -1; }
+  .screen.today > .title-block { grid-area: 2 / 1; }
+  .screen.today > .day-switch { grid-area: 2 / 3; align-self: end; width: 180px; margin: 0; }
+  .screen.today > .add-row { grid-area: 2 / 2; align-self: end; flex-wrap: nowrap; gap: 10px; margin: 0 16px 0 0; }
+  .add-row .add-task { min-height: 42px; padding: 0 18px 0 14px; border-radius: 999px; background: var(--brand-strong); color: var(--brand-ink); font-size: 14px; box-shadow: var(--shadow-action); }
+  .add-row .add-task + .add-task { background: var(--surface); color: var(--ink); border: 1px solid var(--hair); box-shadow: var(--shadow-card); }
+  .today-top { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px; }
+  .today-top:not(:has(> :nth-child(2))) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .today-top > .list { justify-content: center; }
+  .today-top .today-stat { padding: 18px 20px; }
+  .today-top .today-stat b { font-size: 21px; }
+  .today-top .cookie { padding: 16px 20px 16px 18px; align-items: center; }
+  .today-extras, .today-moments { grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); }
+
+  /* Reflexión: escribir (o leer) a la izquierda; las noches anteriores, al lado. */
+  .screen.night { display: grid; grid-template-columns: minmax(0, 1fr) 360px; align-content: start; align-items: start; column-gap: 40px; }
+  .screen.night > .app-header, .screen.night > .title-block { grid-column: 1 / -1; }
+  .screen.night:not(:has(> .section)) > .title-block, .screen.night:not(:has(> .section)) > .desk-col { grid-column: 1 / -1; width: min(100%, 720px); margin-inline: auto; }
+  .write { gap: 16px; }
+  .write > .seg { width: 320px; }
+  .write-paper { padding: 24px 26px 16px; }
+  .night-text { min-height: clamp(200px, calc(100dvh - 580px), 420px); font-size: 17px; line-height: 1.7; }
+  .write .help-link { margin-top: 0; }
+  .review .night-text { min-height: 180px; }
+  .write .row-actions { justify-content: flex-end; }
+  .write .row-actions > * { flex: none; width: auto; min-width: 180px; }
+  .my-night { padding: 20px 24px 24px; }
+  .entry-text { font-size: 15px; line-height: 1.7; }
+  .reply > p { font-size: 16px; line-height: 1.7; }
+
+  /* Objetivos y Estudios: dos columnas. */
+  .screen.goals, .screen.study { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-content: start; align-items: start; column-gap: 32px; }
+  .screen.study { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+  .screen.goals > .app-header, .screen.goals > .title-row, .screen.study > .app-header, .screen.study > .title-row { grid-column: 1 / -1; }
+  .title-row { align-items: center; }
+  .empty { padding: 32px 24px 26px; }
+  .empty p { max-width: 380px; }
+
+  /* Tú: las tarjetas se reparten solas en dos columnas, sin partirse. */
+  .me-avatar { width: 72px; height: 72px; font-size: 27px; }
+  .heat i { aspect-ratio: 2.1; }
+  .me-flow { display: block; columns: 2; column-gap: 32px; }
+  .me-flow > :not(.sheet-backdrop) { break-inside: avoid; margin-block: 0 28px !important; }
+
+  /* Dock flotante */
+  .bottom-nav { position: fixed; left: 50%; right: auto; bottom: 24px; width: 480px; padding: 10px 16px 8px; border: 1px solid var(--hair); border-radius: 999px; background: color-mix(in srgb, var(--surface) 95%, transparent); backdrop-filter: blur(20px); box-shadow: 0 1px 2px rgb(16 32 36 / .05), 0 12px 32px rgb(16 32 36 / .12); transform: translateX(-50%); }
+  .phone-frame:has(.sheet-backdrop) .bottom-nav { display: block; }
+  .bottom-nav button { font-size: 11px; }
+
+  /* Las hojas, ventanas centradas. */
+  .sheet-backdrop { position: fixed; align-items: center; padding: 32px; }
+  .sheet { position: relative; bottom: auto; width: min(100%, 500px); max-height: calc(100dvh - 64px); border-radius: var(--r-sheet); padding: 26px 28px 28px; box-shadow: 0 24px 64px rgba(0, 0, 0, .2); scrollbar-width: thin; animation: dialog-in .24s var(--ease-out); }
+  .sheet-grip { display: none; }
+  .toast { position: fixed; bottom: 116px; width: max-content; max-width: 460px; }
+
+  /* Ajustes, repaso, noches pasadas: toda la ventana, con el texto a un ancho cómodo. */
+  .layer { position: fixed; inset: 0; }
+  .layer > .layer-head, .layer > .review-head, .layer > .layer-body { padding-inline: max(40px, calc(50% - 340px)); }
+  .layer > .layer-head { padding-top: 24px; padding-bottom: 8px; }
+  .layer > .layer-head h2 { font-size: 18px; font-weight: 700; }
+  .layer > .review-head { padding-top: 28px; padding-bottom: 8px; }
+  .layer > .layer-body { padding-top: 24px; padding-bottom: 56px; }
+  .layer > .layer-foot { padding: 20px max(40px, calc(50% - 340px)) 32px; }
+  .review-title { font-size: 30px; }
+  .commit-back { top: 24px; left: 24px; }
+  .commit-intro { width: min(100%, 560px); margin-inline: auto; }
+  .commit-intro h1 { font-size: 28px; }
+
+  /* Bienvenida y preguntas: una columna centrada. */
+  .onb { min-height: 100dvh; overflow: visible; padding: max(32px, calc(50dvh - 350px)) max(40px, calc(50% - 300px)); }
+  .onb h1 { font-size: 34px; }
+  .onb-center h1 { font-size: 28px; }
+  .onb-sub, .onb-hello p { font-size: 16px; }
+  .onb-option-text b { font-size: 15px; }
+  .onb-option-text span { font-size: 13px; }
+  .onb-chips button { min-height: 42px; padding: 0 18px; font-size: 14px; }
+  .onb-foot { margin-bottom: 0; padding-bottom: 24px; }
+  .onb-restore { align-self: center; }
+
+  ::view-transition-group(mentax-nav) { z-index: 1; }
+  /* Dos pantallas anchas superpuestas parecen un fallo: la que sale se apaga antes de que entre la nueva. */
+  html[data-nav]::view-transition-old(mentax-screen) { animation-duration: 90ms; }
+  html[data-nav]::view-transition-new(mentax-screen) { animation-delay: 80ms; animation-duration: 220ms; }
+}
+@keyframes dialog-in { from { opacity: 0; transform: translateY(10px) scale(.98); } }
+
+/* Con ratón: lo que se puede pulsar responde al pasar por encima. */
+@media (min-width: 1024px) and (hover: hover) {
+  button.row:hover:not(:disabled), a.row:hover, .task-body:is(button):hover { background: color-mix(in srgb, var(--fill) 50%, transparent); }
+  .task-check:is(button):hover .box, .objective-done:hover { border-color: var(--brand); }
+  .objective-done:hover { color: var(--brand); }
+  .btn-primary:hover:not(:disabled), .add-row .add-task:first-child:hover, .round-btn.brand:hover { filter: brightness(1.08); }
+  .btn-secondary:hover:not(:disabled), .chip:not(.on):hover:not(:disabled) { background: var(--fill-press); }
+  .btn-ghost:hover, .round-btn:not(.brand):hover, .add-row .add-task + .add-task:hover { background: color-mix(in srgb, var(--fill) 50%, var(--surface)); }
+  .btn-link:not(.add-task):hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
+  .icon-btn:hover { background: var(--fill); }
+  .seg button:not(.on):hover, .bottom-nav button:not(.active):hover { color: var(--ink); }
+  button.cookie:hover:not(:disabled), .vision-card:hover, .onb-options button:hover, .onb-areas button:hover:not(:disabled), .onb-chips button:not(.on):hover:not(:disabled) { border-color: color-mix(in srgb, var(--brand) 55%, transparent); }
+}

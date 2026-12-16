@@ -197,6 +197,7 @@ export function Today({ data, notify, go, openReview, openNight }: { data: AppDa
         )}
       </div>
 
+      <div className="desk-group today-extras">
       {!onYesterday && weekGoals.length > 0 && weekReview && (
         <Section title="Esta semana" meta={`${weekGoals.filter((g) => g.done).length} de ${weekGoals.length}`} label="Objetivos de esta semana">
           <div className="list with-lead">
@@ -233,6 +234,9 @@ export function Today({ data, notify, go, openReview, openNight }: { data: AppDa
         </Section>
       )}
 
+      </div>
+
+      <div className="desk-group today-moments">
       {MOMENTS.map((moment) => {
         const items = list.filter((t) => t.moment === moment)
         const fromApps = linked.filter((t) => t.moment === moment)
@@ -312,6 +316,8 @@ export function Today({ data, notify, go, openReview, openNight }: { data: AppDa
           </Section>
         )
       })}
+
+      </div>
 
       {!onYesterday && <div className="add-row">
         <button type="button" className="btn-link add-task" onClick={() => setSheet({ moment: 'afternoon' })}>

@@ -251,6 +251,7 @@ export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: 
         )}
       </div>
 
+      <div className="desk-group desk-col">
       {editing ? (
         <div className="write">
           <div className="seg" role="radiogroup" aria-label="Tiempo para escribir">
@@ -323,6 +324,8 @@ export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: 
           </>
         )
       )}
+
+      </div>
 
       {past.length > 0 && (
         <Section title="Noches anteriores">

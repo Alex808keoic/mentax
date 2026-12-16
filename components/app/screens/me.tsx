@@ -144,6 +144,7 @@ export function MeScreen({ data, notify, openSettings, openReview, openPastRevie
         </div>
       </section>
 
+      <div className="desk-group me-flow">
       <VisionCard vision={me.vision} read={data.visionRead} notify={notify} />
 
       {!hasAbout(me) && (
@@ -245,6 +246,7 @@ export function MeScreen({ data, notify, openSettings, openReview, openPastRevie
           </div>
         </Section>
       )}
+      </div>
     </div>
   )
 }

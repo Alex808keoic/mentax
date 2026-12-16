@@ -58,6 +58,7 @@ export function GoalsScreen({ data, notify, go, openReview }: { data: AppData; n
         </button>
       </div>
 
+      <div className="desk-group desk-col">
       <Section title="Esta semana" meta={weekGoals.length > 0 ? `${weekGoals.filter((g) => g.done).length} de ${weekGoals.length}` : undefined}>
         {weekGoals.length > 0 && weekReview ? (
           <div className="list with-lead">
@@ -84,7 +85,9 @@ export function GoalsScreen({ data, notify, go, openReview }: { data: AppData; n
       </Section>
 
       <VisionIdeas vision={me?.vision} ideas={data.goalIdeas} objectives={objectives} notify={notify} />
+      </div>
 
+      <div className="desk-group desk-col">
       <Section>
         <div className="seg tall" role="tablist" aria-label="Plazo">
           {HORIZONS.map((h) => (
@@ -156,6 +159,8 @@ export function GoalsScreen({ data, notify, go, openReview }: { data: AppData; n
           </div>
         </Section>
       )}
+
+      </div>
 
       {sheet && <ObjectiveSheet key={sheet.objective?.id ?? 'new'} objective={sheet.objective ? objectives.find((o) => o.id === sheet.objective!.id) ?? sheet.objective : undefined} defaultHorizon={tab} today={today} onClose={() => setSheet(null)} notify={notify} />}
     </div>

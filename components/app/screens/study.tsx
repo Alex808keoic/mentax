@@ -60,6 +60,7 @@ export function StudyScreen({ data, notify }: { data: AppData; notify: (m: strin
         </button>
       </div>
 
+      <div className="desk-group desk-col">
       {empty ? (
         <div className="empty study-empty">
           <span className="study-ask-icon" aria-hidden><BookOpen size={26} strokeWidth={2} /></span>
@@ -144,6 +145,9 @@ export function StudyScreen({ data, notify }: { data: AppData; notify: (m: strin
         </Section>
       )}
 
+      </div>
+
+      <div className="desk-group desk-col">
       {past.length > 0 && (
         <Section title="Últimos 30 días">
           <div className="list">
@@ -193,6 +197,8 @@ export function StudyScreen({ data, notify }: { data: AppData; notify: (m: strin
           </button>
         </div>
       </Section>
+
+      </div>
 
       {subjectSheet && <SubjectSheet key={subjectSheet.subject?.name ?? 'new'} subject={subjectSheet.subject} study={study} onClose={() => setSubjectSheet(null)} notify={notify} />}
       {asking && <StudyAsk study={study} occupation={me?.occupation} today={today} onClose={() => setAsking(false)} notify={notify} />}
