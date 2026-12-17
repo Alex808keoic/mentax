@@ -111,7 +111,7 @@ export default function Page() {
   }, [])
   const go = useCallback((tab: Tab) => navigate({ tab }), [navigate])
 
-  // A las 15:00, los días de clase, «¿Tienes deberes o exámenes?» (al abrir la app o si ya estaba abierta).
+  // A su hora (las 15:00 si no la cambia), los días de clase, «¿Tienes deberes o exámenes?» (al abrir la app o si ya estaba abierta).
   const [asking, setAsking] = useState(false)
   const occupation = data?.me?.occupation
   const studyState = data?.study

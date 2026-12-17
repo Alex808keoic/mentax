@@ -222,11 +222,11 @@ export async function finishOnboarding(input: { name: string; age: number; wake:
 
 // ── El plan del día ─────────────────────────────────────
 
-/** Lo que cuenta sin ser una tarea: la reflexión de la noche (se marca sola al escribirla), lo de Axthletics y Finax, y los deberes y exámenes. */
+/** Lo que cuenta sin ser una tarea: la reflexión de la noche (se marca sola al escribirla) y lo de Axthletics y Finax. Los deberes y exámenes no cuentan. */
 async function extraOf(date: DayKey): Promise<{ total: number; done: number; links: Links | undefined }> {
-  const [night, links, study] = await Promise.all([db.nights.get(date), db.settings.get('links'), db.settings.get('study')])
+  const [night, links] = await Promise.all([db.nights.get(date), db.settings.get('links')])
   const value = links?.value as Links | undefined
-  return { ...extraFor(date, !!night?.text.trim(), value, study?.value as StudyState | undefined), links: value }
+  return { ...extraFor(date, !!night?.text.trim(), value), links: value }
 }
 
 // ── Estudios ────────────────────────────────────────────
@@ -258,7 +258,7 @@ export async function toggleStudyItem(id: string, date: DayKey): Promise<void> {
   await changeStudy((s) => toggleStudy(s, id, date), date)
 }
 
-/** Responde a la pregunta de las 15:00 sin apuntar nada («no tengo» o «hoy no tengo clase»). */
+/** Responde a la pregunta de los deberes sin apuntar nada («no tengo» o «hoy no tengo clase»). */
 export async function answerStudyAsk(date: DayKey = dayKey()): Promise<void> {
   const s = await getStudy()
   await db.settings.put({ key: 'study', value: { ...s, askedOn: date } })
@@ -285,6 +285,13 @@ export async function setStudyRegion(region: StudyRegion): Promise<void> {
 export async function setStudyAsk(on: boolean): Promise<void> {
   const s = await getStudy()
   await db.settings.put({ key: 'study', value: { ...s, noAsk: !on } })
+}
+
+/** La hora a la que pregunta por los deberes, «HH:MM». */
+export async function setStudyAskTime(time: string): Promise<void> {
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return
+  const s = await getStudy()
+  await db.settings.put({ key: 'study', value: { ...s, askTime: time } })
 }
 
 /** Recalcula y guarda cómo va el día (para el % de días pasados y la racha). */

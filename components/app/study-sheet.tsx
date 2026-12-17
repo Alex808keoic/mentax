@@ -121,9 +121,9 @@ function StudyForm({ item, study, occupation, today, onDone, notify, startKind =
     if (another) {
       setAdded((n) => n + 1)
       reset()
-      notify(`Apuntado. ${kind === 'exam' ? 'Te lo pongo para repasar cada día.' : 'Ya está en tu rutina.'}`)
+      notify(`Apuntado. ${kind === 'exam' ? 'Te lo pongo para repasar cada día.' : 'Ya está en Hoy.'}`)
     } else {
-      notify(kind === 'exam' ? `Examen apuntado: te pondré «Repasar» cada día hasta ${whenText(due, today)}.` : 'Apuntado: ya está en tu rutina.')
+      notify(kind === 'exam' ? `Examen apuntado: te pondré «Repasar» cada día hasta ${whenText(due, today)}.` : 'Apuntado: ya está en Hoy.')
       onDone()
     }
   }
@@ -225,7 +225,7 @@ export function StudySheet({ item, study, occupation, today, onClose, notify, st
       <div className="sheet-head">
         <div>
           <h2>{item ? `${STUDY_KIND_LABEL[item.kind]} de ${item.subject}` : 'Apuntar para clase'}</h2>
-          {!item && <p>Te lo pongo en tu rutina hasta que esté hecho.</p>}
+          {!item && <p>Te lo pongo en Hoy hasta que esté hecho.</p>}
         </div>
         <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar"><X size={22} strokeWidth={2} /></button>
       </div>
@@ -251,7 +251,7 @@ export function StudyAsk({ study, occupation, today, onClose, notify }: { study:
           <div className="sheet-head">
             <div>
               <h2>Apuntar para clase</h2>
-              <p>Te lo pongo en tu rutina hasta que esté hecho.</p>
+              <p>Te lo pongo en Hoy hasta que esté hecho.</p>
             </div>
             <button type="button" className="icon-btn" onClick={close} aria-label="Cerrar"><X size={22} strokeWidth={2} /></button>
           </div>
@@ -261,7 +261,7 @@ export function StudyAsk({ study, occupation, today, onClose, notify }: { study:
         <div className="study-ask">
           <span className="study-ask-icon" aria-hidden><BookOpen size={28} strokeWidth={2} /></span>
           <h2>¿Tienes deberes o exámenes?</h2>
-          <p>Apúntalos y te los pongo en tu rutina hasta que estén hechos.{pending ? ` Ya tienes apuntado: ${pending}.` : ''}</p>
+          <p>Apúntalos y te los pongo en Hoy hasta que estén hechos.{pending ? ` Ya tienes apuntado: ${pending}.` : ''}</p>
           <button type="button" className="btn-primary" onClick={() => setAdding(true)}>Sí, apuntar</button>
           <button type="button" className="btn-secondary" onClick={() => { close(); notify('¡Genial! Tarde libre.') }}>No, hoy nada</button>
           <button type="button" className="btn-link" onClick={close}>Hoy no he tenido clase</button>

@@ -1,6 +1,7 @@
 /**
  * Estudios: para quien estudia (lo dijo al empezar). De lunes a viernes, los días de clase, al abrir la app a
- * partir de las 15:00 Mentax pregunta si tienes deberes o exámenes. Lo que apuntas sale en tu rutina:
+ * partir de su hora (las 15:00 si no la cambia) Mentax pregunta si tienes deberes o exámenes. Lo que apuntas sale
+ * en Hoy, aparte de la rutina (no cuenta en el % del día):
  * - Deberes y trabajos: hasta que los hagas o pase la fecha de entrega.
  * - Exámenes: cada día, «Repasar para el examen», hasta el día del examen.
  *
@@ -33,8 +34,10 @@ export interface StudyItem {
 
 export interface StudyState {
   items: StudyItem[]
-  /** El último día que respondió a la pregunta de las 15:00 (sí o no). */
+  /** El último día que respondió a la pregunta de los deberes (sí o no). */
   askedOn?: DayKey
+  /** A qué hora pregunta por los deberes, «HH:MM» (si no la cambia, las 15:00). */
+  askTime?: string
   /** Si no quiere que le pregunte cada tarde. */
   noAsk?: boolean
   /** Dónde estudia, para sus festivos (por defecto, Barcelona). */
@@ -63,8 +66,20 @@ export const STUDY_REGIONS: { id: StudyRegion; label: string }[] = [
 
 export const EMPTY_STUDY: StudyState = { items: [] }
 
-/** A partir de esta hora, Mentax pregunta por los deberes. */
-export const ASK_HOUR = 15
+/** A partir de esta hora, si no la cambia, Mentax pregunta por los deberes. */
+export const DEFAULT_ASK_TIME = '15:00'
+
+/** Su hora para preguntar por los deberes, «HH:MM». */
+export function askTimeOf(state: StudyState | null | undefined): string {
+  const t = state?.askTime
+  return t && /^([01]\d|2[0-3]):[0-5]\d$/.test(t) ? t : DEFAULT_ASK_TIME
+}
+
+/** ¿Ya es (o ha pasado) su hora de preguntar? */
+export function isAskTime(state: StudyState | null | undefined, now: Date = new Date()): boolean {
+  const [h, m] = askTimeOf(state).split(':').map(Number)
+  return now.getHours() * 60 + now.getMinutes() >= h * 60 + m
+}
 
 export const isStudent = (occupation: Occupation | undefined) => occupation === 'school' || occupation === 'uni' || occupation === 'both'
 
@@ -176,7 +191,7 @@ export function shouldAsk(state: StudyState | null, occupation: Occupation | und
   if (!isStudent(occupation) || state?.noAsk) return false
   const today = dayKey(now)
   if (state?.askedOn === today) return false
-  return now.getHours() >= ASK_HOUR && isSchoolDay(today, occupation, regionOf(state))
+  return isAskTime(state, now) && isSchoolDay(today, occupation, regionOf(state))
 }
 
 // ── Lo que sale en la rutina ────────────────────────────
@@ -193,7 +208,7 @@ export function doneToday(item: StudyItem, date: DayKey): boolean {
   return item.kind === 'exam' ? !!item.studied?.includes(date) : !!item.doneOn
 }
 
-/** Lo que suma al progreso del día. */
+/** Cuánto lleva hecho de lo de clase hoy (solo para verlo: no cuenta en el % del día). */
 export function studyExtra(state: StudyState | null | undefined, date: DayKey): { total: number; done: number } {
   const list = studyToday(state, date)
   return { total: list.length, done: list.filter((i) => doneToday(i, date)).length }

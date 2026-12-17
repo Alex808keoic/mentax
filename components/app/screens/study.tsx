@@ -3,8 +3,8 @@
 import { useState, type CSSProperties } from 'react'
 import { BookOpen, Plus } from 'lucide-react'
 import { parseDayKey } from '@/lib/dates'
-import { ASK_HOUR, colorOf, daysUntil, doneToday, isSchoolDay, regionOf, STUDY_KIND_LABEL, studyGroups, subjectsOf, whenText, type StudyItem, type StudyKind, type StudySubject } from '@/lib/plan/study'
-import { setStudyAsk, toggleStudyItem } from '@/lib/store/db'
+import { askTimeOf, colorOf, isAskTime, daysUntil, doneToday, isSchoolDay, regionOf, STUDY_KIND_LABEL, studyGroups, subjectsOf, whenText, type StudyItem, type StudyKind, type StudySubject } from '@/lib/plan/study'
+import { setStudyAsk, setStudyAskTime, toggleStudyItem } from '@/lib/store/db'
 import { StudyAsk, SubjectSheet } from '../study-sheet'
 import type { AppData } from '../data'
 import { StudySheet } from '../study-sheet'
@@ -43,6 +43,7 @@ export function StudyScreen({ data, notify }: { data: AppData; notify: (m: strin
   const noClass = !isSchoolDay(today, me?.occupation, regionOf(study))
   const { exams, tasks, past } = studyGroups(study, today)
   const next = exams[0]
+  const askTime = askTimeOf(study)
   const empty = !exams.length && !tasks.length && !past.length
 
   const toggle = (item: StudyItem) => {
@@ -65,7 +66,7 @@ export function StudyScreen({ data, notify }: { data: AppData; notify: (m: strin
         <div className="empty study-empty">
           <span className="study-ask-icon" aria-hidden><BookOpen size={26} strokeWidth={2} /></span>
           <b>Todo lo de clase, en un sitio</b>
-          <p>Apunta deberes, exámenes y trabajos. Te los pongo en tu rutina hasta que estén hechos, y los exámenes, para repasar cada día.</p>
+          <p>Apunta deberes, exámenes y trabajos. Te los pongo en Hoy hasta que estén hechos, y los exámenes, para repasar cada día. No cuentan en el % de tu rutina.</p>
           <div className="study-empty-actions">
             <button type="button" className="btn-secondary" onClick={() => setSheet({ kind: 'homework' })}>Deberes</button>
             <button type="button" className="btn-secondary" onClick={() => setSheet({ kind: 'exam' })}>Examen</button>
@@ -89,12 +90,12 @@ export function StudyScreen({ data, notify }: { data: AppData; notify: (m: strin
         </div>
       )}
 
-      {(noClass || study.noAsk || new Date().getHours() < ASK_HOUR) && study.askedOn !== today && (
+      {(noClass || study.noAsk || !isAskTime(study)) && study.askedOn !== today && (
         <div className="list">
           <button type="button" className="row accent" onClick={() => setAsking(true)}>
             <span className="row-main">
               <span className="row-title">Hoy tengo clase</span>
-              <span className="row-sub">{noClass ? 'Para Mentax hoy no hay clase. Si sí la has tenido, apunta los deberes aquí.' : 'Apunta ya los deberes de hoy, sin esperar a las 15:00.'}</span>
+              <span className="row-sub">{noClass ? 'Para Mentax hoy no hay clase. Si sí la has tenido, apunta los deberes aquí.' : `Apunta ya los deberes de hoy, sin esperar a las ${askTime}.`}</span>
             </span>
           </button>
         </div>
@@ -190,11 +191,20 @@ export function StudyScreen({ data, notify }: { data: AppData; notify: (m: strin
         <div className="list">
           <button type="button" className="row" role="switch" aria-checked={!study.noAsk} onClick={() => void setStudyAsk(!!study.noAsk)}>
             <span className="row-main">
-              <span className="row-title">Preguntarme a las 15:00</span>
+              <span className="row-title">Preguntarme por los deberes</span>
               <span className="row-sub">«¿Tienes deberes o exámenes?»</span>
             </span>
             <span className={`switch ${study.noAsk ? '' : 'on'}`} aria-hidden><span /></span>
           </button>
+          {!study.noAsk && (
+            <label className="row">
+              <span className="row-main">
+                <span className="row-title">Hora de la pregunta</span>
+                <span className="row-sub">A partir de esta hora, los días de clase</span>
+              </span>
+              <input type="time" className="row-time" value={askTime} onChange={(e) => e.target.value && void setStudyAskTime(e.target.value)} aria-label="Hora de la pregunta de los deberes" />
+            </label>
+          )}
         </div>
       </Section>
 

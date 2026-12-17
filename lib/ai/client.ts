@@ -95,7 +95,7 @@ async function routineOf(today: DayKey): Promise<RoutineContext> {
   const done = new Set(completions.map((c) => c.id))
   const byDate = new Map(logs.map((l) => [l.date, l]))
   const semana = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6)).map((d) => {
-    if (d === today) return dayProgress(withoutCovered(tasks, links, today), completions, today, extraFor(today, !!night?.text.trim(), links, study)).pct
+    if (d === today) return dayProgress(withoutCovered(tasks, links, today), completions, today, extraFor(today, !!night?.text.trim(), links)).pct
     const log = byDate.get(d)
     return log && log.total > 0 ? Math.round((log.done / log.total) * 100) : null
   })

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { addSubject, colorOf, editSubject, removeSubject, subjectsOf, easter, isSchoolDay, quickDates, shortDate, shouldAsk, studyExtra, studyGroups, studyTitle, studyToday, toggleStudy, whenText, type StudyItem, type StudyState } from './study'
+import { addSubject, askTimeOf, isAskTime, colorOf, editSubject, removeSubject, subjectsOf, easter, isSchoolDay, quickDates, shortDate, shouldAsk, studyExtra, studyGroups, studyTitle, studyToday, toggleStudy, whenText, type StudyItem, type StudyState } from './study'
 
 const item = (p: Partial<StudyItem>): StudyItem => ({ id: 'x', kind: 'homework', subject: 'Mates', due: '2026-12-10', createdAt: 1, ...p })
 
@@ -34,6 +34,15 @@ describe('estudios', () => {
     assert.equal(shouldAsk({ items: [], noAsk: true }, 'school', at(17)), false)
     assert.equal(shouldAsk(null, 'work', at(17)), false)
     assert.equal(shouldAsk(null, 'uni', new Date(2026, 11, 12, 17)), false)
+  })
+
+  it('la hora de la pregunta se puede cambiar', () => {
+    const s: StudyState = { items: [], askTime: '17:30' }
+    assert.equal(askTimeOf(null), '15:00')
+    assert.equal(askTimeOf({ items: [], askTime: 'mal' }), '15:00')
+    assert.equal(shouldAsk(s, 'school', new Date(2026, 11, 9, 17, 29)), false)
+    assert.equal(shouldAsk(s, 'school', new Date(2026, 11, 9, 17, 30)), true)
+    assert.equal(isAskTime({ items: [], askTime: '13:00' }, new Date(2026, 11, 9, 13, 5)), true)
   })
 
   it('los deberes salen hasta que los haces o pasa la fecha; los exámenes, cada día hasta el examen', () => {

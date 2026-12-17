@@ -106,7 +106,7 @@ export function Today({ data, notify, go, openReview, openNight }: { data: AppDa
   const list = useMemo(() => tasksOn(shown, date), [shown, date])
   const doneIds = useMemo(() => new Set(completions.filter((c) => c.date === date).map((c) => c.taskId)), [completions, date])
   const linked = useMemo(() => linkedTasksOn(data.links, date), [data.links, date])
-  const progress = dayProgress(shown, completions, date, extraFor(date, nightWritten, data.links, data.study))
+  const progress = dayProgress(shown, completions, date, extraFor(date, nightWritten, data.links))
   const forClass = useMemo(() => studyToday(data.study, today), [data.study, today])
   const student = isStudent(me?.occupation)
   const [studyItem, setStudyItem] = useState<StudyItem | 'new' | null>(null)
@@ -212,7 +212,7 @@ export function Today({ data, notify, go, openReview, openNight }: { data: AppDa
       )}
 
       {!onYesterday && student && forClass.length > 0 && (
-        <Section title="Para clase" meta={`${forClass.filter((i) => doneToday(i, today)).length}/${forClass.length}`} label="Deberes y exámenes">
+        <Section title="Para clase" meta={`${forClass.filter((i) => doneToday(i, today)).length}/${forClass.length}`} label="Deberes y exámenes" foot="Lo de clase no cuenta en el % de tu rutina.">
           <div className="list with-lead">
             {forClass.map((item) => {
               const isDone = doneToday(item, today)
