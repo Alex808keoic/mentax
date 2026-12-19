@@ -18,6 +18,7 @@ import { ideasDue, ideasKey, MAX_VISION, mergeIdeas, normalize, readFits, type G
 import { applyMemoryUpdate, EMPTY_MEMORY, memoryLines, type MemoryUpdate } from '../plan/memory'
 import { extraFor, linkedTasksOn, withoutCovered, type Links } from '../plan/links'
 import { addNightChat, applyPlanTitles, db, saveWeekGoalCheck, getGoalIdeas, getMe, getVisionRead, saveGoalIdeas, saveVisionRead, getMemory, saveMemory, saveCookie, saveInsights, saveNightReply, setDirectness } from '../store/db'
+import { ecosystemToken } from '../ecosystem/client'
 import type { AIErrorCode, AIRequestBody, AIResponse, ChatResult, GoalCheckResult, PlanProposal, PlanResult, InsightsContext, NightResult, PastNight, PersonContext, RoutineContext, WeekGoalsResult, WeekResult, WeekStatsContext } from './contract'
 
 export class AIUnavailableError extends Error {
@@ -36,6 +37,7 @@ export const AI_ERROR_MESSAGE: Record<AIErrorCode, string> = {
   'rate-limit': 'Muchas peticiones seguidas. Espera unos minutos y vuelve a intentarlo.',
   'bad-request': 'No se ha podido preparar la petición a la IA.',
   failed: 'Mentax no ha podido contestar ahora mismo. Inténtalo otra vez en un momento.',
+  'no-access': 'La IA de Mentax necesita una suscripción activa. Lo que escribes se guarda igual.',
 }
 
 // Si el servidor no tiene IA configurada, no se vuelve a preguntar en esta sesión.
@@ -46,14 +48,20 @@ const online = () => typeof navigator === 'undefined' || navigator.onLine !== fa
 async function callAI<T>(body: AIRequestBody, timeoutMs = 55_000): Promise<T> {
   if (notConfigured) throw new AIUnavailableError('not-configured')
   if (!online()) throw new AIUnavailableError('failed', AI_OFFLINE_MESSAGE)
+  // El servidor pide la sesión de Google (D-036 de AXIS): sin ella, o sin suscripción, no llama a la IA.
+  const token = await ecosystemToken().catch(() => null)
+  const headers: Record<string, string> = { 'content-type': 'application/json' }
+  if (token) headers.authorization = `Bearer ${token}`
   let res: Response
   try {
-    res = await fetch('/api/ai', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) })
+    res = await fetch('/api/ai', { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) })
   } catch {
     throw new AIUnavailableError('failed', online() ? AI_ERROR_MESSAGE.failed : AI_OFFLINE_MESSAGE)
   }
   const json = (await res.json().catch(() => null)) as AIResponse<T> | null
   if (!json) throw new AIUnavailableError('failed')
+  // `withAccess` contesta `{ error: 'NO_ACCESS', access }` (401 sin sesión, 403 sin suscripción).
+  if ((json as { error?: unknown }).error === 'NO_ACCESS') throw new AIUnavailableError('no-access')
   if (!json.ok) {
     if (json.error === 'not-configured') notConfigured = true
     throw new AIUnavailableError(json.error)

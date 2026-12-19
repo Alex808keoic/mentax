@@ -6,7 +6,8 @@ import type { DayKey, GoalEvidence, GoalVerdict, Mood, Trait } from '../model'
 import { MEMORY_KINDS, type MemoryKind, type MemoryUpdate } from '../plan/memory'
 import { settleVerdict, verifyEvidence, type GoalCheckDay } from '../plan/goal-check'
 
-export type AIErrorCode = 'not-configured' | 'rate-limit' | 'bad-request' | 'failed'
+/** `no-access`: sin sesión de Google o sin suscripción (D-036 de AXIS); lo decide `withAccess` en el servidor. */
+export type AIErrorCode = 'not-configured' | 'rate-limit' | 'bad-request' | 'failed' | 'no-access'
 export type AIResponse<T> = { ok: true; data: T } | { ok: false; error: AIErrorCode }
 
 /** Tope del cuerpo de una petición (texto de la noche, historial y contexto ya recortados). */

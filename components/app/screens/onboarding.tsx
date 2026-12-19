@@ -587,6 +587,8 @@ function RestoreLink() {
   const eco = useEcosystem()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  // Con sesión (es obligatoria para abrir Mentax, D-036 de AXIS) la copia de la nube ya se buscó al entrar.
+  if (eco.account.status === 'signedIn') return null
   return (
     <>
       <button

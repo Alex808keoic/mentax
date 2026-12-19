@@ -23,6 +23,7 @@ import { useEcosystem } from '@/components/mentax/ecosystem'
 import { RETURN_TO_PROFILE_KEY } from '@/lib/ecosystem/client'
 import { useBackLayer } from '@/lib/navigation/use-back'
 import { OfflineNotice } from '@/components/mentax/offline-notice'
+import { AccessGate } from '@/components/mentax/access-gate'
 import { useScreenStack, type ScreenChange } from '@/lib/navigation/use-back'
 import { dayKey } from '@/lib/dates'
 import { prepareDay } from '@/lib/store/db'
@@ -65,7 +66,16 @@ function useToday(): string {
   return today
 }
 
+/** Entrar con Google y tener suscripción (o estar en la lista blanca) antes de abrir nada (D-036 de AXIS). */
 export default function Page() {
+  return (
+    <AccessGate>
+      <MentaxApp />
+    </AccessGate>
+  )
+}
+
+function MentaxApp() {
   const { current: route, navigate } = useScreenStack<Route>(HOME, sameRoute, (update, change) => {
     animateScreenChange(change, () => {
       update()

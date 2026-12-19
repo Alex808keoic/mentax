@@ -21,13 +21,14 @@ import { buildWeeklySnapshots } from '@/lib/ecosystem/snapshot'
 import { isEcosystemSharing, withRoutineOffered, type EcosystemSharing } from '@/lib/ecosystem/sharing'
 import { pullLinks } from '@/lib/ecosystem/links-pull'
 import { deleteSharedData, ecosystemClient, hasEcosystemSignal, pushSnapshots, signInWithGoogle, signOutOfEcosystem, watchEcosystemSession } from '@/lib/ecosystem/client'
+import { forgetAccess } from '@/lib/access/use-access'
 import { mentaxSyncAdapter } from '@/lib/ecosystem/mentax-sync'
 import { isRestorePending, markRestorePending, useCloudSync, type CloudSyncApi } from '@/lib/ecosystem/use-cloud-sync'
 
 /** Dónde se guarda el consentimiento. No viaja en la copia de seguridad: al restaurar hay que volver a activarlo. */
 const SHARING_KEY = 'ecosystem'
 
-export type EcosystemAccount = { status: 'checking' } | { status: 'signedOut' } | { status: 'signedIn'; email: string | null }
+export type EcosystemAccount = { status: 'checking' } | { status: 'signedOut' } | { status: 'signedIn'; email: string | null; userId: string }
 
 export interface EcosystemApi {
   account: EcosystemAccount
@@ -38,6 +39,11 @@ export interface EcosystemApi {
   /** El último envío falló (sin red o AXIS no responde). */
   failed: boolean
   signIn(): Promise<string | null>
+  /**
+   * Entrar con Google desde la pantalla de acceso (obligatorio, D-036 de AXIS). Si este dispositivo aún no tiene
+   * tu perfil, al volver se recupera tu copia de la nube; si ya lo tiene, no se toca nada.
+   */
+  enter(): Promise<string | null>
   /** «¿Ya usas la app?»: entra con Google y, al volver, recupera los datos de la nube. */
   restoreWithGoogle(): Promise<string | null>
   /** Confirma qué se comparte y envía la historia completa. */
@@ -103,7 +109,7 @@ export function EcosystemProvider({ children }: { children: ReactNode }) {
     let stop: (() => void) | undefined
     void watchEcosystemSession((next) => {
       setSession(next)
-      setAccount(next ? { status: 'signedIn', email: next.user.email ?? null } : { status: 'signedOut' })
+      setAccount(next ? { status: 'signedIn', email: next.user.email ?? null, userId: next.user.id } : { status: 'signedOut' })
     })
       .then((unsubscribe) => {
         if (active) stop = unsubscribe
@@ -173,6 +179,14 @@ export function EcosystemProvider({ children }: { children: ReactNode }) {
     return failure
   }, [cloud])
 
+  const enter = useCallback(async () => {
+    if (hasMe) return signInWithGoogle({ returnToProfile: false })
+    markRestorePending('mentax')
+    const failure = await signInWithGoogle({ returnToProfile: false })
+    if (failure) cloud.endRestore()
+    return failure
+  }, [hasMe, cloud])
+
   // Si se esperaba recuperar pero al final no hay sesión (se canceló en Google), se sigue.
   const { restoring, endRestore } = cloud
   useEffect(() => {
@@ -198,11 +212,15 @@ export function EcosystemProvider({ children }: { children: ReactNode }) {
     return true
   }, [])
 
-  const signOut = useCallback(() => signOutOfEcosystem(), [])
+  // Al cerrar sesión se olvida también el acceso (el pase del servidor y el último acceso bueno del dispositivo).
+  const signOut = useCallback(async () => {
+    await forgetAccess()
+    await signOutOfEcosystem()
+  }, [])
 
   const value = useMemo<EcosystemApi>(
-    () => ({ account, sharing, lastSentAt, failed, signIn, restoreWithGoogle, share, stopSharing, signOut, cloud }),
-    [account, sharing, lastSentAt, failed, signIn, restoreWithGoogle, share, stopSharing, signOut, cloud],
+    () => ({ account, sharing, lastSentAt, failed, signIn, enter, restoreWithGoogle, share, stopSharing, signOut, cloud }),
+    [account, sharing, lastSentAt, failed, signIn, enter, restoreWithGoogle, share, stopSharing, signOut, cloud],
   )
   return <EcosystemContext.Provider value={value}>{children}</EcosystemContext.Provider>
 }

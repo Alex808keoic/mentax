@@ -5,12 +5,15 @@
  *
  * Solo atiende a la propia app (misma procedencia): así nadie puede usar las claves desde otra web. No es una
  * autenticación (un script puede falsear la cabecera), pero frena el uso desde navegadores ajenos.
+ * Además hace falta acceso (D-036 de AXIS): sesión de Google y suscripción de Whop (Mentax o el Pack), o estar
+ * en la lista blanca. Sin acceso responde 401/403 sin llamar a ninguna IA (`withAccess`).
  * La cabecera `x-mentax-provider` dice qué proveedor contestó (para revisar límites; no lleva datos).
  */
 import { NextResponse } from 'next/server'
 import { cleanChat, cleanCookie, cleanGoalCheck, cleanGoalIdeas, cleanInsights, cleanMemory, cleanVisionRead, cleanNight, cleanPlan, cleanWeek, cleanWeekGoals, MAX_BODY_BYTES, parseAIRequest, type AIErrorCode, type AIRequestBody, type AIResponse } from '@/lib/ai/contract'
 import { AICallError, readAIConfigs, runAI, type AIConfig } from '@/lib/ai/cloudflare'
 import { sameOrigin } from '@/lib/ai/origin'
+import { withAccess } from '@/lib/access/server'
 import { cookiePrompt, goalCheckPrompt, goalIdeasPrompt, insightsPrompt, memoryPrompt, visionReadPrompt, planPrompt, nightChatPrompt, nightPrompt, weekGoalsPrompt, weekPrompt } from '@/lib/ai/prompts'
 
 export const runtime = 'nodejs'
@@ -50,7 +53,11 @@ export async function POST(request: Request) {
   const configs = readAIConfigs()
   if (!configs.length) return fail('not-configured', 503)
   if (!sameOrigin(request.headers)) return fail('bad-request', 403)
+  return withAccess(request, () => answer(request))
+}
 
+async function answer(request: Request): Promise<Response> {
+  const configs = readAIConfigs()
   const ip = request.headers.get('x-forwarded-for')?.split(',')[0].trim() || 'local'
   if (limited(ip, Date.now())) return fail('rate-limit', 429)
 
