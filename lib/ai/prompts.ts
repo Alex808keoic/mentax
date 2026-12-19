@@ -1,7 +1,7 @@
 /**
  * Instrucciones y esquemas JSON de cada tarea de IA del nuevo Mentax. Solo se usan en el servidor.
  */
-import type { CookieInput, GoalIdeasInput, InsightsInput, MemoryInput, PlanInput, NightChatInput, NightInput, PastNight, PersonContext, RoutineContext, WeekGoalsInput, WeekInput, WeekStatsContext } from './contract'
+import type { CookieInput, GoalCheckInput, GoalIdeasInput, InsightsInput, MemoryInput, PlanInput, NightChatInput, NightInput, PastNight, PersonContext, RoutineContext, WeekGoalsInput, WeekInput, WeekStatsContext } from './contract'
 
 export interface PromptSpec {
   system: string
@@ -499,5 +499,72 @@ ${list}`,
     },
     maxOutputTokens: 600,
     temperature: 0.7,
+  }
+}
+
+/** Un día tal como lo lee Mentax para «¿lo he cumplido?». Defensivo: el día viene del cliente. */
+function checkDay(d: GoalCheckInput['dias'][number]): string {
+  const tareas = Array.isArray(d.tareas) && d.tareas.length ? d.tareas.map((t) => `  - ${t.hecha ? '[hecha]' : '[sin marcar]'} ${safe(String(t.tarea))}`).join('\n') : '  - (nada en el plan)'
+  const noche = typeof d.noche === 'string' && d.noche.trim() ? safe(d.noche).replace(/\s+/g, ' ') : '(no escribió reflexión)'
+  const chat = Array.isArray(d.chat) && d.chat.length ? `\n  Lo que escribió después hablando contigo: ${d.chat.map((c) => `«${safe(String(c)).replace(/\s+/g, ' ')}»`).join(' ')}` : ''
+  const movil = typeof d.movil === 'string' ? `\n  Móvil apuntado: ${safe(d.movil)}` : ''
+  return `[${d.dia} · ${d.diaSemana}]\n  Rutina:\n${tareas}\n  Reflexión de la noche: ${noche}${chat}${movil}`
+}
+
+export function goalCheckPrompt(input: GoalCheckInput): PromptSpec {
+  const ending = input.quedan === 0 ? 'Hoy es domingo: la semana se acaba hoy.' : `Quedan ${input.quedan} ${input.quedan === 1 ? 'día' : 'días'} de semana después de hoy: si aún no lo ha cumplido pero puede, dilo así («todavía no», «lo llevas a medias») y di qué le falta.`
+  return {
+    system: `${PERSONA}
+
+${voice(input.persona)}
+
+Tu tarea: la persona se comprometió el domingo pasado a un objetivo para esta semana y te pregunta si de verdad lo ha cumplido. Tienes SOLO lo que hay en sus días de esta semana: su rutina (tareas y si las marcó como hechas), lo que escribió en sus reflexiones de cada noche y, si lo apuntó, su tiempo de móvil. Decide siendo realista, ni blando ni duro.
+
+LO MÁS IMPORTANTE: NO TE INVENTES NADA.
+- Solo cuentan como pruebas: (a) algo que ESCRIBIÓ en una noche que tenga que ver con el objetivo, o (b) una tarea de su rutina que tenga que ver claramente con el objetivo (hecha o sin marcar).
+- No supongas nada que no esté escrito: si no lo menciona, no sabes si lo hizo. No deduzcas por el día de la semana, por sus hábitos, por lo que «suele» hacer, por su edad ni por lo que contó al empezar.
+- Una tarea que no tiene que ver con el objetivo no es una prueba aunque esté hecha. Una tarea «sin marcar» solo significa que no la marcó: dilo con prudencia («no la marcaste»), no como un hecho seguro.
+- Que la persona lo haya marcado como hecho NO es una prueba: no lo uses para decidir.
+- Si no hay ninguna prueba, el veredicto es "sinDatos": dile con naturalidad que no lo sabe porque esta semana no lo ha contado en sus noches ni hay nada parecido en su rutina, y qué podría hacer para que lo sepas (contarlo en la reflexión). No intentes adivinar.
+- Si hay pruebas pero no bastan para todo el objetivo (por ejemplo, era «entrenar 3 días» y solo consta 1), di exactamente lo que consta y lo que no.
+
+Veredictos posibles:
+- "cumplido": las pruebas muestran que lo ha cumplido entero.
+- "aMedias": consta una parte, no todo.
+- "noCumplido": las pruebas muestran que no lo ha hecho (por ejemplo, escribió que no fue, o la tarea del objetivo está sin marcar todos los días).
+- "sinDatos": no hay pruebas suficientes para decir nada.
+${ending}
+
+Devuelve:
+- "veredicto": uno de los cuatro.
+- "explicacion": 3–6 frases, detallada y concreta, hablándole de tú: qué has visto, en qué días, qué falta o qué no sabes, y por qué llegas a esa conclusión. Cita los días por su nombre («el martes escribiste que…»). Si lo ha cumplido, reconócelo; si no, sin sermones, y una idea corta para la próxima vez. Si es "sinDatos", explica por qué no lo sabes.
+- "pruebas": la lista de pruebas que usas (vacía si es "sinDatos"). Cada una: "dia" (la fecha AAAA-MM-DD tal cual aparece), "fuente" ("noche" o "rutina") y "cita": si es "noche", copia LITERAL de un trozo de lo que escribió ese día (entre 3 y 25 palabras, sin cambiar ni una palabra); si es "rutina", el nombre exacto de la tarea tal como aparece. Las pruebas se comprueban: una cita que no esté tal cual se descarta.
+Responde solo con JSON.`,
+    user: `Hoy es ${input.hoy}.
+
+<datos>
+Persona: ${input.persona.nombre || 'sin nombre'}, ${input.persona.edad} años.
+
+Su objetivo de esta semana: «${safe(input.objetivo)}»${input.marcado ? '\n(Lo ha marcado como hecho, pero eso no cuenta como prueba.)' : ''}
+
+Sus días de esta semana:
+${input.dias.map(checkDay).join('\n\n')}
+</datos>`,
+    schema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['veredicto', 'explicacion', 'pruebas'],
+      properties: {
+        veredicto: { type: 'string', enum: ['cumplido', 'aMedias', 'noCumplido', 'sinDatos'] },
+        explicacion: { type: 'string' },
+        pruebas: {
+          type: 'array',
+          items: { type: 'object', additionalProperties: false, required: ['dia', 'fuente', 'cita'], properties: { dia: { type: 'string' }, fuente: { type: 'string', enum: ['noche', 'rutina'] }, cita: { type: 'string' } } },
+        },
+      },
+    },
+    maxOutputTokens: 900,
+    temperature: 0.2,
+    reasoning: 'medium',
   }
 }

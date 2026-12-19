@@ -8,10 +8,10 @@
  * La cabecera `x-mentax-provider` dice qué proveedor contestó (para revisar límites; no lleva datos).
  */
 import { NextResponse } from 'next/server'
-import { cleanChat, cleanCookie, cleanGoalIdeas, cleanInsights, cleanMemory, cleanVisionRead, cleanNight, cleanPlan, cleanWeek, cleanWeekGoals, MAX_BODY_BYTES, parseAIRequest, type AIErrorCode, type AIRequestBody, type AIResponse } from '@/lib/ai/contract'
+import { cleanChat, cleanCookie, cleanGoalCheck, cleanGoalIdeas, cleanInsights, cleanMemory, cleanVisionRead, cleanNight, cleanPlan, cleanWeek, cleanWeekGoals, MAX_BODY_BYTES, parseAIRequest, type AIErrorCode, type AIRequestBody, type AIResponse } from '@/lib/ai/contract'
 import { AICallError, readAIConfigs, runAI, type AIConfig } from '@/lib/ai/cloudflare'
 import { sameOrigin } from '@/lib/ai/origin'
-import { cookiePrompt, goalIdeasPrompt, insightsPrompt, memoryPrompt, visionReadPrompt, planPrompt, nightChatPrompt, nightPrompt, weekGoalsPrompt, weekPrompt } from '@/lib/ai/prompts'
+import { cookiePrompt, goalCheckPrompt, goalIdeasPrompt, insightsPrompt, memoryPrompt, visionReadPrompt, planPrompt, nightChatPrompt, nightPrompt, weekGoalsPrompt, weekPrompt } from '@/lib/ai/prompts'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -41,6 +41,7 @@ async function runTask(config: AIConfig, body: AIRequestBody): Promise<unknown> 
   if (body.task === 'goalIdeas') return cleanGoalIdeas(await runAI(config, goalIdeasPrompt(body.input), fetch, 25_000))
   if (body.task === 'visionRead') return cleanVisionRead(await runAI(config, visionReadPrompt(body.input), fetch, 25_000))
   if (body.task === 'memory') return cleanMemory(await runAI(config, memoryPrompt(body.input), fetch, 20_000), body.input.actual.map((i) => i.id))
+  if (body.task === 'goalCheck') return cleanGoalCheck(await runAI(config, goalCheckPrompt(body.input)), body.input)
   if (body.task === 'plan') return cleanPlan(await runAI(config, planPrompt(body.input), fetch, 25_000), body.input.propuestas.map((p) => p.id))
   return cleanInsights(await runAI(config, insightsPrompt(body.input)))
 }

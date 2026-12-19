@@ -16,7 +16,7 @@ import { addSubject, editSubject, EMPTY_STUDY, removeSubject, toggleStudy, type 
 import { dayKey } from '../dates'
 import { dismissIdea, MAX_VISION, type GoalIdea, type GoalIdeas, type VisionRead } from '../plan/vision'
 import { isScreenTitle, logScreenHours, screenStateFor, screenTaskTitle, type ScreenState } from '../plan/screen'
-import type { AreaId, ChatLine, Completion, Horizon, Cookie, DayKey, DayLog, Insights, Me, Moment, Night, NightMinutes, NightReply, Objective, Task, WeekReview } from '../model'
+import type { AreaId, ChatLine, Completion, Horizon, Cookie, DayKey, DayLog, GoalCheck, Insights, Me, Moment, Night, NightMinutes, NightReply, Objective, Task, WeekReview } from '../model'
 
 export interface SettingRow {
   key: string
@@ -503,6 +503,15 @@ export async function toggleWeekGoal(weekStart: DayKey, goalId: string): Promise
     const r = await db.reviews.get(weekStart)
     if (!r) return
     await db.reviews.update(weekStart, { nextGoals: r.nextGoals.map((g) => (g.id === goalId ? { ...g, done: !g.done } : g)), updatedAt: Date.now() })
+  })
+}
+
+/** Guarda lo que dijo Mentax de un objetivo de la semana (`weekStart`: la semana del repaso en que se eligió). */
+export async function saveWeekGoalCheck(weekStart: DayKey, goalId: string, check: GoalCheck): Promise<void> {
+  await db.transaction('rw', db.reviews, async () => {
+    const r = await db.reviews.get(weekStart)
+    if (!r) return
+    await db.reviews.update(weekStart, { nextGoals: r.nextGoals.map((g) => (g.id === goalId ? { ...g, check } : g)), updatedAt: Date.now() })
   })
 }
 

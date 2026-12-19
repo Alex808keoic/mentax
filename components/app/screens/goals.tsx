@@ -5,10 +5,11 @@ import { useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { HORIZONS, HORIZON_LABEL, HORIZON_RANGE, type Horizon, type Objective } from '@/lib/model'
 import { currentWeekGoals, paceOf, PACE_TEXT, reviewForGoalsOf, reviewWeekFor, timeLeft } from '@/lib/plan/review'
-import { isOn } from '@/lib/plan/schedule'
+import { isOn, weekdayIndex } from '@/lib/plan/schedule'
 import { setObjectiveDone, stepObjective, toggleWeekGoal } from '@/lib/store/db'
 import type { AppData } from '../data'
 import { dayMonth, dayMonthOf } from '../format'
+import { GoalCheckSheet, WeekGoalRow } from '../goal-check-sheet'
 import { ObjectiveSheet } from '../objective-sheet'
 import { VisionIdeas } from '../vision'
 import { AppHeader, Check, Chevron, Ring, Section, tick, type Tab } from '../ui'
@@ -24,6 +25,8 @@ export function GoalsScreen({ data, notify, go, openReview }: { data: AppData; n
   const { today, me, objectives, reviews, tasks } = data
   const [tab, setTab] = useState<Horizon>('short')
   const [sheet, setSheet] = useState<SheetState>(null)
+  const [checking, setChecking] = useState<string | null>(null)
+  const checked = checking ? currentWeekGoals(today, reviews).find((g) => g.id === checking) : undefined
   const weekGoals = currentWeekGoals(today, reviews)
   const weekReview = reviewForGoalsOf(today, reviews)
   const dueWeek = reviewWeekFor(today, reviews, me ? dayKey(new Date(me.createdAt)) : undefined)
@@ -59,14 +62,11 @@ export function GoalsScreen({ data, notify, go, openReview }: { data: AppData; n
       </div>
 
       <div className="desk-group desk-col">
-      <Section title="Esta semana" meta={weekGoals.length > 0 ? `${weekGoals.filter((g) => g.done).length} de ${weekGoals.length}` : undefined}>
+      <Section title="Esta semana" meta={weekGoals.length > 0 ? `${weekGoals.filter((g) => g.done).length} de ${weekGoals.length}` : undefined} foot={weekGoals.length > 0 && weekReview ? (weekdayIndex(today) === 6 ? 'Es domingo: toca cada objetivo y Mentax te dice si lo has cumplido, según tus noches y tu rutina. Si no tiene datos, te lo dice.' : 'Toca un objetivo y Mentax te dice cómo lo llevas, según tus noches y tu rutina.') : undefined}>
         {weekGoals.length > 0 && weekReview ? (
           <div className="list with-lead">
             {weekGoals.map((g) => (
-              <button key={g.id} type="button" className={`row ${g.done ? 'is-done' : ''}`} aria-pressed={g.done} onClick={() => { if (!g.done) tick(); void toggleWeekGoal(weekReview.weekStart, g.id) }}>
-                <span className="box">{g.done && <Check />}</span>
-                <span className="row-main"><span className="row-title">{g.text}</span></span>
-              </button>
+              <WeekGoalRow key={g.id} goal={g} today={today} onToggle={() => { if (!g.done) tick(); void toggleWeekGoal(weekReview.weekStart, g.id) }} onOpen={() => setChecking(g.id)} />
             ))}
           </div>
         ) : dueWeek ? (
@@ -162,6 +162,7 @@ export function GoalsScreen({ data, notify, go, openReview }: { data: AppData; n
 
       </div>
 
+      {checked && weekReview && <GoalCheckSheet key={checked.id} reviewWeek={weekReview.weekStart} goal={checked} today={today} onClose={() => setChecking(null)} notify={notify} />}
       {sheet && <ObjectiveSheet key={sheet.objective?.id ?? 'new'} objective={sheet.objective ? objectives.find((o) => o.id === sheet.objective!.id) ?? sheet.objective : undefined} defaultHorizon={tab} today={today} onClose={() => setSheet(null)} notify={notify} />}
     </div>
   )

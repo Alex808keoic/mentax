@@ -18,6 +18,7 @@ import { SCREEN_TEMPLATE } from '@/lib/plan/area-questions'
 import { formatHours } from '@/lib/plan/screen'
 import { colorOf, doneToday, isStudent, studySub, studyTitle, studyToday, type StudyItem } from '@/lib/plan/study'
 import { StudySheet } from '../study-sheet'
+import { GoalCheckSheet, WeekGoalRow } from '../goal-check-sheet'
 import { celebrate } from '../confetti'
 import { reflectionDate, requestLateNight } from './night'
 import { lateNightDate } from '@/lib/plan/night-day'
@@ -100,6 +101,8 @@ export function Today({ data, notify, go, openReview, openNight }: { data: AppDa
   const dueWeek = reviewWeekFor(today, reviews, me ? dayKey(new Date(me.createdAt)) : undefined)
   const weekGoals = currentWeekGoals(today, reviews)
   const weekReview = reviewForGoalsOf(today, reviews)
+  const [checking, setChecking] = useState<string | null>(null)
+  const checked = checking ? weekGoals.find((g) => g.id === checking) : undefined
 
   const nightWritten = !!nights.find((n) => n.date === date)?.text.trim()
   const shown = useMemo(() => withoutCovered(onYesterday ? tasks.filter((t) => existedBy(t, date)) : tasks, data.links, date), [tasks, data.links, date, onYesterday])
@@ -202,10 +205,7 @@ export function Today({ data, notify, go, openReview, openNight }: { data: AppDa
         <Section title="Esta semana" meta={`${weekGoals.filter((g) => g.done).length} de ${weekGoals.length}`} label="Objetivos de esta semana">
           <div className="list with-lead">
             {weekGoals.map((g) => (
-              <button key={g.id} type="button" className={`row ${g.done ? 'is-done' : ''}`} aria-pressed={g.done} onClick={() => check(g.id, g.done, () => toggleWeekGoal(weekReview.weekStart, g.id))}>
-                <span className={`box ${popped === g.id ? 'pop' : ''}`}>{g.done && <Check />}</span>
-                <span className="row-main"><span className="row-title">{g.text}</span></span>
-              </button>
+              <WeekGoalRow key={g.id} goal={g} today={today} popped={popped === g.id} onToggle={() => check(g.id, g.done, () => toggleWeekGoal(weekReview.weekStart, g.id))} onOpen={() => setChecking(g.id)} />
             ))}
           </div>
         </Section>
@@ -331,6 +331,7 @@ export function Today({ data, notify, go, openReview, openNight }: { data: AppDa
       </div>}
 
       {studyItem && <StudySheet key={studyItem === 'new' ? 'new' : studyItem.id} item={studyItem === 'new' ? undefined : studyItem} study={data.study ?? { items: [] }} occupation={me?.occupation} today={today} onClose={() => setStudyItem(null)} notify={notify} />}
+      {checked && weekReview && <GoalCheckSheet key={checked.id} reviewWeek={weekReview.weekStart} goal={checked} today={today} onClose={() => setChecking(null)} notify={notify} />}
       {screenTask && data.screen && <ScreenSheet task={screenTask} today={date} yesterday={onYesterday} screen={data.screen} onClose={() => setScreenTask(null)} notify={notify} />}
       {sheet && <TaskSheet key={sheet.task?.id ?? 'new'} task={sheet.task} defaultMoment={sheet.moment} today={today} onClose={() => setSheet(null)} notify={notify} />}
     </div>

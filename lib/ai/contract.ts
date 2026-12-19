@@ -2,8 +2,9 @@
  * Contrato entre la app y la ruta /api/ai (nuevo Mentax). Lo comparten cliente y servidor: qué se envía en
  * cada tarea y cómo se limpia lo que devuelve el modelo. La IA es solo gratuita (Cloudflare → Groq → Gateway).
  */
-import type { DayKey, Mood, Trait } from '../model'
+import type { DayKey, GoalEvidence, GoalVerdict, Mood, Trait } from '../model'
 import { MEMORY_KINDS, type MemoryKind, type MemoryUpdate } from '../plan/memory'
+import { settleVerdict, verifyEvidence, type GoalCheckDay } from '../plan/goal-check'
 
 export type AIErrorCode = 'not-configured' | 'rate-limit' | 'bad-request' | 'failed'
 export type AIResponse<T> = { ok: true; data: T } | { ok: false; error: AIErrorCode }
@@ -168,8 +169,27 @@ export type AIRequestBody =
   | { task: 'memory'; input: MemoryInput }
   | { task: 'goalIdeas'; input: GoalIdeasInput }
   | { task: 'visionRead'; input: { persona: PersonContext } }
+  | { task: 'goalCheck'; input: GoalCheckInput }
 
-export const AI_TASKS = ['night', 'nightChat', 'cookie', 'week', 'weekGoals', 'insights', 'plan', 'memory', 'goalIdeas', 'visionRead'] as const
+export const AI_TASKS = ['night', 'nightChat', 'cookie', 'week', 'weekGoals', 'insights', 'plan', 'memory', 'goalIdeas', 'visionRead', 'goalCheck'] as const
+
+/** «¿Lo he cumplido?»: un objetivo de la semana y lo que hay de cada día hasta hoy. */
+export interface GoalCheckInput {
+  persona: PersonContext
+  objetivo: string
+  /** Lo marcó como hecho él mismo (no es una prueba: solo se menciona). */
+  marcado: boolean
+  hoy: DayKey
+  /** Días que quedan de semana después de hoy (0 = es domingo, la semana se acaba). */
+  quedan: number
+  dias: GoalCheckDay[]
+}
+
+export interface GoalCheckResult {
+  veredicto: GoalVerdict
+  explicacion: string
+  pruebas: GoalEvidence[]
+}
 
 export interface VisionReadResult {
   lectura: string
@@ -264,6 +284,7 @@ export function parseAIRequest(raw: unknown): AIRequestBody | null {
   if (raw.task === 'memory' && (typeof input.texto !== 'string' || !Array.isArray(input.actual) || !Array.isArray(input.chat))) return null
   if (raw.task === 'goalIdeas' && (!Array.isArray(input.objetivos) || !Array.isArray(input.descartados) || typeof (input.persona as Record<string, unknown>).vida !== 'string')) return null
   if (raw.task === 'visionRead' && typeof (input.persona as Record<string, unknown>).vida !== 'string') return null
+  if (raw.task === 'goalCheck' && (typeof input.objetivo !== 'string' || !input.objetivo.trim() || !Array.isArray(input.dias) || input.dias.length === 0 || input.dias.length > 7)) return null
   if (raw.task === 'plan' && (!Array.isArray(input.propuestas) || input.propuestas.length === 0 || input.propuestas.length > 8)) return null
   return raw as unknown as AIRequestBody
 }
@@ -385,6 +406,17 @@ export function cleanWeekGoals(raw: unknown): WeekGoalsResult | null {
   const comentario = text(raw.comentario, 700) || (ayuda ? HELP_ONLY_MESSAGE : '')
   if (ayuda) return { comentario, objetivos, ayuda }
   return objetivos.length && comentario ? { comentario, objetivos, ayuda } : null
+}
+
+/**
+ * La respuesta de «¿lo he cumplido?»: las pruebas se comprueban contra los datos que se enviaron y, si no se
+ * sostiene ninguna, Mentax dice que no lo sabe (nunca un veredicto sin pruebas).
+ */
+export function cleanGoalCheck(raw: unknown, input: Pick<GoalCheckInput, 'dias'>): GoalCheckResult | null {
+  if (!isObject(raw)) return null
+  const explicacion = text(raw.explicacion, 1400)
+  if (!explicacion && raw.veredicto !== 'sinDatos') return null
+  return settleVerdict(raw.veredicto, explicacion, verifyEvidence(raw.pruebas, input.dias))
 }
 
 const traits = (v: unknown): Trait[] =>

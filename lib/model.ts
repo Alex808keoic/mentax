@@ -157,6 +157,25 @@ export interface WeekGoal {
   id: string
   text: string
   done: boolean
+  /** Lo que dijo Mentax la última vez que miró si lo has cumplido (`lib/plan/goal-check.ts`). */
+  check?: GoalCheck
+}
+
+/** Lo que Mentax cree de un objetivo de la semana, leído solo de tus noches y tu rutina. */
+export type GoalVerdict = 'cumplido' | 'aMedias' | 'noCumplido' | 'sinDatos'
+
+/** Una prueba de lo que dice Mentax: una frase tuya de una noche o una tarea de tu rutina, ya comprobadas. */
+export type GoalEvidence = { dia: DayKey; fuente: 'noche'; cita: string } | { dia: DayKey; fuente: 'rutina'; cita: string; hecha: boolean }
+
+export interface GoalCheck {
+  veredicto: GoalVerdict
+  explicacion: string
+  pruebas: GoalEvidence[]
+  /** Hasta qué día miró (hoy, cuando lo pidió). */
+  upTo: DayKey
+  /** Si la semana ya había acabado (domingo) cuando miró. */
+  weekOver: boolean
+  at: number
 }
 
 export interface WeekDayStat {

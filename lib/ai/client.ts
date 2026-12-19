@@ -3,9 +3,10 @@
  * Sin IA (sin conexión o si falla), Mentax sigue funcionando: lo escrito ya está guardado y la galleta usa
  * las frases locales.
  */
-import { addDays, dayKey, weekDays } from '../dates'
-import { AREA_LABEL, HORIZON_LABEL, MOMENT_LABEL, type DayKey, type Insights, type Me, type Night, type WeekStats } from '../model'
-import { completionId, DAY_NAME, dayProgress, streak, tasksOn } from '../plan/schedule'
+import { addDays, dayKey, weekDays, weekStart } from '../dates'
+import { AREA_LABEL, HORIZON_LABEL, MOMENT_LABEL, type DayKey, type GoalCheck, type Insights, type Me, type Night, type WeekGoal, type WeekStats } from '../model'
+import { completionId, DAY_NAME, dayProgress, streak, tasksOn, weekdayIndex } from '../plan/schedule'
+import { goalCheckDays, hasData, NO_DATA_TEXT } from '../plan/goal-check'
 import { currentWeekGoals, paceOf, PACE_TEXT, timeLeft } from '../plan/review'
 import { weekdayAverages } from '../plan/week'
 import { cookieTheme, localPhrase } from '../plan/phrases'
@@ -16,8 +17,8 @@ import { isLateNight } from '../plan/night-day'
 import { ideasDue, ideasKey, MAX_VISION, mergeIdeas, normalize, readFits, type GoalIdea, type VisionRead } from '../plan/vision'
 import { applyMemoryUpdate, EMPTY_MEMORY, memoryLines, type MemoryUpdate } from '../plan/memory'
 import { extraFor, linkedTasksOn, withoutCovered, type Links } from '../plan/links'
-import { addNightChat, applyPlanTitles, db, getGoalIdeas, getMe, getVisionRead, saveGoalIdeas, saveVisionRead, getMemory, saveMemory, saveCookie, saveInsights, saveNightReply, setDirectness } from '../store/db'
-import type { AIErrorCode, AIRequestBody, AIResponse, ChatResult, PlanProposal, PlanResult, InsightsContext, NightResult, PastNight, PersonContext, RoutineContext, WeekGoalsResult, WeekResult, WeekStatsContext } from './contract'
+import { addNightChat, applyPlanTitles, db, saveWeekGoalCheck, getGoalIdeas, getMe, getVisionRead, saveGoalIdeas, saveVisionRead, getMemory, saveMemory, saveCookie, saveInsights, saveNightReply, setDirectness } from '../store/db'
+import type { AIErrorCode, AIRequestBody, AIResponse, ChatResult, GoalCheckResult, PlanProposal, PlanResult, InsightsContext, NightResult, PastNight, PersonContext, RoutineContext, WeekGoalsResult, WeekResult, WeekStatsContext } from './contract'
 
 export class AIUnavailableError extends Error {
   constructor(
@@ -317,6 +318,30 @@ export async function askWeek(start: DayKey, selfText: string, stats: WeekStats)
 export async function askWeekGoals(start: DayKey, text: string, stats: WeekStats, comment?: string): Promise<WeekGoalsResult> {
   const me = await requireMe()
   return callAI<WeekGoalsResult>({ task: 'weekGoals', input: { persona: await personNow(me), semana: weekLabel(start), datos: statsContext(stats), ...(comment ? { comentarioSemana: clip(comment, 800) } : {}), texto: clip(text, 1500) } })
+}
+
+// ── ¿Lo he cumplido? ────────────────────────────────────
+
+/**
+ * Mentax mira tus noches y tu rutina de esta semana (de lunes a hoy) y dice si has cumplido un objetivo de la
+ * semana, con pruebas. Sin noches ni rutina no pregunta a la IA: dice que no lo sabe. Guarda lo que dice.
+ * `reviewWeek`: la semana del repaso en que se eligió el objetivo (la anterior a esta).
+ */
+export async function checkWeekGoal(reviewWeek: DayKey, goal: WeekGoal, today: DayKey = dayKey()): Promise<GoalCheck> {
+  const me = await requireMe()
+  const from = weekStart(today)
+  const [tasks, completions, nights, linksRow, screenRow] = await Promise.all([db.tasks.toArray(), db.completions.where('date').between(from, today, true, true).toArray(), db.nights.where('date').between(from, today, true, true).toArray(), db.settings.get('links'), db.settings.get('screen')])
+  const dias = goalCheckDays({ from, to: today, tasks, completions, nights, links: linksRow?.value as Links | undefined, screen: screenRow?.value as ScreenState | undefined })
+  const quedan = 6 - weekdayIndex(today)
+  let result: GoalCheckResult
+  if (!hasData(dias)) result = { veredicto: 'sinDatos', explicacion: NO_DATA_TEXT, pruebas: [] }
+  else {
+    const { nombre, edad, directo, areas, levanta, acuesta } = personOf(me)
+    result = await callAI<GoalCheckResult>({ task: 'goalCheck', input: { persona: { nombre, edad, directo, areas, levanta, acuesta }, objetivo: clip(goal.text, 120), marcado: goal.done, hoy: today, quedan, dias } })
+  }
+  const check: GoalCheck = { ...result, upTo: today, weekOver: quedan === 0, at: Date.now() }
+  await saveWeekGoalCheck(reviewWeek, goal.id, check)
+  return check
 }
 
 // ── Lo que Mentax ve en la vida que quieres ─────────────

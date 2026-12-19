@@ -1064,3 +1064,25 @@ html[data-nav='left']::view-transition-new(mentax-screen) { animation-name: tab-
   .seg button:not(.on):hover, .bottom-nav button:not(.active):hover { color: var(--ink); }
   button.cookie:hover:not(:disabled), .vision-card:hover, .onb-options button:hover, .onb-areas button:hover:not(:disabled), .onb-chips button:not(.on):hover:not(:disabled) { border-color: color-mix(in srgb, var(--brand) 55%, transparent); }
 }
+
+/* «¿Lo has cumplido?»: lo que Mentax ve de un objetivo de la semana */
+.goal-check .verdict { align-self: flex-start; display: inline-flex; align-items: center; min-height: 30px; padding: 0 12px; border-radius: 999px; font-size: 14px; font-weight: 700; background: var(--fill); color: var(--text-2); }
+.goal-check .verdict.cumplido { background: color-mix(in srgb, var(--success) 14%, transparent); color: var(--success); }
+.goal-check .verdict.aMedias { background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); }
+.goal-check .verdict.noCumplido { background: color-mix(in srgb, var(--brand) 12%, transparent); color: var(--brand-strong); }
+.row-sub.verdict-text.cumplido { color: var(--success); }
+.row-sub.verdict-text.aMedias { color: var(--warn); }
+.evidence { display: flex; flex-direction: column; gap: 10px; }
+.evidence h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--text-2); text-transform: uppercase; letter-spacing: .04em; }
+.evidence ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.evidence li { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: var(--fill); }
+.evidence-icon { flex: none; color: var(--brand-strong); padding-top: 2px; }
+.evidence-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 14px; line-height: 1.45; }
+.evidence-main small { font-size: 12px; color: var(--text-2); }
+.evidence-main q { font-style: italic; }
+.evidence-main q::before { content: '«'; }
+.evidence-main q::after { content: '»'; }
+.evidence-main em { font-style: normal; font-weight: 600; color: var(--text-2); }
+.evidence-main em.ok { color: var(--success); }
+.goal-check-note { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-2); }
+.goal-check-note .btn-link { display: inline-flex; align-items: center; gap: 4px; vertical-align: baseline; }
