@@ -20,6 +20,7 @@ import { dayKey } from '@/lib/dates'
 import { DEFAULT_THEME, readTheme, setTheme, THEME_LABEL, THEMES, type Theme } from '@/lib/theme'
 import { dayMonthOf } from '../format'
 import { Check, Chevron, HelpLink, Layer, Section } from '../ui'
+import { LegalLinks } from '@/components/legal/legal-page'
 
 export type SettingsView = 'root' | 'profile' | 'about' | 'cloud' | 'legacy'
 type View = SettingsView
@@ -424,6 +425,8 @@ export function SettingsScreen({ me, notify, onClose, initialView = 'root' }: { 
                 <DeleteAllRow onConfirm={removeAll} />
               </div>
             </Section>
+
+            <LegalLinks />
           </>
         )}
         {view === 'profile' && <ProfileView me={me} notify={notify} done={toRoot} />}

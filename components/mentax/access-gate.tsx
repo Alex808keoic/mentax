@@ -15,6 +15,7 @@ import { ArrowRight, ExternalLink, Link2, WifiOff } from 'lucide-react'
 import { useEcosystem } from '@/components/mentax/ecosystem'
 import { Loading } from '@/components/app/ui'
 import { useAccess } from '@/lib/access/use-access'
+import { LegalLinks } from '@/components/legal/legal-page'
 import { AXIS_URL, ecosystemToken, storedUserId } from '@/lib/ecosystem/client'
 
 /** AXIS, donde se vincula la compra. Para probar en local: `NEXT_PUBLIC_AXIS_URL=http://localhost:3000`. */
@@ -118,6 +119,7 @@ function Screen({ icon, title, text, children, foot }: { icon?: ReactNode; title
         <footer className="onb-foot">
           {children}
           {foot}
+          <LegalLinks />
         </footer>
       </div>
     </Frame>
