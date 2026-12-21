@@ -315,6 +315,10 @@ button.cookie:active:not(:disabled) { background: var(--fill); }
 .prompt-card:active { transform: scale(.98); }
 @media (hover: hover) { .prompt-card:hover { border-color: color-mix(in srgb, var(--brand) 45%, transparent); } }
 .prompt-card svg { flex: none; color: var(--brand-strong); }
+.prompt-card.day { background: var(--brand-soft); border-color: transparent; }
+.prompt-card.day span { display: flex; flex-direction: column; gap: 2px; }
+.prompt-card small { font-size: 13px; font-weight: 400; color: var(--text-2); }
+.prompts-label + .prompt-card.day + .prompts-label { margin-top: 6px; }
 .prompt-card.skeleton { color: transparent; background: var(--fill); border-color: transparent; animation: pulse 1.2s ease-in-out infinite alternate; }
 @keyframes pulse { from { opacity: .55; } to { opacity: 1; } }
 .write-prompt { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin: 0; padding-bottom: 10px; border-bottom: 1px solid var(--hair); font-size: 16px; font-weight: 600; line-height: 1.4; color: var(--ink); }

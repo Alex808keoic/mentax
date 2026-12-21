@@ -6,7 +6,7 @@ import { lateNightDate, reflectionDate } from '@/lib/plan/night-day'
 import type { JournalEntry, Night, NightMinutes } from '@/lib/model'
 import { riskKinds } from '@/lib/safety'
 import { askNight, askNightChat, AIUnavailableError, cachedPrompts, ensurePrompts, retryNightChat } from '@/lib/ai/client'
-import { dayEntries, dayText } from '@/lib/plan/journal'
+import { DAY_PROMPT, dayEntries, dayText, LATE_DAY_PROMPT } from '@/lib/plan/journal'
 import { db, saveNightText } from '@/lib/store/db'
 import type { AppData } from '../data'
 import { longDate, paragraphs, shortDate } from '../format'
@@ -124,10 +124,15 @@ function MentaxReply({ night, minor, busyChat, chatError, onChat, onRetryChat }:
 }
 
 /** Las preguntas guía del día: tocas una y escribes a partir de ella. */
-function PromptPicker({ prompts, onPick }: { prompts: string[] | null; onPick: (p: string) => void }) {
+function PromptPicker({ dayPrompt, prompts, onPick }: { dayPrompt: string; prompts: string[] | null; onPick: (p: string) => void }) {
   return (
     <div className="prompts">
-      <p className="prompts-label">Para pensar hoy · elige una o escribe libre</p>
+      <p className="prompts-label">Elige por dónde empezar o escribe libre</p>
+      <button type="button" className="prompt-card day" onClick={() => onPick(dayPrompt)}>
+        <PenLine size={18} strokeWidth={2} aria-hidden />
+        <span>{dayPrompt}<small>Cuenta tu día, lo que quieras</small></span>
+      </button>
+      <p className="prompts-label">O piensa sobre ti</p>
       {prompts
         ? prompts.map((p) => (
             <button key={p} type="button" className="prompt-card" onClick={() => onPick(p)}>
@@ -343,7 +348,7 @@ export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: 
       )}
       {editing ? (
         <div className="write">
-          {!prompt && !text.trim() && <PromptPicker prompts={freshPrompts} onPick={setPrompt} />}
+          {!prompt && !text.trim() && <PromptPicker dayPrompt={late || date !== data.today ? LATE_DAY_PROMPT : DAY_PROMPT} prompts={freshPrompts} onPick={setPrompt} />}
 
           <div className="seg" role="radiogroup" aria-label="Tiempo para escribir">
             {MINUTE_OPTIONS.map((o) => (

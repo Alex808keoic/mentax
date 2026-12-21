@@ -27,12 +27,16 @@ export function dayChat(n: Night): ChatLine[] {
   return dayEntries(n).flatMap((e) => e.chat)
 }
 
+/** La opción fija para contar el día (siempre la primera; no cuenta como pregunta usada). */
+export const DAY_PROMPT = '¿Qué te ha pasado hoy?'
+export const LATE_DAY_PROMPT = '¿Qué te pasó ayer?'
+
 /** Las preguntas guía que ya usó (las más recientes primero), para no repetirlas. */
 export function usedPrompts(nights: readonly Night[]): string[] {
   return [...nights]
     .sort((a, b) => (a.date < b.date ? 1 : -1))
     .flatMap((n) => [n.prompt ?? null, ...(n.entries ?? []).map((e) => e.prompt)])
-    .filter((p): p is string => !!p)
+    .filter((p): p is string => !!p && p !== DAY_PROMPT && p !== LATE_DAY_PROMPT)
 }
 
 /** Preguntas guía de reserva. Para pensar, no para contar el día: sobre ti, lo que sientes y lo que aprendes. */
