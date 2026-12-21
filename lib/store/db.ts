@@ -400,20 +400,33 @@ export async function toggleDone(taskId: string, date: DayKey): Promise<boolean>
 
 // ── La reflexión de la noche ────────────────────────────
 
-export async function saveNightText(date: DayKey, text: string, minutes: NightMinutes): Promise<void> {
+/**
+ * Guarda la entrada actual de la página del día. Con `newEntry`, la que había pasa a «entradas anteriores»
+ * (con su respuesta y su conversación) y esta empieza de cero: journaling, se puede escribir más de una vez.
+ */
+export async function saveNightText(date: DayKey, text: string, minutes: NightMinutes, options: { prompt?: string | null; newEntry?: boolean } = {}): Promise<void> {
   const now = Date.now()
-  const existing = await db.nights.get(date)
-  const clean = text.trim()
-  const changed = existing?.text !== clean
-  await db.nights.put({
-    date,
-    text: clean,
-    minutes,
-    // Si cambia lo escrito, lo que contestó Mentax ya no corresponde.
-    ...(existing && !changed && existing.reply ? { reply: existing.reply } : {}),
-    chat: existing && !changed ? existing.chat : [],
-    createdAt: existing?.createdAt ?? now,
-    updatedAt: now,
+  await db.transaction('rw', db.nights, async () => {
+    const existing = await db.nights.get(date)
+    const clean = text.trim()
+    const prompt = options.prompt?.trim() || null
+    const archive = !!options.newEntry && !!existing?.text.trim()
+    const entries = archive && existing
+      ? [...(existing.entries ?? []), { id: `e${existing.updatedAt}`, prompt: existing.prompt ?? null, text: existing.text, minutes: existing.minutes, ...(existing.reply ? { reply: existing.reply } : {}), chat: existing.chat, createdAt: existing.updatedAt }]
+      : existing?.entries
+    const changed = archive || existing?.text !== clean || (existing?.prompt ?? null) !== prompt
+    await db.nights.put({
+      date,
+      text: clean,
+      minutes,
+      ...(prompt ? { prompt } : {}),
+      // Si cambia lo escrito, lo que contestó Mentax ya no corresponde.
+      ...(existing && !changed && existing.reply ? { reply: existing.reply } : {}),
+      chat: existing && !changed ? existing.chat : [],
+      ...(entries?.length ? { entries } : {}),
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    })
   })
   await refreshDay(date)
 }

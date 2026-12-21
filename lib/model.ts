@@ -119,13 +119,34 @@ export interface ChatLine {
 /** Tiempo que la persona quiere dedicar a la reflexión: 2 o 5 minutos, o 0 = sin prisa. */
 export type NightMinutes = 2 | 5 | 0
 
+/** Una entrada anterior del mismo día (journaling: se puede escribir más de una vez). Ya no se cambia. */
+export interface JournalEntry {
+  id: string
+  /** La pregunta guía de la que partió, si eligió una. */
+  prompt: string | null
+  text: string
+  minutes: NightMinutes
+  reply?: NightReply
+  chat: ChatLine[]
+  createdAt: number
+}
+
+/**
+ * La página del día (journaling). Los campos de arriba son la entrada actual, la última, que todavía se puede
+ * cambiar y con la que se sigue hablando; las de antes del mismo día van en `entries`. Para leer todo lo que
+ * escribió ese día, `dayText` (lib/plan/journal.ts).
+ */
 export interface Night {
   date: DayKey
   text: string
   minutes: NightMinutes
+  /** La pregunta guía de la entrada actual, si eligió una. */
+  prompt?: string | null
   reply?: NightReply
   /** Si sigue hablando con Mentax después de su respuesta. */
   chat: ChatLine[]
+  /** Las entradas anteriores del mismo día, de la más antigua a la más nueva. */
+  entries?: JournalEntry[]
   createdAt: number
   updatedAt: number
 }

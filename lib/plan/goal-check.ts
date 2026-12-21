@@ -7,6 +7,7 @@
  * queda ninguna, la respuesta es siempre «no lo sé».
  */
 import { addDays } from '../dates'
+import { dayChat, dayText } from './journal'
 import type { ChatLine, Completion, DayKey, GoalEvidence, GoalVerdict, Night, Task } from '../model'
 import { linkedTasksOn, withoutCovered, type Links } from './links'
 import { completionId, DAY_NAME, tasksOn, weekdayIndex } from './schedule'
@@ -55,8 +56,9 @@ export function goalCheckDays(input: { from: DayKey; to: DayKey; tasks: readonly
       ...linkedTasksOn(input.links, d).map((t) => ({ tarea: clip(t.title, 90), hecha: t.done })),
     ]
     const night = byDate.get(d)
-    const noche = night?.text.trim() ? clip(night.text, 2500) : undefined
-    const chat = (night?.chat ?? []).filter((l: ChatLine) => l.role === 'me' && l.text.trim()).slice(-6).map((l) => clip(l.text, 400))
+    const all = night ? dayText(night) : ''
+    const noche = all.trim() ? clip(all, 2500) : undefined
+    const chat = (night ? dayChat(night) : []).filter((l: ChatLine) => l.role === 'me' && l.text.trim()).slice(-6).map((l) => clip(l.text, 400))
     const hours = input.screen?.logs[d]
     out.push({ dia: d, diaSemana: DAY_NAME[weekdayIndex(d)], tareas, ...(noche ? { noche } : {}), ...(chat.length ? { chat } : {}), ...(hours !== undefined ? { movil: formatHours(hours) } : {}) })
   }

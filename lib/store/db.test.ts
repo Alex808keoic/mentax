@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { clearAll, db, deleteTask, getMe, prepareDay, saveMe, saveNightText, saveObjective, saveTask, setDirectness, stepObjective, toggleDone } from './db'
+import { clearAll, db, saveNightReply, deleteTask, getMe, prepareDay, saveMe, saveNightText, saveObjective, saveTask, setDirectness, stepObjective, toggleDone } from './db'
 import { weekStats } from '../plan/week'
 
 const SUNDAY = '2026-12-06'
@@ -48,6 +48,24 @@ describe('base local del nuevo Mentax', () => {
     assert.deepEqual([log?.done, log?.total], [2, 2])
     assert.equal(await toggleDone(id, SUNDAY), false)
     assert.equal((await db.days.get(SUNDAY))?.done, 1)
+  })
+
+  it('journaling: otra entrada guarda la anterior con su respuesta y empieza en blanco', async () => {
+    await me()
+    await saveNightText(SUNDAY, 'Por la mañana', 2, { prompt: '¿Qué te ronda?' })
+    await saveNightReply(SUNDAY, { mensaje: 'Te leo', pregunta: '¿Y eso?', frase: 'Sigue', animo: 3, ayuda: null, createdAt: 1 })
+    await saveNightText(SUNDAY, 'Por la noche', 5, { newEntry: true })
+    const n = await db.nights.get(SUNDAY)
+    assert.equal(n?.text, 'Por la noche')
+    assert.equal(n?.prompt, undefined)
+    assert.equal(n?.reply, undefined)
+    assert.equal(n?.entries?.length, 1)
+    assert.equal(n?.entries?.[0].text, 'Por la mañana')
+    assert.equal(n?.entries?.[0].prompt, '¿Qué te ronda?')
+    assert.equal(n?.entries?.[0].reply?.mensaje, 'Te leo')
+    // Cambiar la entrada actual no toca las anteriores.
+    await saveNightText(SUNDAY, 'Por la noche, mejor', 5)
+    assert.equal((await db.nights.get(SUNDAY))?.entries?.length, 1)
   })
 
   it('una tarea sin nombre o sin días no se guarda', async () => {

@@ -71,6 +71,10 @@ export interface NightInput {
   /** Lo que escribe esta noche. */
   texto: string
   minutos: 2 | 5 | 0
+  /** La pregunta guía de la que parte esta entrada, si eligió una. */
+  guia?: string
+  /** Lo que ya escribió antes hoy (journaling: varias entradas al día) y lo que le contestaste. */
+  antesHoy?: { guia?: string; texto: string; respuesta?: string }[]
   /** La escribe al día siguiente (la de ayer, a destiempo). */
   tarde?: boolean
   anteriores: PastNight[]
@@ -84,6 +88,21 @@ export interface NightChatInput {
   respuesta: { mensaje: string; pregunta: string | null; frase: string }
   conversacion: { quien: 'yo' | 'mentax'; texto: string }[]
   mensaje: string
+}
+
+/** Las preguntas guía del día para el journaling. */
+export interface PromptsInput {
+  persona: PersonContext
+  diaSemana: string
+  rutina: RoutineContext
+  anteriores: PastNight[]
+  /** Las que ya usó hace poco: no repetirlas ni parecidas. */
+  usadas: string[]
+  perfil?: InsightsContext
+}
+
+export interface PromptsResult {
+  preguntas: string[]
 }
 
 export interface CookieInput {
@@ -171,8 +190,9 @@ export type AIRequestBody =
   | { task: 'goalIdeas'; input: GoalIdeasInput }
   | { task: 'visionRead'; input: { persona: PersonContext } }
   | { task: 'goalCheck'; input: GoalCheckInput }
+  | { task: 'prompts'; input: PromptsInput }
 
-export const AI_TASKS = ['night', 'nightChat', 'cookie', 'week', 'weekGoals', 'insights', 'plan', 'memory', 'goalIdeas', 'visionRead', 'goalCheck'] as const
+export const AI_TASKS = ['night', 'nightChat', 'cookie', 'week', 'weekGoals', 'insights', 'plan', 'memory', 'goalIdeas', 'visionRead', 'goalCheck', 'prompts'] as const
 
 /** «¿Lo he cumplido?»: un objetivo de la semana y lo que hay de cada día hasta hoy. */
 export interface GoalCheckInput {
@@ -286,6 +306,7 @@ export function parseAIRequest(raw: unknown): AIRequestBody | null {
   if (raw.task === 'goalIdeas' && (!Array.isArray(input.objetivos) || !Array.isArray(input.descartados) || typeof (input.persona as Record<string, unknown>).vida !== 'string')) return null
   if (raw.task === 'visionRead' && typeof (input.persona as Record<string, unknown>).vida !== 'string') return null
   if (raw.task === 'goalCheck' && (typeof input.objetivo !== 'string' || !input.objetivo.trim() || !Array.isArray(input.dias) || input.dias.length === 0 || input.dias.length > 7)) return null
+  if (raw.task === 'prompts' && (!Array.isArray(input.anteriores) || !Array.isArray(input.usadas))) return null
   if (raw.task === 'plan' && (!Array.isArray(input.propuestas) || input.propuestas.length === 0 || input.propuestas.length > 8)) return null
   return raw as unknown as AIRequestBody
 }
@@ -338,6 +359,24 @@ export function cleanNight(raw: unknown): NightResult | null {
   // Si hay que recomendar ayuda, nunca se endurece el tono.
   const ajuste = ayuda ? -1 : raw.ajuste === 1 || raw.ajuste === -1 ? raw.ajuste : 0
   return { mensaje, pregunta: optional(raw.pregunta, 240), frase, animo: mood(raw.animo), ayuda, ajuste }
+}
+
+/** Las preguntas guía: 2 o 3, cortas, que sean preguntas y sin repetirse. */
+export function cleanPrompts(raw: unknown): PromptsResult | null {
+  if (!isObject(raw) || !Array.isArray(raw.preguntas)) return null
+  const seen = new Set<string>()
+  const preguntas: string[] = []
+  for (const p of raw.preguntas) {
+    let q = unquote(text(p, 160)).replace(/^\s*(?:\d+[.)]|[-•])\s*/, '')
+    if (!q) continue
+    if (!q.includes('?')) continue
+    if (!q.startsWith('¿') && /^[A-ZÁÉÍÓÚÑa-záéíóúñ]/.test(q) && q.indexOf('?') === q.length - 1 && !q.includes('¿')) q = `¿${q}`
+    const key = q.toLowerCase()
+    if (q.length < 12 || q.length > 150 || seen.has(key)) continue
+    seen.add(key)
+    preguntas.push(q.charAt(0) === '¿' ? q : q.charAt(0).toUpperCase() + q.slice(1))
+  }
+  return preguntas.length >= 2 ? { preguntas: preguntas.slice(0, 3) } : null
 }
 
 export function cleanMemory(raw: unknown, ids: readonly string[]): MemoryUpdate | null {

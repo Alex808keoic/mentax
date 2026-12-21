@@ -14,6 +14,7 @@ import { formatHours, type ScreenState } from '../plan/screen'
 import { doneToday, studyTitle, studyToday, whenText, type StudyState } from '../plan/study'
 import { profileLines } from '../plan/profile'
 import { isLateNight } from '../plan/night-day'
+import { dayText, localPrompts, usedPrompts } from '../plan/journal'
 import { ideasDue, ideasKey, MAX_VISION, mergeIdeas, normalize, readFits, type GoalIdea, type VisionRead } from '../plan/vision'
 import { applyMemoryUpdate, EMPTY_MEMORY, memoryLines, type MemoryUpdate } from '../plan/memory'
 import { extraFor, linkedTasksOn, withoutCovered, type Links } from '../plan/links'
@@ -134,7 +135,7 @@ async function routineOf(today: DayKey): Promise<RoutineContext> {
 }
 
 function pastOf(n: Night, max = 420): PastNight {
-  return { fecha: n.date, texto: clip(n.text, max), ...(n.reply?.animo ? { animo: n.reply.animo } : {}), ...(n.reply?.frase ? { frase: n.reply.frase } : {}) }
+  return { fecha: n.date, texto: clip(dayText(n), max), ...(n.reply?.animo ? { animo: n.reply.animo } : {}), ...(n.reply?.frase ? { frase: n.reply.frase } : {}) }
 }
 
 async function insightsContext(): Promise<InsightsContext | undefined> {
@@ -155,7 +156,18 @@ export async function askNight(date: DayKey): Promise<NightResult> {
   const previous = (await db.nights.where('date').below(date).reverse().limit(6).toArray()).filter((n) => n.text.trim())
   const result = await callAI<NightResult>({
     task: 'night',
-    input: { persona: await personNow(me), rutina: await routineOf(date), diaSemana: weekdayOf(date), texto: clip(night.text, 6000), minutos: night.minutes, ...(isLateNight(date) ? { tarde: true } : {}), anteriores: previous.map((n) => pastOf(n)), perfil: await insightsContext() },
+    input: {
+      persona: await personNow(me),
+      rutina: await routineOf(date),
+      diaSemana: weekdayOf(date),
+      texto: clip(night.text, 6000),
+      minutos: night.minutes,
+      ...(night.prompt ? { guia: clip(night.prompt, 200) } : {}),
+      ...((night.entries ?? []).length ? { antesHoy: (night.entries ?? []).slice(-3).map((e) => ({ ...(e.prompt ? { guia: clip(e.prompt, 200) } : {}), texto: clip(e.text, 1200), ...(e.reply ? { respuesta: clip([e.reply.mensaje, e.reply.pregunta].filter(Boolean).join(' '), 600) } : {}) })) } : {}),
+      ...(isLateNight(date) ? { tarde: true } : {}),
+      anteriores: previous.map((n) => pastOf(n)),
+      perfil: await insightsContext(),
+    },
   })
   await saveNightReply(date, { mensaje: result.mensaje, pregunta: result.pregunta, frase: result.frase, animo: result.animo, ayuda: result.ayuda, createdAt: Date.now() })
   if (result.ajuste !== 0) await setDirectness(me.directness + result.ajuste)
@@ -176,7 +188,7 @@ export async function askNightChat(date: DayKey, message: string): Promise<ChatR
     input: {
       persona: await personNow(me),
       rutina: await routineOf(date),
-      texto: clip(night.text, 4000),
+      texto: clip(night.prompt ? `(${night.prompt}) ${night.text}` : night.text, 4000),
       respuesta: { mensaje: night.reply.mensaje, pregunta: night.reply.pregunta, frase: night.reply.frase },
       conversacion: history.map((l) => ({ quien: l.role === 'me' ? 'yo' : 'mentax', texto: clip(l.text, 800) })),
       mensaje: clip(clean, 1500),
@@ -195,6 +207,56 @@ export async function retryNightChat(date: DayKey): Promise<ChatResult> {
   if (!night?.reply || !last || last.role !== 'me') throw new AIUnavailableError('bad-request')
   await db.nights.update(date, { chat: night.chat.slice(0, -1) })
   return askNightChat(date, last.text)
+}
+
+// ── Las preguntas guía (journaling) ─────────────────────
+
+const promptsKey = (date: DayKey) => `mentax.prompts.${date}`
+const promptRequests = new Map<DayKey, Promise<string[]>>()
+
+/** Las preguntas guía del día ya guardadas en este dispositivo, o null. */
+export function cachedPrompts(date: DayKey): string[] | null {
+  try {
+    const raw = window.localStorage.getItem(promptsKey(date))
+    const list = raw ? (JSON.parse(raw) as unknown) : null
+    return Array.isArray(list) && list.every((p) => typeof p === 'string') && list.length ? list : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Las preguntas guía del día: hechas por la IA para esta persona si hay conexión; si no, del banco local (y se
+ * vuelve a probar con la IA la próxima vez). Se guardan para que no cambien a lo largo del día.
+ */
+export function ensurePrompts(date: DayKey): Promise<string[]> {
+  const cached = cachedPrompts(date)
+  if (cached) return Promise.resolve(cached)
+  const pending = promptRequests.get(date)
+  if (pending) return pending
+  const run = (async () => {
+    const [me, nightsAll] = await Promise.all([getMe(), db.nights.toArray()])
+    const used = usedPrompts(nightsAll)
+    const fallback = localPrompts(date, me?.areas ?? [], used)
+    if (!me) return fallback
+    try {
+      const previous = nightsAll.filter((n) => n.date < date && n.text.trim()).sort((x, y) => (x.date < y.date ? 1 : -1)).slice(0, 5)
+      const result = await callAI<{ preguntas: string[] }>(
+        { task: 'prompts', input: { persona: await personNow(me), diaSemana: weekdayOf(date), rutina: await routineOf(date), anteriores: previous.map((n) => pastOf(n, 300)), usadas: used.slice(0, 20).map((u) => clip(u, 160)), perfil: await insightsContext() } },
+        20_000,
+      )
+      try {
+        window.localStorage.setItem(promptsKey(date), JSON.stringify(result.preguntas))
+      } catch {
+        // Sin almacenamiento: se volverán a pedir la próxima vez.
+      }
+      return result.preguntas
+    } catch {
+      return fallback
+    }
+  })().finally(() => promptRequests.delete(date))
+  promptRequests.set(date, run)
+  return run
 }
 
 // ── La memoria ──────────────────────────────────────────
@@ -282,7 +344,7 @@ export function ensureCookie(today: DayKey = dayKey()): Promise<void> {
             diaSemana: weekdayOf(today),
             tareasHoy: tasksOn(tasks, today).map((t) => t.title).slice(0, 10),
             objetivos: objectives.map((o) => clip(o.title, 80)).slice(0, 6),
-            ...(lastNight?.text.trim() ? { anoche: { resumen: clip(lastNight.text, 300), ...(lastNight.reply?.animo ? { animo: lastNight.reply.animo } : {}) } } : {}),
+            ...(lastNight?.text.trim() ? { anoche: { resumen: clip(dayText(lastNight), 300), ...(lastNight.reply?.animo ? { animo: lastNight.reply.animo } : {}) } } : {}),
             frasesRecientes: recent.map((c) => c.phrase),
             tema: cookieTheme(today, me.name),
           },

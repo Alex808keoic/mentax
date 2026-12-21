@@ -3,7 +3,7 @@
  * rara (de la nube, de una copia, de otra versión) se arregla si se puede o se descarta, en vez de tumbar una
  * pantalla. Funciones puras: lo que devuelven es seguro para la app; `null` = descartar.
  */
-import type { ChatLine, Completion, Cookie, DayLog, Mood, Night, NightReply, Objective, Task, WeekReview } from '../model'
+import type { ChatLine, Completion, Cookie, DayLog, JournalEntry, Mood, Night, NightReply, Objective, Task, WeekReview } from '../model'
 
 type Rec = Record<string, unknown>
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -25,10 +25,25 @@ function chat(v: unknown): ChatLine[] {
   return v.filter(isRec).filter((l) => typeof l.text === 'string' && (l.role === 'me' || l.role === 'mentax')).map((l) => ({ role: l.role as ChatLine['role'], text: l.text as string, at: num(l.at) }))
 }
 
+const prompt = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null)
+
+function entries(v: unknown): JournalEntry[] {
+  if (!Array.isArray(v)) return []
+  return v
+    .filter(isRec)
+    .filter((e) => typeof e.text === 'string' && e.text.trim())
+    .map((e, i) => {
+      const r = reply(e.reply)
+      return { id: str(e.id, `e${i}`), prompt: prompt(e.prompt), text: e.text as string, minutes: oneOf(e.minutes, [2, 5, 0] as const, 5), ...(r ? { reply: r } : {}), chat: chat(e.chat), createdAt: num(e.createdAt) }
+    })
+}
+
 export function sanitizeNight(v: unknown): Night | null {
   if (!isRec(v) || !isDayKey(v.date)) return null
   const r = reply(v.reply)
-  return { date: v.date, text: str(v.text), minutes: oneOf(v.minutes, [2, 5, 0] as const, 5), ...(r ? { reply: r } : {}), chat: chat(v.chat), createdAt: num(v.createdAt), updatedAt: num(v.updatedAt) }
+  const p = prompt(v.prompt)
+  const list = entries(v.entries)
+  return { date: v.date, text: str(v.text), minutes: oneOf(v.minutes, [2, 5, 0] as const, 5), ...(p ? { prompt: p } : {}), ...(r ? { reply: r } : {}), chat: chat(v.chat), ...(list.length ? { entries: list } : {}), createdAt: num(v.createdAt), updatedAt: num(v.updatedAt) }
 }
 
 export function sanitizeTask(v: unknown): Task | null {

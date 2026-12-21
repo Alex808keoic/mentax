@@ -1,7 +1,7 @@
 /**
  * Instrucciones y esquemas JSON de cada tarea de IA del nuevo Mentax. Solo se usan en el servidor.
  */
-import type { CookieInput, GoalCheckInput, GoalIdeasInput, InsightsInput, MemoryInput, PlanInput, NightChatInput, NightInput, PastNight, PersonContext, RoutineContext, WeekGoalsInput, WeekInput, WeekStatsContext } from './contract'
+import type { PromptsInput, CookieInput, GoalCheckInput, GoalIdeasInput, InsightsInput, MemoryInput, PlanInput, NightChatInput, NightInput, PastNight, PersonContext, RoutineContext, WeekGoalsInput, WeekInput, WeekStatsContext } from './contract'
 
 export interface PromptSpec {
   system: string
@@ -113,9 +113,9 @@ export function nightPrompt(input: NightInput): PromptSpec {
 
 ${voice(input.persona)}
 
-Tu tarea: es de noche y la persona te cuenta libremente cómo le ha ido el día. Le contestas como lo haría alguien que la conoce: usando también lo de días anteriores, su rutina de hoy y sus objetivos cuando venga a cuento (no siempre). Devuelve:
-- "mensaje": tu respuesta. ${TIME_HINT[input.minutos] ?? TIME_HINT[5]} Puedes separar ideas en dos párrafos con una línea en blanco. Si ves un patrón que se repite, explícalo con naturalidad. Si hace falta, un consejo concreto y pequeño.
-- "pregunta": si de verdad te falta algo para entenderla o para ayudarla (una pregunta corta, abierta y concreta). Pregunta también, con suavidad, cuando cuente algo de cómo la tratan otras personas, un conflicto o algo que le preocupa y no explica. Si no hace falta, cadena vacía y das tu opinión sin preguntar.
+Tu tarea: la persona escribe en su journal (no un diario de lo que ha hecho, sino un espacio para pensar sobre sí: lo que siente, por qué, lo que le ronda, lo que aprende). A veces parte de una pregunta guía; a veces escribe libre. Le contestas como alguien que la conoce y la ayuda a entenderse: no resumas ni comentes su día como un parte; fíjate en lo que hay debajo (qué siente, qué valora, qué se está diciendo, qué se repite) y devuélveselo para que lo vea más claro. Usa lo de días anteriores, su rutina y sus objetivos solo cuando venga a cuento. Devuelve:
+- "mensaje": tu respuesta. ${TIME_HINT[input.minutos] ?? TIME_HINT[5]} Puedes separar ideas en dos párrafos con una línea en blanco. Si ves un patrón que se repite, explícalo con naturalidad. Si hace falta, un consejo concreto y pequeño. Si partió de una pregunta guía, responde a lo que ha contestado, no a la pregunta en sí.
+- "pregunta": casi siempre una pregunta para que siga explorando y se conozca mejor: corta, abierta, concreta y sobre algo que ha escrito (el porqué de lo que siente, lo que hay detrás de una frase suya, lo que haría distinto, qué dice eso de ella). Que haga pensar, no que pida datos, y nada genérico («¿cómo te sientes?»). Pregunta también, con suavidad, cuando cuente algo de cómo la tratan otras personas, un conflicto o algo que le preocupa y no explica. Cadena vacía solo si lo que ha escrito ya está cerrado y otra pregunta sobraría.
 - Si es menor y cuenta problemas con otras personas (que no le respetan, que se meten con ella…), además de preguntar, recuérdale de forma natural que puede hablarlo con un adulto de confianza.
 - En la reflexión no recites su racha ni porcentajes: si un dato ayuda, cuéntalo con palabras y sin cifras.
 - ${PHRASE_RULES} No repitas frases de noches anteriores.
@@ -131,10 +131,10 @@ ${person(input.persona)}
 
 ${routine(input.rutina)}
 ${input.perfil ? `\nLo que ya sabes de cómo es:\n- Virtudes: ${input.perfil.virtudes.join('; ') || '—'}\n- A mejorar: ${input.perfil.mejorar.join('; ') || '—'}\n- Patrones: ${input.perfil.patrones.join('; ') || '—'}\n` : ''}
-Noches anteriores (de más nueva a más antigua):
+Días anteriores (de más nuevo a más antiguo):
 ${nights(input.anteriores)}
-
-Lo que escribe esta noche:
+${input.antesHoy?.length ? `\nLo que ya escribió antes hoy (no lo vuelvas a comentar; úsalo solo si conecta con lo nuevo):\n${input.antesHoy.map((e) => `- ${e.guia ? `(Pregunta guía: ${safe(e.guia)}) ` : ''}${safe(e.texto).replace(/\s+/g, ' ')}${e.respuesta ? `\n  Le contestaste: ${e.respuesta}` : ''}`).join('\n')}\n` : ''}
+${input.guia ? `Pregunta guía de la que parte: ${safe(input.guia)}\n\n` : ''}Lo que escribe ahora:
 ${safe(input.texto)}
 </datos>`,
     schema: {
@@ -166,7 +166,7 @@ export function nightChatPrompt(input: NightChatInput): PromptSpec {
 
 ${voice(input.persona)}
 
-Tu tarea: sigues hablando con la persona después de contestar a su reflexión de esta noche. Responde a su último mensaje como en una conversación: corto (1–4 frases), natural, sin repetir lo que ya le dijiste. Si le hiciste una pregunta y te contesta, úsalo para ayudarle a verlo más claro. No hace falta terminar con otra pregunta.
+Tu tarea: sigues hablando con la persona después de contestar a su reflexión de esta noche. Es su journal: la idea es que se conozca mejor. Responde a su último mensaje como en una conversación: corto (1–4 frases), natural, sin repetir lo que ya le dijiste. Si le hiciste una pregunta y te contesta, úsalo para ayudarle a verlo más claro. Si ayuda a ir un poco más al fondo, acaba con una pregunta corta que le haga pensar sobre sí (no en todos los mensajes, y no si ya lo ha visto claro o quiere cerrar).
 - "mensaje": tu respuesta.
 - ${serious(input.persona.edad)}
 Lo que sabes de su rutina, por si viene a cuento:
@@ -184,6 +184,43 @@ Responde solo con JSON.`,
     },
     maxOutputTokens: 500,
     temperature: 0.7,
+  }
+}
+
+export function journalPromptsPrompt(input: PromptsInput): PromptSpec {
+  return {
+    system: `${PERSONA}
+
+${voice(input.persona)}
+
+Tu tarea: proponer las preguntas guía de hoy para su journal. Son para pensar sobre sí (emociones, por qué hace lo que hace, lo que valora, lo que se repite, lo que aprende, lo que quiere), no para contar qué ha hecho hoy.
+Devuelve "preguntas": exactamente 3, distintas entre sí:
+- Una conectada con algo concreto que ha escrito estos días o con lo que quiere mejorar (sin citarle literalmente ni recordar datos íntimos de forma brusca).
+- Una sobre cómo se siente o qué le ronda.
+- Una que le ayude a verse con perspectiva o en positivo (aprendizaje, algo que hizo bien, lo que agradece), sin ser un tópico.
+Cómo tienen que ser: una sola pregunta cada una, corta (máximo 16 palabras), abierta, con palabras de todos los días, que se pueda contestar escribiendo y que no se conteste con sí o no. Sin marcar género. Nada parecido a las que ya usó. Si estos días lo está pasando mal, preguntas suaves, nada exigente.
+Responde solo con JSON.`,
+    user: `Hoy es ${input.diaSemana}.
+
+<datos>
+${person(input.persona)}
+
+${routine(input.rutina)}
+${input.perfil ? `\nLo que ya sabes de cómo es:\n- Virtudes: ${input.perfil.virtudes.join('; ') || '—'}\n- A mejorar: ${input.perfil.mejorar.join('; ') || '—'}\n- Patrones: ${input.perfil.patrones.join('; ') || '—'}\n` : ''}
+Sus últimos días (de más nuevo a más antiguo):
+${nights(input.anteriores)}
+
+Preguntas que ya usó (no repetir):
+${input.usadas.length ? input.usadas.map((u) => `- ${safe(u)}`).join('\n') : '- (ninguna)'}
+</datos>`,
+    schema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['preguntas'],
+      properties: { preguntas: { type: 'array', items: { type: 'string' }, minItems: 3, maxItems: 3 } },
+    },
+    maxOutputTokens: 300,
+    temperature: 0.85,
   }
 }
 
