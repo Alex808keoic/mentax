@@ -14,8 +14,9 @@ import { formatHours, type ScreenState } from '../plan/screen'
 import { doneToday, studyTitle, studyToday, whenText, type StudyState } from '../plan/study'
 import { profileLines } from '../plan/profile'
 import { isLateNight } from '../plan/night-day'
-import { dayText, localPrompts, usedPrompts } from '../plan/journal'
+import { DAY_PROMPT, LATE_DAY_PROMPT, dayEntries, dayText, localPrompts, usedPrompts } from '../plan/journal'
 import { ideasDue, ideasKey, MAX_VISION, mergeIdeas, normalize, readFits, type GoalIdea, type VisionRead } from '../plan/vision'
+import { relatedPart, relatedTo, whenTold } from '../plan/recall'
 import { applyMemoryUpdate, EMPTY_MEMORY, memoryLines, type MemoryUpdate } from '../plan/memory'
 import { extraFor, linkedTasksOn, withoutCovered, type Links } from '../plan/links'
 import { addNightChat, applyPlanTitles, db, saveWeekGoalCheck, getGoalIdeas, getMe, getVisionRead, saveGoalIdeas, saveVisionRead, getMemory, saveMemory, saveCookie, saveInsights, saveNightReply, setDirectness } from '../store/db'
@@ -84,9 +85,9 @@ export function personOf(me: Me): PersonContext {
 }
 
 /** La persona con lo que Mentax recuerda de ella, cómo escribe y lo que vio en la vida que quiere. */
-async function personNow(me: Me): Promise<PersonContext> {
+async function personNow(me: Me, date: DayKey = dayKey()): Promise<PersonContext> {
   const [memory, read] = await Promise.all([getMemory(), getVisionRead()])
-  const memoria = memoryLines(memory)
+  const memoria = memoryLines(memory, date)
   const lectura = readFits(read, me.vision) ? { texto: read.text, valores: read.values, nota: read.note } : undefined
   return { ...personOf(me), ...(memoria.length ? { memoria } : {}), ...(memory?.style ? { estilo: memory.style } : {}), ...(lectura ? { lectura } : {}) }
 }
@@ -147,26 +148,59 @@ async function insightsContext(): Promise<InsightsContext | undefined> {
 
 const weekdayOf = (date: DayKey) => DAY_NAME[(new Date(`${date}T12:00:00`).getDay() + 6) % 7]
 
+/**
+ * Lo que la IA recibe para contestar a una reflexión: de lo que sabe de la persona, solo lo que tiene que ver con
+ * lo que escribe ahora. Las noches se buscan en todo el historial, no solo en las últimas.
+ */
+async function recallFor(me: Me, date: DayKey, now: string) {
+  const [persona, rutina, perfil, before] = await Promise.all([personNow(me, date), routineOf(date), insightsContext(), db.nights.where('date').below(date).reverse().toArray()])
+  const past = before.filter((n) => n.text.trim())
+  const serious = past.find((n) => n.date >= addDays(date, -14) && (n.reply?.ayuda || n.entries?.some((e) => e.reply?.ayuda)))
+  // Sin las preguntas guía: sus palabras no las escribió la persona.
+  const written = (n: Night) => dayEntries(n).map((e) => e.text).join('\n')
+  const same = (list: readonly string[]) => relatedTo(now, list, (t) => t)
+  const { sobre, memoria, ...core } = persona
+  const about = same(sobre ?? [])
+  const remembered = same(memoria ?? []).slice(0, 8)
+  return {
+    persona: { ...core, areas: same(core.areas), ...(about.length ? { sobre: about } : {}), ...(remembered.length ? { memoria: remembered } : {}) } satisfies PersonContext,
+    rutina: {
+      ...rutina,
+      hoy: relatedTo(now, rutina.hoy, (t) => t.tarea),
+      objetivos: relatedTo(now, rutina.objetivos, (o) => o.titulo),
+      semanaObjetivos: relatedTo(now, rutina.semanaObjetivos, (g) => g.texto),
+      ...(rutina.movil && !same(['móvil']).length ? { movil: undefined } : {}),
+    } satisfies RoutineContext,
+    perfil: perfil && { virtudes: same(perfil.virtudes), mejorar: same(perfil.mejorar), patrones: same(perfil.patrones) },
+    anteriores: relatedTo(now, past, written, 4).map((n): PastNight => ({
+      fecha: n.date,
+      cuando: whenTold(n.date, date),
+      texto: clip(relatedPart(now, written(n)), 600),
+      ...(n.reply?.animo ? { animo: n.reply.animo } : {}),
+    })),
+    frasesAntes: past.map((n) => n.reply?.frase).filter((f): f is string => !!f).slice(0, 6),
+    ...(serious ? { delicado: whenTold(serious.date, date) } : {}),
+  }
+}
+
 // ── La noche ────────────────────────────────────────────
 
 /** Pide a Mentax que conteste a la reflexión de una noche y la guarda. Ajusta lo directa que es si hace falta. */
 export async function askNight(date: DayKey): Promise<NightResult> {
   const [me, night] = await Promise.all([requireMe(), db.nights.get(date)])
   if (!night?.text.trim()) throw new AIUnavailableError('bad-request', 'Escribe algo primero.')
-  const previous = (await db.nights.where('date').below(date).reverse().limit(6).toArray()).filter((n) => n.text.trim())
+  const guide = night.prompt && night.prompt !== DAY_PROMPT && night.prompt !== LATE_DAY_PROMPT ? night.prompt : ''
+  const recall = await recallFor(me, date, `${guide} ${night.text}`)
   const result = await callAI<NightResult>({
     task: 'night',
     input: {
-      persona: await personNow(me),
-      rutina: await routineOf(date),
+      ...recall,
       diaSemana: weekdayOf(date),
       texto: clip(night.text, 6000),
       minutos: night.minutes,
       ...(night.prompt ? { guia: clip(night.prompt, 200) } : {}),
       ...((night.entries ?? []).length ? { antesHoy: (night.entries ?? []).slice(-3).map((e) => ({ ...(e.prompt ? { guia: clip(e.prompt, 200) } : {}), texto: clip(e.text, 1200), ...(e.reply ? { respuesta: clip([e.reply.mensaje, e.reply.pregunta].filter(Boolean).join(' '), 600) } : {}) })) } : {}),
       ...(isLateNight(date) ? { tarde: true } : {}),
-      anteriores: previous.map((n) => pastOf(n)),
-      perfil: await insightsContext(),
     },
   })
   await saveNightReply(date, { mensaje: result.mensaje, pregunta: result.pregunta, frase: result.frase, animo: result.animo, ayuda: result.ayuda, createdAt: Date.now() })
@@ -183,11 +217,16 @@ export async function askNightChat(date: DayKey, message: string): Promise<ChatR
   const [me, night] = await Promise.all([requireMe(), db.nights.get(date)])
   if (!night?.reply) throw new AIUnavailableError('bad-request')
   const history = night.chat.slice(0, -1).slice(-12)
+  // Solo cuenta lo que ha escrito la persona, no lo que le dijo Mentax: así un tema colado no se alimenta solo.
+  const mine = [night.text, ...history.filter((l) => l.role === 'me').map((l) => l.text), clean].join(' ')
+  const { persona, rutina, anteriores, delicado } = await recallFor(me, date, mine)
   const result = await callAI<ChatResult>({
     task: 'nightChat',
     input: {
-      persona: await personNow(me),
-      rutina: await routineOf(date),
+      persona,
+      rutina,
+      anteriores,
+      ...(delicado ? { delicado } : {}),
       texto: clip(night.prompt ? `(${night.prompt}) ${night.text}` : night.text, 4000),
       respuesta: { mensaje: night.reply.mensaje, pregunta: night.reply.pregunta, frase: night.reply.frase },
       conversacion: history.map((l) => ({ quien: l.role === 'me' ? 'yo' : 'mentax', texto: clip(l.text, 800) })),

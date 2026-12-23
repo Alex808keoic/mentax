@@ -52,6 +52,8 @@ export interface RoutineContext {
 /** Una noche anterior, recortada. */
 export interface PastNight {
   fecha: DayKey
+  /** Cuándo fue, visto desde el día que se contesta («hace 5 días»). */
+  cuando?: string
   texto: string
   animo?: Mood
   /** La frase que le dejó Mentax esa noche (para no repetirse). */
@@ -77,7 +79,12 @@ export interface NightInput {
   antesHoy?: { guia?: string; texto: string; respuesta?: string }[]
   /** La escribe al día siguiente (la de ayer, a destiempo). */
   tarde?: boolean
+  /** Solo las noches que hablan de lo mismo que escribe ahora (lib/plan/recall.ts), de cualquier fecha. */
   anteriores: PastNight[]
+  /** Las últimas frases que le dejó Mentax, para no repetirlas. */
+  frasesAntes?: string[]
+  /** Cuándo contó algo serio, si fue hace poco («hace 3 días»): para el tono y la seguridad, no para sacarlo. */
+  delicado?: string
   perfil?: InsightsContext
 }
 
@@ -88,6 +95,9 @@ export interface NightChatInput {
   respuesta: { mensaje: string; pregunta: string | null; frase: string }
   conversacion: { quien: 'yo' | 'mentax'; texto: string }[]
   mensaje: string
+  /** Noches que hablan de lo mismo (lib/plan/recall.ts). */
+  anteriores?: PastNight[]
+  delicado?: string
 }
 
 /** Las preguntas guía del día para el journaling. */

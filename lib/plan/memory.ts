@@ -6,6 +6,7 @@
  * Funciones puras. Se guarda en ajustes como `memory` (en este móvil y en tu copia en la nube; nunca en AXIS).
  */
 import type { DayKey } from '../model'
+import { whenTold } from './recall'
 
 export const MEMORY_KINDS = ['persona', 'fecha', 'preocupacion', 'gusto', 'dato'] as const
 export type MemoryKind = (typeof MEMORY_KINDS)[number]
@@ -74,9 +75,9 @@ export function applyMemoryUpdate(memory: Memory, update: MemoryUpdate, date: Da
   return { items, ...(style ? { style } : {}), updatedAt: now }
 }
 
-/** La memoria en frases para la IA: «[persona] Su hermano se llama Pablo». */
-export function memoryLines(memory: Memory | null | undefined): string[] {
-  return (memory?.items ?? []).map((i) => `[${i.kind}] ${i.text}`)
+/** La memoria en frases para la IA: «[persona] Su hermano se llama Pablo»; con `today`, también cuándo lo contó. */
+export function memoryLines(memory: Memory | null | undefined, today?: DayKey): string[] {
+  return (memory?.items ?? []).map((i) => `[${i.kind}] ${i.text}${today ? ` (lo contó ${whenTold(i.since, today)})` : ''}`)
 }
 
 /** Quita una cosa (desde «Tú»). */

@@ -1,7 +1,7 @@
 /**
  * Instrucciones y esquemas JSON de cada tarea de IA del nuevo Mentax. Solo se usan en el servidor.
  */
-import type { PromptsInput, CookieInput, GoalCheckInput, GoalIdeasInput, InsightsInput, MemoryInput, PlanInput, NightChatInput, NightInput, PastNight, PersonContext, RoutineContext, WeekGoalsInput, WeekInput, WeekStatsContext } from './contract'
+import type { PromptsInput, CookieInput, GoalCheckInput, GoalIdeasInput, InsightsContext, InsightsInput, MemoryInput, PlanInput, NightChatInput, NightInput, PastNight, PersonContext, RoutineContext, WeekGoalsInput, WeekInput, WeekStatsContext } from './contract'
 
 export interface PromptSpec {
   system: string
@@ -96,13 +96,48 @@ function routine(r: RoutineContext): string {
 }
 
 function nights(list: PastNight[]): string {
-  if (!list.length) return '(ninguna todavía)'
-  return list.map((n) => `[${n.fecha}${n.animo ? ` · ánimo ${n.animo}/5` : ''}] ${safe(n.texto).replace(/\s+/g, ' ')}${n.frase ? `\n  (Le dejaste la frase: «${n.frase}»)` : ''}`).join('\n')
+  if (!list.length) return '(ninguno)'
+  return list.map((n) => `[${n.fecha}${n.cuando ? `, ${n.cuando}` : ''}${n.animo ? ` · ánimo ${n.animo}/5` : ''}] ${safe(n.texto).replace(/\s+/g, ' ')}${n.frase ? `\n  (Le dejaste la frase: «${n.frase}»)` : ''}`).join('\n')
 }
 
 function stats(d: WeekStatsContext): string {
   const days = d.dias.map((x) => `${x.dia} ${x.pct === null ? '—' : `${x.pct}%`}`).join(', ')
   return `Rutina de la semana: ${d.rutina === null ? 'sin datos' : `${d.rutina}%`}. Por días: ${days}. Racha: ${d.racha} días. Objetivos de la semana: ${d.objetivosHechos} de ${d.objetivosTotal}.${d.masCumplido ? ` Lo que más cumplió: ${d.masCumplido}.` : ''}${d.masCostado ? ` Lo que más le costó: ${d.masCostado}.` : ''}`
+}
+
+/**
+ * Hoy y lo de antes no se mezclan (caso real 2026-12-23: contestó sobre unos amigos de los que ese día no había
+ * dicho nada). El cliente ya manda solo los recuerdos relacionados (lib/plan/recall.ts); esto dice cómo usarlos.
+ */
+const TODAY_RULES = `HOY Y LO DE ANTES (lo más importante):
+- Contestas a lo que escribe AHORA. Todo tu mensaje, la pregunta y la frase salen de ahí: sus temas, sus personas y sus detalles, también los que menciona de pasada.
+- No saques un tema, un problema, una persona ni un objetivo que no esté en lo que escribe ahora. Que esté en su ficha o en tus recuerdos no es motivo para sacarlo: si hoy no habla de ello, no existe para esta respuesta.
+- Los recuerdos son de otros días. Usa como mucho uno, solo si trata de lo mismo que cuenta ahora y aporta algo, y di siempre que es de antes («hace unos días me contaste que…»). Nunca con «sigues…», «veo que…» ni «por lo que cuentas…», que suenan a que lo ha dicho hoy.
+- Si ningún recuerdo encaja de verdad, no menciones ninguno: es lo normal.
+- No añadas detalles que no ha dado (a qué hora fue, cómo se sintió, qué pasó con alguien): si te falta algo, pregúntalo.`
+
+/**
+ * La ficha para la noche y el chat. Llega ya filtrada (solo lo que toca lo de hoy), así que lo que falta no se
+ * nombra: «no tiene objetivos» sería falso.
+ */
+function sheet(p: PersonContext, r: RoutineContext, perfil?: InsightsContext, delicado?: string): string {
+  const list = (title: string, items: readonly string[] | undefined) => (items?.length ? `${title}\n${items.map((i) => `- ${safe(i)}`).join('\n')}` : '')
+  return [
+    `Persona: ${p.nombre || 'sin nombre'}, ${p.edad} años. Se levanta a las ${p.levanta} y se acuesta a las ${p.acuesta}.${p.areas.length ? ` Quiere mejorar: ${p.areas.join(', ')}.` : ''}`,
+    p.estilo ? `Cómo escribe: ${safe(p.estilo)} (háblale de forma que le resulte cercana, sin imitarle ni exagerar).` : '',
+    p.vida ? `La vida que quiere tener en el futuro (solo orienta tu consejo; no la saques si hoy no habla de ello): «${safe(p.vida)}»` : '',
+    p.lectura?.nota ? `Cómo acompañarle: ${safe(p.lectura.nota)}` : '',
+    delicado ? `CUIDADO: ${delicado} contó algo serio. Háblale con más suavidad y atiende a cualquier señal de que sigue mal; no lo saques tú si hoy no hay ninguna.` : '',
+    list('Lo que contó de sí al empezar:', p.sobre),
+    list('Lo que recuerdas de lo que ha contado otras veces:', p.memoria),
+    list('De su plan de hoy:', r.hoy.map((t) => `${t.hecha ? '[hecha]' : '[sin hacer]'} ${t.tarea}`)),
+    list('De sus objetivos:', r.objetivos.map((o) => `${o.titulo} (${o.plazo}${o.avance ? `; ${o.avance}` : ''})`)),
+    list('De sus objetivos de esta semana:', r.semanaObjetivos.map((g) => `${g.hecho ? '[hecho]' : '[pendiente]'} ${g.texto}`)),
+    r.movil?.dias.length ? `Tiempo de móvil (límite ${r.movil.limite}, su meta ${r.movil.meta}): ${r.movil.dias.map((d) => `${d.dia} ${d.horas}`).join(' · ')}` : '',
+    list('Sus virtudes:', perfil?.virtudes),
+    list('Lo que puede mejorar:', perfil?.mejorar),
+    list('Patrones que has visto:', perfil?.patrones),
+  ].filter(Boolean).join('\n')
 }
 
 const TIME_HINT: Record<number, string> = { 2: 'Ha elegido 2 minutos: responde corto (2–4 frases).', 5: 'Ha elegido 5 minutos: respuesta media (4–7 frases).', 0: 'Va sin prisa: puedes extenderte algo más si lo que cuenta lo merece (hasta 9 frases), sin enrollarte.' }
@@ -113,7 +148,9 @@ export function nightPrompt(input: NightInput): PromptSpec {
 
 ${voice(input.persona)}
 
-Tu tarea: la persona escribe en su journal (no un diario de lo que ha hecho, sino un espacio para pensar sobre sí: lo que siente, por qué, lo que le ronda, lo que aprende). A veces parte de una pregunta guía; a veces escribe libre. Le contestas como alguien que la conoce y la ayuda a entenderse: no resumas ni comentes su día como un parte; fíjate en lo que hay debajo (qué siente, qué valora, qué se está diciendo, qué se repite) y devuélveselo para que lo vea más claro. Usa lo de días anteriores, su rutina y sus objetivos solo cuando venga a cuento. Devuelve:
+Tu tarea: la persona escribe en su journal (no un diario de lo que ha hecho, sino un espacio para pensar sobre sí: lo que siente, por qué, lo que le ronda, lo que aprende). A veces parte de una pregunta guía; a veces escribe libre. Le contestas como alguien que la conoce y la ayuda a entenderse: no resumas ni comentes su día como un parte; fíjate en lo que hay debajo (qué siente, qué valora, qué se está diciendo, qué se repite) y devuélveselo para que lo vea más claro. Devuelve, en este orden:
+- "temasDeHoy": de 1 a 4 temas que aparecen en lo que escribe AHORA, con sus palabras. El resto de la respuesta trata solo de ellos.
+- "recuerdo": el único recuerdo de otro día que vas a usar y con qué tema de hoy conecta, o cadena vacía si ninguno encaja.
 - "mensaje": tu respuesta. ${TIME_HINT[input.minutos] ?? TIME_HINT[5]} Puedes separar ideas en dos párrafos con una línea en blanco. Si ves un patrón que se repite, explícalo con naturalidad. Si hace falta, un consejo concreto y pequeño. Si partió de una pregunta guía, responde a lo que ha contestado, no a la pregunta en sí. Si te cuenta qué le ha pasado hoy, contéstale a eso de verdad (lo que le ha pasado importa: alégrate, consuela o dale perspectiva) y ayúdale a sacarle algo sobre sí.
 - "pregunta": casi siempre una pregunta para que siga explorando y se conozca mejor: corta, abierta, concreta y sobre algo que ha escrito (el porqué de lo que siente, lo que hay detrás de una frase suya, lo que haría distinto, qué dice eso de ella). Que haga pensar, no que pida datos, y nada genérico («¿cómo te sientes?»). Pregunta también, con suavidad, cuando cuente algo de cómo la tratan otras personas, un conflicto o algo que le preocupa y no explica. Cadena vacía solo si lo que ha escrito ya está cerrado y otra pregunta sobraría.
 - Si es menor y cuenta problemas con otras personas (que no le respetan, que se meten con ella…), además de preguntar, recuérdale de forma natural que puede hablarlo con un adulto de confianza.
@@ -122,26 +159,30 @@ Tu tarea: la persona escribe en su journal (no un diario de lo que ha hecho, sin
 - "animo": de 1 (muy mal) a 5 (muy bien), cómo parece que le ha ido el día según lo que escribe.
 - "ajuste": cómo de directo deberías ser a partir de ahora: -1 si notas que necesita más suavidad (está mal, se viene abajo, le pesa), 1 si notas que se pone excusas y le vendría bien que le hablaras más claro, 0 si está bien así. Casi siempre 0.
 - ${serious(input.persona.edad)}
+${TODAY_RULES}
 ${CRISIS_RULES}
 Responde solo con JSON.`,
     user: `${input.tarde ? `Lo escribe al día siguiente: habla del ${input.diaSemana} (ayer). Contéstale sobre ese día, en pasado, sin reprocharle que lo escriba tarde.` : `Hoy es ${input.diaSemana}.`}
 
 <datos>
-${person(input.persona)}
+FICHA (para conocer a la persona; NO lo ha dicho hoy)
+${sheet(input.persona, input.rutina, input.perfil, input.delicado)}
 
-${routine(input.rutina)}
-${input.perfil ? `\nLo que ya sabes de cómo es:\n- Virtudes: ${input.perfil.virtudes.join('; ') || '—'}\n- A mejorar: ${input.perfil.mejorar.join('; ') || '—'}\n- Patrones: ${input.perfil.patrones.join('; ') || '—'}\n` : ''}
-Días anteriores (de más nuevo a más antiguo):
+RECUERDOS DE OTROS DÍAS (NO son de hoy)
 ${nights(input.anteriores)}
-${input.antesHoy?.length ? `\nLo que ya escribió antes hoy (no lo vuelvas a comentar; úsalo solo si conecta con lo nuevo):\n${input.antesHoy.map((e) => `- ${e.guia ? `(Pregunta guía: ${safe(e.guia)}) ` : ''}${safe(e.texto).replace(/\s+/g, ' ')}${e.respuesta ? `\n  Le contestaste: ${e.respuesta}` : ''}`).join('\n')}\n` : ''}
-${input.guia ? `Pregunta guía de la que parte: ${safe(input.guia)}\n\n` : ''}Lo que escribe ahora:
-${safe(input.texto)}
+${input.frasesAntes?.length ? `\nFrases que ya le dejaste (no repetir ni comentar): ${input.frasesAntes.map((f) => `«${safe(f)}»`).join(' ')}\n` : ''}${input.antesHoy?.length ? `\nLo que ya escribió antes hoy (no lo vuelvas a comentar; úsalo solo si conecta con lo nuevo):\n${input.antesHoy.map((e) => `- ${e.guia ? `(Pregunta guía: ${safe(e.guia)}) ` : ''}${safe(e.texto).replace(/\s+/g, ' ')}${e.respuesta ? `\n  Le contestaste: ${e.respuesta}` : ''}`).join('\n')}\n` : ''}
+
+LO QUE ESCRIBE AHORA (contesta a esto)
+${input.guia ? `Pregunta guía de la que parte: ${safe(input.guia)}\n` : ''}${safe(input.texto)}
 </datos>`,
     schema: {
       type: 'object',
       additionalProperties: false,
-      required: ['mensaje', 'pregunta', 'frase', 'animo', 'ajuste', 'ayudaProfesional'],
+      required: ['temasDeHoy', 'recuerdo', 'mensaje', 'pregunta', 'frase', 'animo', 'ajuste', 'ayudaProfesional'],
       properties: {
+        // Van primero para que el modelo se fije en lo de hoy antes de escribir; la app no los usa.
+        temasDeHoy: { type: 'array', items: { type: 'string' } },
+        recuerdo: { type: 'string' },
         mensaje: { type: 'string' },
         pregunta: { type: 'string' },
         frase: { type: 'string' },
@@ -150,8 +191,8 @@ ${safe(input.texto)}
         ayudaProfesional: { type: 'string' },
       },
     },
-    maxOutputTokens: 900,
-    temperature: 0.75,
+    maxOutputTokens: 1100,
+    temperature: 0.6,
   }
 }
 
@@ -169,9 +210,15 @@ ${voice(input.persona)}
 Tu tarea: sigues hablando con la persona después de contestar a su reflexión de esta noche. Es su journal: la idea es que se conozca mejor. Responde a su último mensaje como en una conversación: corto (1–4 frases), natural, sin repetir lo que ya le dijiste. Si le hiciste una pregunta y te contesta, úsalo para ayudarle a verlo más claro. Si ayuda a ir un poco más al fondo, acaba con una pregunta corta que le haga pensar sobre sí (no en todos los mensajes, y no si ya lo ha visto claro o quiere cerrar).
 - "mensaje": tu respuesta.
 - ${serious(input.persona.edad)}
-Lo que sabes de su rutina, por si viene a cuento:
-${person(input.persona)}
-${routine(input.rutina)}
+${TODAY_RULES}
+Aquí «lo que escribe ahora» es su reflexión y esta conversación. Si te pregunta por algo de otros días, contéstale con tus recuerdos; si no lo encuentras, dilo, no te lo inventes.
+<datos>
+FICHA (NO lo ha dicho hoy)
+${sheet(input.persona, input.rutina, undefined, input.delicado)}
+
+RECUERDOS DE OTROS DÍAS (NO son de hoy)
+${nights(input.anteriores ?? [])}
+</datos>
 ${CRISIS_RULES}
 Responde solo con JSON.`,
     history,
