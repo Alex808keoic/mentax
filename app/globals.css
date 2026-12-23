@@ -47,6 +47,15 @@
   --shadow-card: 0 1px 2px rgb(16 32 36 / .04), 0 6px 18px rgb(16 32 36 / .05);
   --shadow-action: 0 8px 18px -6px rgb(10 127 139 / .45);
   --ease-out: cubic-bezier(.2, .8, .2, 1);
+  /* Barra lateral del ordenador (desk.css): sigue al tema claro u oscuro. */
+  --desk-bg: var(--surface);
+  --desk-line: var(--hair);
+  --desk-ink: var(--ink);
+  --desk-muted: var(--text-2);
+  --desk-hover: var(--fill);
+  --desk-accent: var(--brand-strong);
+  --desk-on-accent: var(--brand-ink);
+  --desk-accent-soft: var(--brand-soft);
   --sheet-ease: cubic-bezier(.2, .9, .3, 1);
   --spring: cubic-bezier(.3, 1.4, .5, 1);
 }
@@ -948,27 +957,29 @@ html[data-nav='left']::view-transition-new(mentax-screen) { animation-name: tab-
 
 /* ════════════════════════════════════════════════════════════
    Modo ordenador (1024 px o más), como Axthletics, Finax y AXIS:
-   sin marco de móvil, contenido a lo ancho (hasta 1120 px) y el
-   dock flotando abajo. En el móvil y la tableta no cambia nada.
+   sin marco de móvil, las pestañas en una barra lateral (desk.css)
+   y el contenido a lo ancho (hasta 1200 px). En el móvil y la tableta no cambia nada.
    ════════════════════════════════════════════════════════════ */
 /* Agrupan bloques para las columnas del ordenador; en el móvil es como si no estuvieran. */
 .desk-group { display: contents; }
 
 @media (min-width: 1024px) {
   /* Armazón: desplaza la página entera (rueda y teclado funcionan en cualquier punto). */
-  html { scrollbar-width: none; }
+  html { scrollbar-width: thin; scrollbar-gutter: stable; }
   html:has(.layer) { overflow: hidden; }
   html, body, html[data-theme], html[data-theme] body, html:not([data-theme='light']), html:not([data-theme='light']) body { background: var(--page); }
-  .app-shell { display: block; height: auto; min-height: 100dvh; padding: 0; }
+  .app-shell { display: block; height: auto; min-height: 100dvh; padding-block: 0; }
   .phone-frame { width: 100%; height: auto; min-height: 100dvh; aspect-ratio: auto; border: 0; border-radius: 0; box-shadow: none; overflow: visible; }
-  .screen { min-height: 100dvh; overflow: visible; gap: 28px; padding: 32px max(40px, calc(50% - 560px)) 136px; }
-  /* Las ventanas que abre una pantalla van por encima del dock. */
+  .screen { min-height: 100dvh; overflow: visible; gap: 28px; padding: 40px max(36px, calc(50% - 600px)) 64px; }
+  /* Las ventanas que abre una pantalla van por encima de la barra lateral. */
   .screen:has(.sheet-backdrop) { position: relative; z-index: 7; }
 
   /* Texto, un punto más grande que en el móvil. */
-  .app-header { min-height: 42px; margin-bottom: 0; }
-  .wordmark img { width: 30px; height: 30px; }
-  .wordmark span { font-size: 21px; }
+  /* El logo y tu perfil están en la barra lateral; de la cabecera solo queda el engranaje de «Tú». */
+  .app-header { display: none; }
+  .screen.me > .app-header { display: flex; justify-content: flex-end; min-height: 42px; margin-bottom: -70px; pointer-events: none; position: relative; z-index: 1; }
+  .screen.me > .app-header .round-btn { pointer-events: auto; }
+  .screen.me > .app-header .wordmark { display: none; }
   .round-btn { width: 42px; height: 42px; font-size: 15px; }
   .title-block h1, .page-title, .me-hero h1 { font-size: 34px; }
   .title-block .kicker { font-size: 12px; }
@@ -991,9 +1002,9 @@ html[data-nav='left']::view-transition-new(mentax-screen) { animation-name: tab-
   /* Hoy: título y acciones en una línea, resumen en fila y el día entero en columnas. */
   .screen.today { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-content: start; gap: 28px 0; }
   .screen.today > * { grid-column: 1 / -1; }
-  .screen.today > .title-block { grid-area: 2 / 1; }
-  .screen.today > .day-switch { grid-area: 2 / 3; align-self: end; width: 180px; margin: 0; }
-  .screen.today > .add-row { grid-area: 2 / 2; align-self: end; flex-wrap: nowrap; gap: 10px; margin: 0 16px 0 0; }
+  .screen.today > .title-block { grid-area: 1 / 1; }
+  .screen.today > .day-switch { grid-area: 1 / 3; align-self: end; width: 180px; margin: 0; }
+  .screen.today > .add-row { grid-area: 1 / 2; align-self: end; flex-wrap: nowrap; gap: 10px; margin: 0 16px 0 0; }
   .add-row .add-task { min-height: 42px; padding: 0 18px 0 14px; border-radius: 999px; background: var(--brand-strong); color: var(--brand-ink); font-size: 14px; box-shadow: var(--shadow-action); }
   .add-row .add-task + .add-task { background: var(--surface); color: var(--ink); border: 1px solid var(--hair); box-shadow: var(--shadow-card); }
   .today-top { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px; }
@@ -1005,7 +1016,7 @@ html[data-nav='left']::view-transition-new(mentax-screen) { animation-name: tab-
   .today-extras, .today-moments { grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); }
 
   /* Reflexión: escribir (o leer) a la izquierda; las noches anteriores, al lado. */
-  .screen.night { display: grid; grid-template-columns: minmax(0, 1fr) 360px; align-content: start; align-items: start; column-gap: 40px; }
+  .screen.night { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 360px); align-content: start; align-items: start; column-gap: 32px; }
   .screen.night > .app-header, .screen.night > .title-block { grid-column: 1 / -1; }
   .screen.night:not(:has(> .section)) > .title-block, .screen.night:not(:has(> .section)) > .desk-col { grid-column: 1 / -1; width: min(100%, 720px); margin-inline: auto; }
   .write { gap: 16px; }
@@ -1034,19 +1045,20 @@ html[data-nav='left']::view-transition-new(mentax-screen) { animation-name: tab-
   .me-flow { display: block; columns: 2; column-gap: 32px; }
   .me-flow > :not(.sheet-backdrop) { break-inside: avoid; margin-block: 0 28px !important; }
 
-  /* Dock flotante */
-  .bottom-nav { position: fixed; left: 50%; right: auto; bottom: 24px; width: 480px; padding: 10px 16px 8px; border: 1px solid var(--hair); border-radius: 999px; background: color-mix(in srgb, var(--surface) 95%, transparent); backdrop-filter: blur(20px); box-shadow: 0 1px 2px rgb(16 32 36 / .05), 0 12px 32px rgb(16 32 36 / .12); transform: translateX(-50%); }
-  .phone-frame:has(.sheet-backdrop) .bottom-nav { display: block; }
-  .bottom-nav button { font-size: 11px; }
+  /* La barra de abajo es la del móvil: aquí, la lateral. */
+  .bottom-nav, .phone-frame:has(.sheet-backdrop) .bottom-nav { display: none; }
 
   /* Las hojas, ventanas centradas. */
   .sheet-backdrop { position: fixed; align-items: center; padding: 32px; }
   .sheet { position: relative; bottom: auto; width: min(100%, 500px); max-height: calc(100dvh - 64px); border-radius: var(--r-sheet); padding: 26px 28px 28px; box-shadow: 0 24px 64px rgba(0, 0, 0, .2); scrollbar-width: thin; animation: dialog-in .24s var(--ease-out); }
+  /* El hueco de la barra de desplazamiento se oscurece con el resto. */
+  html:has(.sheet-backdrop), html[data-theme]:has(.sheet-backdrop) { background: color-mix(in srgb, var(--page), #000 34%); }
   .sheet-grip { display: none; }
-  .toast { position: fixed; bottom: 116px; width: max-content; max-width: 460px; }
+  .toast { position: fixed; bottom: 32px; left: calc(50% + var(--desk-w) / 2); width: max-content; max-width: 460px; }
 
   /* Ajustes, repaso, noches pasadas: toda la ventana, con el texto a un ancho cómodo. */
   .layer { position: fixed; inset: 0; }
+  .desk-bar ~ .desk-main .layer { left: var(--desk-w); }
   .layer > .layer-head, .layer > .review-head, .layer > .layer-body { padding-inline: max(40px, calc(50% - 340px)); }
   .layer > .layer-head { padding-top: 24px; padding-bottom: 8px; }
   .layer > .layer-head h2 { font-size: 18px; font-weight: 700; }
@@ -1069,11 +1081,11 @@ html[data-nav='left']::view-transition-new(mentax-screen) { animation-name: tab-
   .onb-foot { margin-bottom: 0; padding-bottom: 24px; }
   .onb-restore { align-self: center; }
 
-  ::view-transition-group(mentax-nav) { z-index: 1; }
   /* Dos pantallas anchas superpuestas parecen un fallo: la que sale se apaga antes de que entre la nueva. */
   html[data-nav]::view-transition-old(mentax-screen) { animation-duration: 90ms; }
   html[data-nav]::view-transition-new(mentax-screen) { animation-delay: 80ms; animation-duration: 220ms; }
 }
+@media (min-width: 1536px) { .screen { padding-inline: max(36px, calc(50% - 700px)); } }
 @keyframes dialog-in { from { opacity: 0; transform: translateY(10px) scale(.98); } }
 
 /* Con ratón: lo que se puede pulsar responde al pasar por encima. */

@@ -5,6 +5,7 @@ import { EcosystemProvider } from '@/components/mentax/ecosystem'
 import { ServiceWorkerRegistrar } from '@/components/service-worker'
 import { THEME_BOOT } from '@/lib/theme'
 import './globals.css'
+import './desk.css'
 
 // Plus Jakarta Sans: la fuente de la familia AXIS, la misma que Finax y Axthletics.
 const jakarta = Plus_Jakarta_Sans({ subsets: ['latin'], variable: '--font-jakarta', display: 'swap' })

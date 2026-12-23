@@ -6,11 +6,11 @@ import { helpLines, helpMessage, type RiskKind } from '@/lib/safety'
 
 export type Tab = 'today' | 'night' | 'goals' | 'study' | 'me'
 export const TABS: readonly Tab[] = ['today', 'night', 'goals', 'study', 'me']
-/** Las pestañas del dock: «Estudios» solo si estudias. «Tú» no está: se abre desde la «A» de Hoy. */
+/** Las pestañas: «Estudios» solo si estudias. «Tú» no está: se abre desde la «A» de Hoy (en el ordenador, abajo en la barra lateral). */
 export const tabsFor = (student: boolean): Tab[] => TABS.filter((t) => t !== 'me' && (t !== 'study' || student))
 
-const TAB_LABEL: Record<Tab, string> = { today: 'Hoy', night: 'Reflexión', goals: 'Objetivos', study: 'Estudios', me: 'Tú' }
-const TAB_ICON = { today: Sun, night: Moon, goals: Target, study: BookOpen, me: User }
+export const TAB_LABEL: Record<Tab, string> = { today: 'Hoy', night: 'Reflexión', goals: 'Objetivos', study: 'Estudios', me: 'Tú' }
+export const TAB_ICON = { today: Sun, night: Moon, goals: Target, study: BookOpen, me: User }
 
 /** Una sola familia de iconos (lucide), trazo 1,75; el de la pestaña activa, un poco más firme. */
 export const ICON = { size: 20, strokeWidth: 1.75 } as const

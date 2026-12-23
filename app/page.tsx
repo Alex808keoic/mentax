@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useAppData } from '@/components/app/data'
-import { BottomNav, Loading, TABS, tabsFor, type Tab } from '@/components/app/ui'
+import { BottomNav, Loading, TAB_ICON, TAB_LABEL, TABS, tabsFor, type Tab } from '@/components/app/ui'
+import { DeskBar } from '@/components/desk/desk-bar'
 import { StudyScreen } from '@/components/app/screens/study'
 import { StudyAsk } from '@/components/app/study-sheet'
 import { CheckinSheet } from '@/components/app/checkin-sheet'
@@ -185,18 +186,42 @@ function MentaxApp() {
     overlay = review ? <Layer title={weekTitle(review.weekStart)} onClose={closeLayer}><PastReview review={review} /></Layer> : null
   }
 
+  // En el ordenador, la barra lateral; el repaso de la semana, que pide calma, va a toda la ventana sin ella.
+  const pick = (tab: Tab) => {
+    setLayer(null)
+    go(tab)
+  }
+  const tabs = tabsFor(isStudent(data.me.occupation))
+
   return (
-    <main className="app-shell">
+    <>
+    {layer?.kind !== 'review' && (
+      <DeskBar
+        app="mentax"
+        // eslint-disable-next-line @next/next/no-img-element
+        logo={<img src="/mentax-cerebro.png" alt="" width={30} height={30} />}
+        name="mentax"
+        items={tabs.map((tab) => {
+          const Icon = TAB_ICON[tab]
+          return { id: tab, label: TAB_LABEL[tab], icon: (on: boolean) => <Icon size={20} strokeWidth={on ? 2.2 : 1.8} /> }
+        })}
+        active={layer?.kind === 'settings' || route.tab === 'me' ? null : tabs.includes(route.tab) ? route.tab : 'today'}
+        onSelect={pick}
+        account={{ icon: (data.me.name.trim() || 'M').charAt(0).toUpperCase(), label: data.me.name.trim() || 'Tú', detail: 'Tu perfil', active: route.tab === 'me' || layer?.kind === 'settings', onClick: () => pick('me') }}
+      />
+    )}
+    <main className="app-shell desk-main">
       <div className="phone-frame">
         <OfflineNotice />
         {content}
-        <BottomNav active={route.tab} onPick={go} tabs={tabsFor(isStudent(data.me.occupation))} />
+        <BottomNav active={route.tab} onPick={go} tabs={tabs} />
         {overlay}
         {asking && !overlay && <StudyAsk study={data.study ?? { items: [] }} occupation={data.me.occupation} today={today} onClose={() => setAsking(false)} notify={notify} />}
         {!asking && !overlay && checkin && <CheckinSheet key={checkin.id} objective={checkin} today={today} onClose={() => setCheckin(null)} notify={notify} />}
         {toast && <div className="toast" role="status">{toast}</div>}
       </div>
     </main>
+    </>
   )
 }
 
