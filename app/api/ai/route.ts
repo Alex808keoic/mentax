@@ -14,7 +14,7 @@ import { cleanChat, cleanCookie, cleanPrompts, cleanGoalCheck, cleanGoalIdeas, c
 import { AICallError, readAIConfigs, runAI, type AIConfig } from '@/lib/ai/cloudflare'
 import { sameOrigin } from '@/lib/ai/origin'
 import { withAccess } from '@/lib/access/server'
-import { cookiePrompt, journalPromptsPrompt, goalCheckPrompt, goalIdeasPrompt, insightsPrompt, memoryPrompt, visionReadPrompt, planPrompt, nightChatPrompt, nightPrompt, weekGoalsPrompt, weekPrompt } from '@/lib/ai/prompts'
+import { groqSpec, specOf } from '@/lib/ai/tasks'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -36,18 +36,20 @@ const fail = (error: AIErrorCode, status: number) => NextResponse.json<AIRespons
 
 /** Una tarea con un proveedor: la salida ya limpia, o null si no sirve. */
 async function runTask(config: AIConfig, body: AIRequestBody): Promise<unknown> {
-  if (body.task === 'night') return cleanNight(await runAI(config, nightPrompt(body.input)))
-  if (body.task === 'nightChat') return cleanChat(await runAI(config, nightChatPrompt(body.input)))
-  if (body.task === 'cookie') return cleanCookie(await runAI(config, cookiePrompt(body.input), fetch, 15_000))
-  if (body.task === 'week') return cleanWeek(await runAI(config, weekPrompt(body.input)))
-  if (body.task === 'weekGoals') return cleanWeekGoals(await runAI(config, weekGoalsPrompt(body.input)))
-  if (body.task === 'goalIdeas') return cleanGoalIdeas(await runAI(config, goalIdeasPrompt(body.input), fetch, 25_000))
-  if (body.task === 'visionRead') return cleanVisionRead(await runAI(config, visionReadPrompt(body.input), fetch, 25_000))
-  if (body.task === 'memory') return cleanMemory(await runAI(config, memoryPrompt(body.input), fetch, 20_000), body.input.actual.map((i) => i.id))
-  if (body.task === 'goalCheck') return cleanGoalCheck(await runAI(config, goalCheckPrompt(body.input)), body.input)
-  if (body.task === 'prompts') return cleanPrompts(await runAI(config, journalPromptsPrompt(body.input), fetch, 20_000))
-  if (body.task === 'plan') return cleanPlan(await runAI(config, planPrompt(body.input), fetch, 25_000), body.input.propuestas.map((p) => p.id))
-  return cleanInsights(await runAI(config, insightsPrompt(body.input)))
+  // Groq admite peticiones más pequeñas: se acorta lo de otros días si hace falta.
+  const spec = config.provider === 'Groq' ? groqSpec(body) : specOf(body)
+  if (body.task === 'night') return cleanNight(await runAI(config, spec))
+  if (body.task === 'nightChat') return cleanChat(await runAI(config, spec))
+  if (body.task === 'cookie') return cleanCookie(await runAI(config, spec, fetch, 15_000))
+  if (body.task === 'week') return cleanWeek(await runAI(config, spec))
+  if (body.task === 'weekGoals') return cleanWeekGoals(await runAI(config, spec))
+  if (body.task === 'goalIdeas') return cleanGoalIdeas(await runAI(config, spec, fetch, 25_000))
+  if (body.task === 'visionRead') return cleanVisionRead(await runAI(config, spec, fetch, 25_000))
+  if (body.task === 'memory') return cleanMemory(await runAI(config, spec, fetch, 20_000), body.input.actual.map((i) => i.id))
+  if (body.task === 'goalCheck') return cleanGoalCheck(await runAI(config, spec), body.input)
+  if (body.task === 'prompts') return cleanPrompts(await runAI(config, spec, fetch, 20_000))
+  if (body.task === 'plan') return cleanPlan(await runAI(config, spec, fetch, 25_000), body.input.propuestas.map((p) => p.id))
+  return cleanInsights(await runAI(config, spec))
 }
 
 export async function POST(request: Request) {

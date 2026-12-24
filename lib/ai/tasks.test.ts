@@ -1,0 +1,33 @@
+import { describe, it } from 'node:test'
+import assert from 'node:assert/strict'
+import type { AIRequestBody } from './contract'
+import { fitsGroq, GROQ_TOKENS, groqSpec, promptTokens, reasoningRoom, specOf } from './tasks'
+
+/** Fase 6 (2026-12-24): «Tú» y las reflexiones largas no cabían en el respaldo y se quedaban sin respuesta. */
+const t = (n: number) => 'he estado pensando en lo de clase y en casa todo regular pero bien '.repeat(99).slice(0, n)
+const persona = { nombre: 'P', edad: 16, directo: 4, areas: ['Sueño', 'Estudios'], levanta: '7', acuesta: '23', vida: t(600), sobre: Array(8).fill(t(90)), memoria: Array(12).fill(t(100)), estilo: t(100) }
+const nights = (k: number, m: number) => Array.from({ length: k }, () => ({ fecha: '2026-12-01', texto: t(m), animo: 3, frase: t(80) }))
+const rutina = { hoy: Array(6).fill({ tarea: t(40), hecha: false }), semana: [1, 2, 3, 4, 5, 6, 7], racha: 3, objetivos: Array(5).fill({ titulo: t(60), plazo: 'corto' }), semanaObjetivos: [] }
+const NOW = `${t(2900)} esto es lo último que escribo hoy.`
+const night = { task: 'night', input: { persona, rutina, diaSemana: 'lunes', texto: NOW, minutos: 0, anteriores: nights(4, 600), antesHoy: Array(3).fill({ texto: t(1200), respuesta: t(600) }) } } as unknown as AIRequestBody
+const insights = { task: 'insights', input: { persona, noches: nights(20, 350), porDia: [1, 2, 3, 4, 5, 6, 7], tareas: Array(12).fill({ tarea: t(40), hechas: 3, de: 9 }), rachaMax: 5 } } as unknown as AIRequestBody
+const short = { task: 'night', input: { persona: { ...persona, sobre: [], memoria: [] }, rutina, diaSemana: 'lunes', texto: 'bien', minutos: 2, anteriores: [] } } as unknown as AIRequestBody
+
+describe('IA: la petición cabe en el respaldo', () => {
+  it('las grandes no cabían y ahora sí, sin tocar lo que escribe hoy', () => {
+    for (const body of [night, insights]) {
+      const full = specOf(body)
+      assert.ok(promptTokens(full) + full.maxOutputTokens + (full.reasoning === 'medium' ? 3_000 : 1_500) > GROQ_TOKENS)
+      const s = groqSpec(body)
+      assert.ok(fitsGroq(s) && promptTokens(s) + s.maxOutputTokens + reasoningRoom(s) <= GROQ_TOKENS, `${promptTokens(s)}`)
+    }
+    assert.ok(groqSpec(night).user.includes(NOW))
+  })
+  it('las normales van igual y no se modifica la petición original', () => {
+    assert.deepEqual(groqSpec(short), specOf(short))
+    const before = JSON.stringify(night)
+    groqSpec(night)
+    assert.equal(JSON.stringify(night), before)
+    assert.equal(reasoningRoom(specOf(short)), 1_500)
+  })
+})

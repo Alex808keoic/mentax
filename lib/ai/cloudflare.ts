@@ -8,6 +8,7 @@
  */
 import { getVercelOidcToken } from '@vercel/oidc'
 import type { PromptSpec } from './prompts'
+import { reasoningRoom } from './tasks'
 
 export const CLOUDFLARE_DEFAULT_MODEL = '@cf/google/gemma-4-26b-a4b-it'
 // Modelo de producción incluido en el plan gratuito de Groq.
@@ -95,7 +96,7 @@ export async function runAI(config: AIConfig, spec: PromptSpec, fetchImpl: typeo
     model: config.model,
     temperature: spec.temperature ?? 0.6,
     // Los gpt-oss razonan antes de contestar y ese razonamiento cuenta en el tope.
-    max_completion_tokens: reasons ? spec.maxOutputTokens + (spec.reasoning === 'medium' ? 3000 : 1500) : spec.maxOutputTokens,
+    max_completion_tokens: reasons ? spec.maxOutputTokens + reasoningRoom(spec) : spec.maxOutputTokens,
     messages: [
       { role: 'system', content: spec.system },
       ...(spec.history ?? []),
