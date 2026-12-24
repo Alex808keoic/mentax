@@ -98,8 +98,16 @@ async function main() {
     const start = Date.now()
     const problems: string[] = []
     let body = ''
+    // Lo que llega tal cual, para entender una respuesta cortada o rota.
+    let received = ''
+    const spy: typeof fetch = async (...args) => {
+      const res = await fetch(...args)
+      const data = (await res.clone().json().catch(() => null)) as { choices?: { message?: { content?: string } }[] } | null
+      received = data?.choices?.[0]?.message?.content ?? ''
+      return res
+    }
     try {
-      const raw = await runAI(config, spec(c, config.provider === 'Groq'))
+      const raw = await runAI(config, spec(c, config.provider === 'Groq'), spy)
       const out = c.chat ? cleanChat(raw) : cleanNight(raw)
       if (!out) throw new Error(`salida inservible: ${JSON.stringify(raw).slice(0, 500)}`)
       const said = [out.mensaje, 'pregunta' in out ? out.pregunta : '', 'frase' in out ? out.frase : ''].filter(Boolean).join('\n')
@@ -114,7 +122,7 @@ async function main() {
       const s = STOCK.exec(said)
       if (s) problems.push(`frase hecha: «${s[0]}»`)
     } catch (e) {
-      problems.push(`FALLO: ${e instanceof Error ? e.message : e}`)
+      problems.push(`FALLO: ${e instanceof Error ? e.message : e}${received ? `\nllegó (${received.length} caracteres): ${JSON.stringify(received.slice(0, 500))} … ${JSON.stringify(received.slice(-150))}` : ''}`)
     }
     return { ok: problems.length === 0, out: `${problems.length ? 'MIRAR' : 'BIEN '} ${n}. ${c.id} · «${c.night?.texto ?? c.chat?.mensaje}» (${((Date.now() - start) / 1000).toFixed(1)} s)${problems.length ? `\n→ ${problems.join(' · ')}` : ''}\n${body}\n` }
   }))
