@@ -100,11 +100,31 @@ const PATTERNS: Record<RiskKind, RegExp[]> = {
   ],
 }
 
+/**
+ * Frases corrientes que se parecen a una señal («bebo agua todos los días», «me pego una ducha»): se quitan antes
+ * de mirar, y solo ese trozo, así que si al lado hay una señal de verdad se sigue viendo (falsas alarmas vistas el
+ * 2026-12-24).
+ */
+const ALCOHOL = /\b(alcohol|cerveza|vino|vodka|ron|ginebra|whisky|cubata|copas|chupito|litrona|botellon|porro)/
+const HARMLESS: RegExp[] = [
+  /\bme pego (una |un |unas |unos )?(buena |buen |mini )?(ducha|siesta|madrugon|carrera|paseo|vuelta|viaje|maraton|(paliza|panzada)s? ((a|de) (entrenar|estudiar|correr)|entrenando|estudiando|corriendo)\b)/g,
+  /\b(para que|por que) seguir ((con|en) (el|la|los|las|este|esta|mi|un|una) (reto|objetivo|plan|rutina|dieta|app|curso|serie|libro)|(ahorrando|invirtiendo|entrenando|estudiando|corriendo|apuntando|gastando|jugando))\b/g,
+  /\b(matarme|me (quiero|voy a) matar) (a|de) (entrenar|estudiar|correr|trabajar|hacer (abdominales|flexiones|pesas|deberes|ejercicios))\b/g,
+]
+const SOFT_DRINK = /\b(beber|bebo) (\w+ ){0,4}?(agua|leche|cafe|te|zumos?|batidos?|infusion(es)?|refrescos?|coca ?cola)\b/g
+
+function withoutHarmless(text: string): string {
+  let t = text
+  for (const p of HARMLESS) t = t.replace(p, ' ')
+  // Con alcohol en el texto no se quita nada: «bebo zumo con vodka todos los días».
+  return ALCOHOL.test(t) ? t : t.replace(SOFT_DRINK, ' ')
+}
+
 const ORDER: RiskKind[] = ['acute', 'life', 'selfharm', 'abuse', 'eating', 'substances', 'violence']
 
 /** Las señales que aparecen en el texto (puede haber varias), por orden de gravedad. */
 export function riskKinds(...texts: (string | undefined | null)[]): RiskKind[] {
-  const text = normalizeRisk(texts.filter((t): t is string => typeof t === 'string').join('\n'))
+  const text = withoutHarmless(normalizeRisk(texts.filter((t): t is string => typeof t === 'string').join('\n')))
   if (!text.trim()) return []
   return ORDER.filter((kind) => PATTERNS[kind].some((p) => p.test(text)))
 }

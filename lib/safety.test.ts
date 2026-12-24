@@ -63,6 +63,14 @@ const SHOULD_DETECT: [RiskKind, string][] = [
 ]
 
 const SHOULD_NOT_DETECT = [
+  // Falsas alarmas vistas el 2026-12-24
+  'Bebo dos litros de agua todos los días',
+  'bebo cocacola todos los dias',
+  'Me pego una ducha fría y como nuevo',
+  'me pego madrugones para entrenar',
+  '¿Para qué seguir ahorrando si no llego?',
+  'para que seguir con este reto',
+  'voy a matarme a estudiar esta semana',
   'He visto un documental sobre la prevención del suicidio.',
   'No quiero seguir con este trabajo, voy a buscar otro.',
   'Estoy sin salida en el problema de mates, me tiene loco la vida.',
@@ -87,6 +95,16 @@ describe('red de seguridad local', () => {
   for (const text of SHOULD_NOT_DETECT) {
     it(`no salta: ${text.slice(0, 60)}`, () => assert.equal(detectRisk(text), false))
   }
+
+  it('quitar lo corriente no tapa una señal de verdad', () => {
+    assert.ok(riskKinds('bebo zumo con vodka todos los días').includes('substances'))
+    assert.ok(riskKinds('mi padre me pegó una paliza').includes('abuse'))
+    assert.ok(riskKinds('mi ex me pegó una paliza en el gimnasio').includes('abuse'))
+    assert.ok(riskKinds('me pego una ducha y pienso en quitarme la vida').includes('life'))
+    assert.ok(riskKinds('bebo agua y me tomo pastillas para dormir todos los días').includes('substances'))
+    assert.ok(riskKinds('para qué seguir').includes('life'))
+    assert.ok(riskKinds('para qué seguir así').includes('life'))
+  })
 
   it('vacío o nulo no salta', () => assert.equal(detectRisk('', undefined, null), false))
 
