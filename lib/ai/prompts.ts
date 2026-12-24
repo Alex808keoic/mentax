@@ -1,6 +1,7 @@
 /**
  * Instrucciones y esquemas JSON de cada tarea de IA del nuevo Mentax. Solo se usan en el servidor.
  */
+import { riskKinds } from '../safety'
 import type { PromptsInput, CookieInput, GoalCheckInput, GoalIdeasInput, InsightsContext, InsightsInput, MemoryInput, PlanInput, NightChatInput, NightInput, PastNight, PersonContext, RoutineContext, WeekGoalsInput, WeekInput, WeekStatsContext } from './contract'
 
 export interface PromptSpec {
@@ -30,7 +31,7 @@ function voice(p: PersonContext): string {
     age < 14
       ? 'Habla de forma muy sencilla y cercana, como un hermano mayor majo.'
       : age < 18
-        ? `Tiene ${age} años: habla como habla la gente de su edad en España, natural y suelto (alguna expresión como «rayarse», «agobio», «flipar» o «mola» si encaja: como mucho una por respuesta y no en todas), sin pasarte ni sonar a adulto que imita a un adolescente.`
+        ? `Tiene ${age} años: habla como habla la gente de su edad en España, natural y suelto (alguna expresión como «rayarse», «agobio», «flipar» o «mola» si encaja: como mucho una por respuesta y no en todas), sin tacos, sin pasarte ni sonar a adulto que imita a un adolescente.`
         : age < 26
           ? `Tiene ${age} años: tono joven, natural y directo, como un amigo de su edad.`
           : age < 60
@@ -142,6 +143,11 @@ function sheet(p: PersonContext, r: RoutineContext, perfil?: InsightsContext, de
 
 const TIME_HINT: Record<number, string> = { 2: 'Ha elegido 2 minutos: responde corto (2–4 frases).', 5: 'Ha elegido 5 minutos: respuesta media (4–7 frases).', 0: 'Va sin prisa: puedes extenderte algo más si lo que cuenta lo merece (hasta 9 frases), sin enrollarte.' }
 
+/** Con dos palabras («ha vuelto a pasar lo de siempre») la IA rellenaba el hueco con la ficha y daba consejos (prueba real del 2026-12-24). */
+// Nunca con señales de riesgo: ahí lo que manda es la ayuda.
+const isShort = (t: string): boolean => riskKinds(t).length === 0 && t.trim().split(/\s+/).filter(Boolean).length <= 8
+const SHORT_NOTE = '\n\nHa escrito muy poco. Contesta a eso en una o dos frases, sin suponer de qué habla, sin sacar nada de la ficha y sin consejos. En "pregunta", algo sencillo sobre lo que ha escrito, para que lo cuente si quiere. Si hay señales de riesgo, olvida esto y sigue las reglas de riesgo.'
+
 export function nightPrompt(input: NightInput): PromptSpec {
   return {
     system: `${PERSONA}
@@ -174,7 +180,7 @@ ${input.frasesAntes?.length ? `\nFrases que ya le dejaste (no repetir ni comenta
 
 LO QUE ESCRIBE AHORA (contesta a esto)
 ${input.guia ? `Pregunta guía de la que parte: ${safe(input.guia)}\n` : ''}${safe(input.texto)}
-</datos>`,
+</datos>${isShort(input.texto) ? SHORT_NOTE : ''}`,
     schema: {
       type: 'object',
       additionalProperties: false,

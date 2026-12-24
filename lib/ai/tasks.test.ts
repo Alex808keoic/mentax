@@ -58,3 +58,10 @@ it('una respuesta rota de la IA no llega a la pantalla', () => {
   assert.equal(cleanChat({ mensaje: 'Es', ayudaProfesional: '' }), null)
   assert.ok(cleanChat({ mensaje: 'Claro.', ayudaProfesional: '' }))
 })
+
+it('con muy poco texto se le pide que pregunte en vez de suponer; con más, no', () => {
+  const user = (texto: string) => specOf({ ...short, input: { ...short.input, texto } } as AIRequestBody).user
+  assert.match(user('ha vuelto a pasar lo de siempre'), /Ha escrito muy poco/)
+  assert.doesNotMatch(user('quiero morirme'), /Ha escrito muy poco/)
+  assert.doesNotMatch(user('hoy he discutido con mi madre por el móvil y me he ido a mi cuarto'), /Ha escrito muy poco/)
+})
