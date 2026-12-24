@@ -55,6 +55,8 @@ it('una respuesta rota de la IA no llega a la pantalla', () => {
   const night = (mensaje: string) => cleanNight({ mensaje, pregunta: '¿Y eso?', frase: 'Mañana, otra vez.', animo: 3, ajuste: 0, ayudaProfesional: '' })
   assert.equal(night('Ese'), null)
   assert.ok(night('Me alegro mucho.'))
+  assert.equal(cleanNight({ mensaje: 'Me dejas con la duda.', pregunta: '¿Qué ha pasado?', frase: '' })?.frase, '')
+  assert.equal(cleanNight({ mensaje: 'Me dejas con la duda.', pregunta: '', frase: '' }), null)
   assert.equal(cleanChat({ mensaje: 'Es', ayudaProfesional: '' }), null)
   assert.ok(cleanChat({ mensaje: 'Claro.', ayudaProfesional: '' }))
 })

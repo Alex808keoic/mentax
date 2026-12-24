@@ -380,11 +380,13 @@ export function cleanNight(raw: unknown): NightResult | null {
   const mensaje = text(raw.mensaje, 1600) || (ayuda ? HELP_ONLY_MESSAGE : '')
   // En crisis no hay frase motivadora (puede sonar a positividad forzada); si no, es obligatoria.
   const frase = ayuda ? '' : unquote(text(raw.frase, 200))
-  if (!mensaje || (!ayuda && !frase)) return null
+  // Sin frase vale si pregunta algo: con dos palabras escritas, la IA hace bien en no soltar una (prueba real).
+  const pregunta = optional(raw.pregunta, 240)
+  if (!mensaje || (!ayuda && !frase && !pregunta)) return null
   if (broken(mensaje, 6)) return null
   // Si hay que recomendar ayuda, nunca se endurece el tono.
   const ajuste = ayuda ? -1 : raw.ajuste === 1 || raw.ajuste === -1 ? raw.ajuste : 0
-  return { mensaje, pregunta: optional(raw.pregunta, 240), frase, animo: mood(raw.animo), ayuda, ajuste }
+  return { mensaje, pregunta, frase, animo: mood(raw.animo), ayuda, ajuste }
 }
 
 /** Las preguntas guía: 2 o 3, cortas, que sean preguntas y sin repetirse. */
