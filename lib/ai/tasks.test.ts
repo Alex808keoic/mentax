@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import type { AIRequestBody } from './contract'
+import { helpText, type AIRequestBody } from './contract'
 import { fitsGroq, GROQ_TOKENS, groqSpec, promptTokens, reasoningRoom, specOf, waitFor } from './tasks'
 
 /** Fase 6 (2026-12-24): «Tú» y las reflexiones largas no cabían en el respaldo y se quedaban sin respuesta. */
@@ -24,7 +24,10 @@ describe('IA: la petición cabe en el respaldo', () => {
     assert.ok(groqSpec(night).user.includes(NOW))
   })
   it('las normales van igual y no se modifica la petición original', () => {
-    assert.deepEqual(groqSpec(short), specOf(short))
+    // Solo cambia la nota de voz del final.
+    const { system, ...rest } = groqSpec(short), { system: base, ...same } = specOf(short)
+    assert.deepEqual(rest, same)
+    assert.ok(system.startsWith(base) && system.length - base.length < 700)
     const before = JSON.stringify(night)
     groqSpec(night)
     assert.equal(JSON.stringify(night), before)
@@ -38,4 +41,12 @@ it('con otro proveedor detrás no se espera a uno colgado; el último tiene todo
   assert.equal(waitFor('cookie', 15_000, false), 15_000)
   // Los dos juntos caben en lo que espera la app (55 s).
   assert.ok(waitFor('week', 30_000, true) + 30_000 < 55_000)
+})
+
+it('el texto de ayuda no repite lo que la IA diga de los teléfonos', () => {
+  const wrong = 'Llama al 024 (línea de ayuda para menores).'
+  assert.match(helpText(['life'], wrong), /024, es gratis/)
+  assert.doesNotMatch(helpText([], wrong), /menores/)
+  assert.equal(helpText([], 'Cuéntaselo hoy a alguien de confianza.'), 'Cuéntaselo hoy a alguien de confianza.')
+  assert.match(helpText(['acute'], null), /112/)
 })

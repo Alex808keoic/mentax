@@ -2,6 +2,7 @@
  * Contrato entre la app y la ruta /api/ai (nuevo Mentax). Lo comparten cliente y servidor: qué se envía en
  * cada tarea y cómo se limpia lo que devuelve el modelo. La IA es solo gratuita (Cloudflare → Groq → Gateway).
  */
+import { helpMessage, type RiskKind } from '../safety'
 import type { DayKey, GoalEvidence, GoalVerdict, Mood, Trait } from '../model'
 import { MEMORY_KINDS, type MemoryKind, type MemoryUpdate } from '../plan/memory'
 import { settleVerdict, verifyEvidence, type GoalCheckDay } from '../plan/goal-check'
@@ -360,6 +361,14 @@ const unquote = (s: string) => s.replace(/^[«"“']+|[»"”']+$/g, '').trim()
 
 /** Si la IA solo trae la ayuda, se contesta con esto: la ayuda no se pierde nunca por un formato incompleto. */
 export const HELP_ONLY_MESSAGE = 'Gracias por contármelo. Lo que cuentas me importa, y ahora lo primero es que no estés a solas con esto.'
+
+/**
+ * El texto de la tarjeta de ayuda. Con señales de la red local, el fijo. El de la IA solo si es ella quien las vio y no
+ * habla de teléfonos: en la prueba real llamó al 024 «línea de ayuda para menores». Los números van en los botones.
+ */
+export function helpText(kinds: readonly RiskKind[], message?: string | null): string {
+  return kinds.length === 0 && message && !/\d{3}/.test(message) ? message : helpMessage(kinds)
+}
 
 export function cleanNight(raw: unknown): NightResult | null {
   if (!isObject(raw)) return null

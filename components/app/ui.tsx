@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { BookOpen, ChevronLeft, ChevronRight, Flame as FlameIcon, Moon, Sun, Target, User } from 'lucide-react'
-import { helpLines, helpMessage, type RiskKind } from '@/lib/safety'
+import { helpText } from '@/lib/ai/contract'
+import { helpLines, type RiskKind } from '@/lib/safety'
 
 export type Tab = 'today' | 'night' | 'goals' | 'study' | 'me'
 export const TABS: readonly Tab[] = ['today', 'night', 'goals', 'study', 'me']
@@ -197,17 +198,14 @@ export function MentaxHead({ label = 'Mentax' }: { label?: string }) {
 
 /**
  * Teléfonos de ayuda en España según lo que haya (024 y 112; 016 si hay abuso; ANAR si es menor). No depende
- * de la IA: `kinds` sale de la red local (`riskKinds`); `message`, si lo hay, es el de la IA.
+ * de la IA: `kinds` sale de la red local (`riskKinds`); `message`, si lo hay, es el de la IA (ver `helpText`).
  */
 export function CrisisCard({ minor, message, kinds = [] }: { minor: boolean; message?: string | null; kinds?: readonly RiskKind[] }) {
   const lines = helpLines(minor, kinds)
-  // Si la IA se deja el teléfono que toca, manda el texto fijo.
-  const phone = kinds.includes('acute') ? '112' : kinds.includes('life') ? '024' : ''
-  const text = message && message.includes(phone) ? message : helpMessage(kinds)
   return (
     <section className="crisis-card" role="note" aria-label="Ayuda">
       <b>No tienes que pasar por esto a solas</b>
-      <p>{text}</p>
+      <p>{helpText(kinds, message)}</p>
       {lines.map((l) => (
         <a key={l.phone} className="crisis-line" href={`tel:${l.phone}`}>
           <span><em>{l.name}</em><small>{l.text}</small></span>

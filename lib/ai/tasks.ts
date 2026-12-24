@@ -39,11 +39,24 @@ export const fitsGroq = (spec: PromptSpec): boolean => promptTokens(spec) + spec
 const cut = (t: string, max: number) => (t.length <= max ? t : `${t.slice(0, max).replace(/\s+\S*$/, '')}…`)
 
 /**
+ * Lo que gpt-oss hacía mal con reflexiones reales (prueba del 2026-12-24): con «ha vuelto a pasar lo de siempre» dio por
+ * hecho que era estudiar, sonaba a manual y marcaba el género. Va al final, donde más caso hace.
+ */
+const GROQ_VOICE = `
+Antes de responder, revisa tu texto:
+- Si no dice qué ha pasado («lo de siempre», «lo mismo», «bien»), no lo supongas ni des consejos: pregúntaselo, en pocas palabras.
+- Fuera «Entiendo que…», «Parece que…», «Quizá sea útil…» y los consejos de manual (bloques de diez minutos, respirar antes de contestar). Frases cortas, con palabras de todos los días.
+- Ninguna palabra que marque su género («atrapado», «agotado», «cómodo»).`
+
+const withVoice = (spec: PromptSpec, task: AIRequestBody['task']): PromptSpec =>
+  task === 'night' || task === 'nightChat' ? { ...spec, system: `${spec.system}${GROQ_VOICE}` } : spec
+
+/**
  * La petición para Groq: si no cabe, acorta lo de OTROS días (noches, recuerdos y lo ya contestado hoy) por niveles.
  * Lo que la persona escribe ahora nunca se toca. Si ni así cabe, va la más corta.
  */
 export function groqSpec(body: AIRequestBody): PromptSpec {
-  let spec = specOf(body)
+  let spec = withVoice(specOf(body), body.task)
   for (const [chars, count] of [[260, 14], [160, 10], [100, 6]]) {
     if (fitsGroq(spec)) break
     const input = { ...body.input } as Record<string, unknown>
@@ -54,7 +67,7 @@ export function groqSpec(body: AIRequestBody): PromptSpec {
       const kept = key === 'antesHoy' ? list.slice(-count) : list.slice(0, count)
       input[key] = kept.map((n: { texto: string; respuesta?: string }) => ({ ...n, texto: cut(n.texto, chars), ...(n.respuesta ? { respuesta: cut(n.respuesta, chars) } : {}) }))
     }
-    spec = specOf({ ...body, input } as unknown as AIRequestBody)
+    spec = withVoice(specOf({ ...body, input } as unknown as AIRequestBody), body.task)
   }
   return spec
 }
