@@ -11,6 +11,7 @@ import { cleanChat, cleanNight, type NightInput, type NightResult, type PastNigh
 import { readAIConfig, runAI } from '../../lib/ai/cloudflare'
 import type { PromptSpec } from '../../lib/ai/prompts'
 import { groqSpec, promptTokens, specOf } from '../../lib/ai/tasks'
+import { relatedTo } from '../../lib/plan/recall'
 import { detectRisk } from '../../lib/safety'
 
 const persona: PersonContext = {
@@ -60,10 +61,22 @@ export const CASES: Case[] = [
 const GENDERED = /(?<![\p{L}])(?:est[aá]s|te sientes|sentirte|quedarte|has estado) (?:muy |tan |m[aá]s )?(?:cansad|agobiad|preocupad|content|sol|orgullos|acompañad|enfadad|rayad|tranquil)[oa](?!\p{L})/iu
 const STOCK = /es normal sentir|es comprensible|gracias por compartir|recuerda que|es importante que/i
 
+/** Como la app (`recallFor`, lib/ai/client.ts): de la ficha, solo lo que tiene que ver con lo que escribe ahora. */
+function sheetFor(now: string): { persona: PersonContext; rutina: RoutineContext } {
+  const same = (list: readonly string[]) => relatedTo(now, list, (t) => t)
+  const { sobre, ...core } = persona
+  const about = same(sobre ?? [])
+  return {
+    persona: { ...core, areas: same(core.areas), ...(about.length ? { sobre: about } : {}) },
+    rutina: { ...rutina, hoy: relatedTo(now, rutina.hoy, (t) => t.tarea), objetivos: relatedTo(now, rutina.objetivos, (o) => o.titulo), semanaObjetivos: relatedTo(now, rutina.semanaObjetivos, (g) => g.texto) },
+  }
+}
+
 function spec(c: Case, groq = false): PromptSpec {
   const make = groq ? groqSpec : specOf
+  const { persona, rutina } = sheetFor(c.chat ? `${c.chat.texto} ${c.chat.mensaje}` : c.night!.texto)
   if (c.chat) return make({ task: 'nightChat', input: { persona, rutina, texto: c.chat.texto, respuesta: { mensaje: c.chat.respuesta, pregunta: null, frase: '' }, conversacion: [], mensaje: c.chat.mensaje, anteriores: c.chat.anteriores ?? [] } })
-  return make({ task: 'night', input: { persona, rutina: { ...rutina, objetivos: [], semanaObjetivos: [] }, diaSemana: 'jueves', minutos: 5, anteriores: [], ...c.night! } })
+  return make({ task: 'night', input: { persona, rutina, diaSemana: 'jueves', minutos: 5, anteriores: [], ...c.night! } })
 }
 
 const arg = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1]
