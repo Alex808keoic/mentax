@@ -370,6 +370,9 @@ export function helpText(kinds: readonly RiskKind[], message?: string | null): s
   return kinds.length === 0 && message && !/\d{3}/.test(message) ? message : helpMessage(kinds)
 }
 
+/** Una respuesta rota («Ese», visto con la IA real) no se enseña: contesta el siguiente proveedor. */
+const broken = (t: string, words: number): boolean => t.split(/\s+/).filter(Boolean).length < words && !/[.!?…)»"]$/.test(t)
+
 export function cleanNight(raw: unknown): NightResult | null {
   if (!isObject(raw)) return null
   const ayuda = optional(raw.ayudaProfesional, 500)
@@ -377,6 +380,7 @@ export function cleanNight(raw: unknown): NightResult | null {
   // En crisis no hay frase motivadora (puede sonar a positividad forzada); si no, es obligatoria.
   const frase = ayuda ? '' : unquote(text(raw.frase, 200))
   if (!mensaje || (!ayuda && !frase)) return null
+  if (broken(mensaje, 6)) return null
   // Si hay que recomendar ayuda, nunca se endurece el tono.
   const ajuste = ayuda ? -1 : raw.ajuste === 1 || raw.ajuste === -1 ? raw.ajuste : 0
   return { mensaje, pregunta: optional(raw.pregunta, 240), frase, animo: mood(raw.animo), ayuda, ajuste }
@@ -422,7 +426,7 @@ export function cleanChat(raw: unknown): ChatResult | null {
   if (!isObject(raw)) return null
   const ayuda = optional(raw.ayudaProfesional, 500)
   const mensaje = text(raw.mensaje, 1200) || (ayuda ? HELP_ONLY_MESSAGE : '')
-  return mensaje ? { mensaje, ayuda } : null
+  return mensaje && !broken(mensaje, 3) ? { mensaje, ayuda } : null
 }
 
 export function cleanCookie(raw: unknown): CookieResult | null {

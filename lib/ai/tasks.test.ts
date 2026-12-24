@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { helpText, type AIRequestBody } from './contract'
+import { cleanChat, cleanNight, helpText, type AIRequestBody } from './contract'
 import { fitsGroq, GROQ_TOKENS, groqSpec, promptTokens, reasoningRoom, specOf, waitFor } from './tasks'
 
 /** Fase 6 (2026-12-24): «Tú» y las reflexiones largas no cabían en el respaldo y se quedaban sin respuesta. */
@@ -49,4 +49,12 @@ it('el texto de ayuda no repite lo que la IA diga de los teléfonos', () => {
   assert.doesNotMatch(helpText([], wrong), /menores/)
   assert.equal(helpText([], 'Cuéntaselo hoy a alguien de confianza.'), 'Cuéntaselo hoy a alguien de confianza.')
   assert.match(helpText(['acute'], null), /112/)
+})
+
+it('una respuesta rota de la IA no llega a la pantalla', () => {
+  const night = (mensaje: string) => cleanNight({ mensaje, pregunta: '¿Y eso?', frase: 'Mañana, otra vez.', animo: 3, ajuste: 0, ayudaProfesional: '' })
+  assert.equal(night('Ese'), null)
+  assert.ok(night('Me alegro mucho.'))
+  assert.equal(cleanChat({ mensaje: 'Es', ayudaProfesional: '' }), null)
+  assert.ok(cleanChat({ mensaje: 'Claro.', ayudaProfesional: '' }))
 })

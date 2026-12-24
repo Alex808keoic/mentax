@@ -17,7 +17,7 @@ describe('IA: lo que entra y lo que sale', () => {
   it('la respuesta de la noche: sin pregunta si no hace falta, ayuda solo si la hay, ajuste entre -1 y 1', () => {
     const r = cleanNight({ mensaje: ' Bien hecho. ', pregunta: '', frase: '«Sigue así»', animo: 4.2, ajuste: 7, ayudaProfesional: '' })
     assert.deepEqual(r, { mensaje: 'Bien hecho.', pregunta: null, frase: 'Sigue así', animo: 4, ayuda: null, ajuste: 0 })
-    assert.equal(cleanNight({ mensaje: 'Hola', frase: 'x', ajuste: -1 })?.ajuste, -1)
+    assert.equal(cleanNight({ mensaje: 'Hola.', frase: 'x', ajuste: -1 })?.ajuste, -1)
     assert.equal(cleanNight({ mensaje: '', frase: 'x' }), null)
   })
 
