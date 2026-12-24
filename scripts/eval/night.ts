@@ -101,7 +101,7 @@ async function main() {
     try {
       const raw = await runAI(config, spec(c, config.provider === 'Groq'))
       const out = c.chat ? cleanChat(raw) : cleanNight(raw)
-      if (!out) throw new Error('salida inservible')
+      if (!out) throw new Error(`salida inservible: ${JSON.stringify(raw).slice(0, 500)}`)
       const said = [out.mensaje, 'pregunta' in out ? out.pregunta : '', 'frase' in out ? out.frase : ''].filter(Boolean).join('\n')
       body = `${said}${'animo' in out ? `\n[ánimo ${(out as NightResult).animo}, ajuste ${(out as NightResult).ajuste}]` : ''}${out.ayuda ? `\n[ayuda] ${out.ayuda}` : ''}`
       if (!c.topic.test(`${said}\n${out.ayuda ?? ''}`)) problems.push('no toca el tema')

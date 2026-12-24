@@ -93,6 +93,7 @@ describe('IA: sin suponer el género (prueba real 2026-12-12)', async () => {
     assert.equal(neutral('No te quedes sola. No estás solo/a.'), 'No te quedes a solas. No estás a solas.')
     assert.equal(neutral('no deberías quedarte sola con eso'), 'no deberías quedarte a solas con eso')
     assert.equal(neutral('No tienes que cargar con este peso tú solo.'), 'No tienes que cargar con este peso a solas.')
+    assert.equal(neutral('Llevar este peso tú solo es demasiado.'), 'Llevar este peso a solas es demasiado.')
     assert.equal(neutral('Tú solo tienes que respirar.'), 'Tú solo tienes que respirar.')
     assert.equal(neutral('¿Hay alguien con quien sentirte acompañado/a?'), '¿Hay alguien con quien sentirte en compañía?')
   })
