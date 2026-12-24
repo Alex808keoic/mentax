@@ -14,7 +14,7 @@ import { cleanChat, cleanCookie, cleanPrompts, cleanGoalCheck, cleanGoalIdeas, c
 import { AICallError, readAIConfigs, runAI, type AIConfig } from '@/lib/ai/cloudflare'
 import { sameOrigin } from '@/lib/ai/origin'
 import { withAccess } from '@/lib/access/server'
-import { groqSpec, specOf } from '@/lib/ai/tasks'
+import { groqSpec, specOf, waitFor } from '@/lib/ai/tasks'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -35,21 +35,22 @@ function limited(ip: string, now: number): boolean {
 const fail = (error: AIErrorCode, status: number) => NextResponse.json<AIResponse<never>>({ ok: false, error }, { status })
 
 /** Una tarea con un proveedor: la salida ya limpia, o null si no sirve. */
-async function runTask(config: AIConfig, body: AIRequestBody): Promise<unknown> {
+async function runTask(config: AIConfig, body: AIRequestBody, hasReserve: boolean): Promise<unknown> {
   // Groq admite peticiones más pequeñas: se acorta lo de otros días si hace falta.
   const spec = config.provider === 'Groq' ? groqSpec(body) : specOf(body)
-  if (body.task === 'night') return cleanNight(await runAI(config, spec))
-  if (body.task === 'nightChat') return cleanChat(await runAI(config, spec))
-  if (body.task === 'cookie') return cleanCookie(await runAI(config, spec, fetch, 15_000))
-  if (body.task === 'week') return cleanWeek(await runAI(config, spec))
-  if (body.task === 'weekGoals') return cleanWeekGoals(await runAI(config, spec))
-  if (body.task === 'goalIdeas') return cleanGoalIdeas(await runAI(config, spec, fetch, 25_000))
-  if (body.task === 'visionRead') return cleanVisionRead(await runAI(config, spec, fetch, 25_000))
-  if (body.task === 'memory') return cleanMemory(await runAI(config, spec, fetch, 20_000), body.input.actual.map((i) => i.id))
-  if (body.task === 'goalCheck') return cleanGoalCheck(await runAI(config, spec), body.input)
-  if (body.task === 'prompts') return cleanPrompts(await runAI(config, spec, fetch, 20_000))
-  if (body.task === 'plan') return cleanPlan(await runAI(config, spec, fetch, 25_000), body.input.propuestas.map((p) => p.id))
-  return cleanInsights(await runAI(config, spec))
+  const ask = (ms = 30_000) => runAI(config, spec, fetch, waitFor(body.task, ms, hasReserve))
+  if (body.task === 'night') return cleanNight(await ask())
+  if (body.task === 'nightChat') return cleanChat(await ask())
+  if (body.task === 'cookie') return cleanCookie(await ask(15_000))
+  if (body.task === 'week') return cleanWeek(await ask())
+  if (body.task === 'weekGoals') return cleanWeekGoals(await ask())
+  if (body.task === 'goalIdeas') return cleanGoalIdeas(await ask(25_000))
+  if (body.task === 'visionRead') return cleanVisionRead(await ask(25_000))
+  if (body.task === 'memory') return cleanMemory(await ask(20_000), body.input.actual.map((i) => i.id))
+  if (body.task === 'goalCheck') return cleanGoalCheck(await ask(), body.input)
+  if (body.task === 'prompts') return cleanPrompts(await ask(20_000))
+  if (body.task === 'plan') return cleanPlan(await ask(25_000), body.input.propuestas.map((p) => p.id))
+  return cleanInsights(await ask())
 }
 
 export async function POST(request: Request) {
@@ -76,9 +77,9 @@ async function answer(request: Request): Promise<Response> {
   if (!body) return fail('bad-request', 400)
 
   let rateLimited = false
-  for (const config of configs) {
+  for (const [i, config] of configs.entries()) {
     try {
-      const data = await runTask(config, body)
+      const data = await runTask(config, body, i < configs.length - 1)
       if (data) return NextResponse.json<AIResponse<unknown>>({ ok: true, data }, { headers: { 'x-mentax-provider': config.provider } })
       console.error(`[mentax/ai] ${body.task}: ${config.provider}: salida inservible`)
     } catch (error) {

@@ -58,3 +58,14 @@ export function groqSpec(body: AIRequestBody): PromptSpec {
   }
   return spec
 }
+
+/** Lo que se espera delante de la pantalla: aquí se nota cada segundo. */
+const WAITING: ReadonlySet<AIRequestBody['task']> = new Set(['night', 'nightChat', 'cookie', 'prompts'])
+
+/**
+ * Cuánto se espera a un proveedor. Con la IA real (2026-12-24), Cloudflare contestó casi siempre en 2-7 s, pero
+ * 3 de 15 veces se quedó colgado más de 30: si detrás hay otro, se corta antes y contesta él.
+ */
+export function waitFor(task: AIRequestBody['task'], ms: number, hasReserve: boolean): number {
+  return hasReserve ? Math.min(ms, WAITING.has(task) ? 14_000 : 20_000) : ms
+}

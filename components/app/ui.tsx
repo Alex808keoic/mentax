@@ -201,10 +201,13 @@ export function MentaxHead({ label = 'Mentax' }: { label?: string }) {
  */
 export function CrisisCard({ minor, message, kinds = [] }: { minor: boolean; message?: string | null; kinds?: readonly RiskKind[] }) {
   const lines = helpLines(minor, kinds)
+  // Si la IA se deja el teléfono que toca, manda el texto fijo.
+  const phone = kinds.includes('acute') ? '112' : kinds.includes('life') ? '024' : ''
+  const text = message && message.includes(phone) ? message : helpMessage(kinds)
   return (
     <section className="crisis-card" role="note" aria-label="Ayuda">
       <b>No tienes que pasar por esto a solas</b>
-      <p>{message || helpMessage(kinds)}</p>
+      <p>{text}</p>
       {lines.map((l) => (
         <a key={l.phone} className="crisis-line" href={`tel:${l.phone}`}>
           <span><em>{l.name}</em><small>{l.text}</small></span>

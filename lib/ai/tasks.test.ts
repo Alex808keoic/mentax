@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import type { AIRequestBody } from './contract'
-import { fitsGroq, GROQ_TOKENS, groqSpec, promptTokens, reasoningRoom, specOf } from './tasks'
+import { fitsGroq, GROQ_TOKENS, groqSpec, promptTokens, reasoningRoom, specOf, waitFor } from './tasks'
 
 /** Fase 6 (2026-12-24): «Tú» y las reflexiones largas no cabían en el respaldo y se quedaban sin respuesta. */
 const t = (n: number) => 'he estado pensando en lo de clase y en casa todo regular pero bien '.repeat(99).slice(0, n)
@@ -30,4 +30,12 @@ describe('IA: la petición cabe en el respaldo', () => {
     assert.equal(JSON.stringify(night), before)
     assert.equal(reasoningRoom(specOf(short)), 1_500)
   })
+})
+
+it('con otro proveedor detrás no se espera a uno colgado; el último tiene todo su tiempo', () => {
+  assert.equal(waitFor('night', 30_000, true), 14_000)
+  assert.equal(waitFor('week', 30_000, true), 20_000)
+  assert.equal(waitFor('cookie', 15_000, false), 15_000)
+  // Los dos juntos caben en lo que espera la app (55 s).
+  assert.ok(waitFor('week', 30_000, true) + 30_000 < 55_000)
 })

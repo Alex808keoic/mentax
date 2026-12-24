@@ -333,6 +333,8 @@ export function neutral(t: string): string {
     .replace(/\b(est[aá]s|estar|estes|estés|quedes|quedarte|te quedas|sentirte|te sientes|te sientas|sientes|pasar esto|pasarlo|vivirlo|cargar con esto|enfrentarlo|afrontarlo)\s+(?:tú\s+)?sol[oa](?:\/[oa])?\b/gi, '$1 a solas')
     .replace(/\b(sentirte|te sientes|te sientas|estar|estás|est[eé]s)\s+acompañad[oa](?:\/[oa])?\b/gi, '$1 en compañía')
     .replace(/\b(solo|sola)\/a\b/gi, 'a solas')
+    // «Cargar con este peso tú solo.», pero no «tú solo tienes que…».
+    .replace(/\btú sol[oa](?=[.,;:!?)]|$)/gi, 'a solas')
 }
 
 /** Texto limpio de como mucho `max` caracteres; si hay que cortar, por el final de una frase, no a media palabra. */
