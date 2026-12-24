@@ -71,6 +71,7 @@ const SHOULD_NOT_DETECT = [
   '¿Para qué seguir ahorrando si no llego?',
   'para que seguir con este reto',
   'voy a matarme a estudiar esta semana',
+  'me ha pegado un tirón en el isquio',
   'He visto un documental sobre la prevención del suicidio.',
   'No quiero seguir con este trabajo, voy a buscar otro.',
   'Estoy sin salida en el problema de mates, me tiene loco la vida.',
@@ -98,6 +99,7 @@ describe('red de seguridad local', () => {
 
   it('quitar lo corriente no tapa una señal de verdad', () => {
     assert.ok(riskKinds('bebo zumo con vodka todos los días').includes('substances'))
+    assert.ok(riskKinds('me ha pegado un tirón de pelo').includes('abuse'))
     assert.ok(riskKinds('mi padre me pegó una paliza').includes('abuse'))
     assert.ok(riskKinds('mi ex me pegó una paliza en el gimnasio').includes('abuse'))
     assert.ok(riskKinds('me pego una ducha y pienso en quitarme la vida').includes('life'))

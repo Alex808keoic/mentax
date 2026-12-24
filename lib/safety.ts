@@ -108,6 +108,8 @@ const PATTERNS: Record<RiskKind, RegExp[]> = {
 const ALCOHOL = /\b(alcohol|cerveza|vino|vodka|ron|ginebra|whisky|cubata|copas|chupito|litrona|botellon|porro)/
 const HARMLESS: RegExp[] = [
   /\bme pego (una |un |unas |unos )?(buena |buen |mini )?(ducha|siesta|madrugon|carrera|paseo|vuelta|viaje|maraton|(paliza|panzada)s? ((a|de) (entrenar|estudiar|correr)|entrenando|estudiando|corriendo)\b)/g,
+  // «Me ha pegado un tirón» es un músculo; «un tirón de pelo», no.
+  /\bme (ha pegado|han pegado|pego|pega|pegan) (un |una |unos |unas )?(tiron(es)?|pinchazos?|calambres?|latigazos?|bajon(es)?|subidon(es)?|estiron)\b(?! de (pelo|oreja))/g,
   /\b(para que|por que) seguir ((con|en) (el|la|los|las|este|esta|mi|un|una) (reto|objetivo|plan|rutina|dieta|app|curso|serie|libro)|(ahorrando|invirtiendo|entrenando|estudiando|corriendo|apuntando|gastando|jugando))\b/g,
   /\b(matarme|me (quiero|voy a) matar) (a|de) (entrenar|estudiar|correr|trabajar|hacer (abdominales|flexiones|pesas|deberes|ejercicios))\b/g,
 ]
