@@ -6,6 +6,7 @@ import { ServiceWorkerRegistrar } from '@/components/service-worker'
 import { THEME_BOOT } from '@/lib/theme'
 import './globals.css'
 import './desk.css'
+import './mobile.css'
 
 // Plus Jakarta Sans: la fuente de la familia AXIS, la misma que Finax y Axthletics.
 const jakarta = Plus_Jakarta_Sans({ subsets: ['latin'], variable: '--font-jakarta', display: 'swap' })
@@ -29,6 +30,10 @@ export const viewport: Viewport = {
   colorScheme: 'light dark',
   // Claro de serie; si eliges oscuro, la app lo cambia al abrir (lib/theme.ts).
   themeColor: '#f1f5f6',
+  width: 'device-width',
+  initialScale: 1,
+  // La app llega hasta el borde y ella misma aparta el contenido del notch y de la barra de gestos (mobile.css).
+  viewportFit: 'cover',
 }
 
 export default function RootLayout({
