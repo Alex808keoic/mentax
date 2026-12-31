@@ -158,3 +158,36 @@ describe('que lo que propone tenga sentido hoy', () => {
     assert.ok(run({}, { date: '2027-01-11', weekGoals: ['Llamar a los abuelos'] }).every((d) => d.templateId !== 'week-goal'), 'el lunes aún no')
   })
 })
+
+describe('propone según lo que ha visto en sus días', () => {
+  const D = '2027-01-13'
+  const goal = { id: 'g', title: 'Aprobar el carnet', status: 'active' as const }
+
+  it('lo que va con sus días buenos sale antes y dice por qué', () => {
+    const areas = ['home', 'money', 'people', 'mind'] as const
+    const first = (lifts: (typeof areas)[number][]) => proposeDay({ date: D, areas: [...areas], objectives: [], history: [], maxAreas: 1, lifts })[0]
+    for (const a of areas) {
+      assert.equal(first([a]).area, a)
+      assert.match(first([a]).note, /días buenos/)
+    }
+  })
+
+  it('lo de los objetivos, a la hora en que le salen las cosas', () => {
+    const facts = dayFacts({ date: D, now: 8 * 60, me: { occupation: 'school' }, tasks: [] })
+    const at = (goodMoment: 'morning' | 'night' | null, over: Partial<DayFacts> = {}) => proposeDay({ date: D, areas: [], objectives: [goal], history: [], goodMoment, facts: { ...facts, ...over } })[0].moment
+    assert.equal(at('night'), 'night')
+    assert.equal(at(null), 'afternoon')
+    // Por la mañana solo si no hay clase.
+    assert.equal(at('morning', { school: true }), 'afternoon')
+    assert.equal(at('morning', { school: false }), 'morning')
+  })
+
+  it('un objetivo atascado: decidir cuándo, en vez de volver a pedir minutos', () => {
+    const past = (done: boolean): ProposalHistory[] => ['goal-20', 'goal-15', 'goal-20'].map((templateId, i) => ({ date: `2027-01-0${i + 7}`, templateId, objectiveId: 'g', done }))
+    // Otro día se hizo algo: esos días sí miraba Mentax.
+    const [d] = proposeDay({ date: D, areas: [], objectives: [goal], history: past(false) })
+    assert.match(d.title, /Decidir qué día y a qué hora harás «Aprobar el carnet»/)
+    assert.match(d.note, /atascando/)
+    assert.doesNotMatch(proposeDay({ date: D, areas: [], objectives: [goal], history: past(true) })[0].title, /Decidir/)
+  })
+})

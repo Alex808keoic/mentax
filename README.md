@@ -34,8 +34,14 @@ Next.js 16 (lee `AGENTS.md`: esta versión trae cambios; la documentación está
 2. **Las propuestas** (`lib/plan/proposals.ts`): del banco de tareas se quita lo que hoy no pega y se ordena por lo que hace más que no sale y lo que suele hacer. En un día cargado, menos y más cortas. Si nada encaja, no rellena.
 3. **La IA** las concreta con esos mismos hechos, y lo que devuelve se comprueba (`lib/plan/plan-check.ts`): lo vago, repetido, rechazado o que no pega se descarta y se queda la propuesta de siempre. El motivo que se ve debajo lo escribe la app, no la IA.
 4. **Lo que no quieres** (`lib/plan/feedback.ts`, ajuste `planFeedback`): «Hoy no» descansa 5, 21 y 90 días; «Nunca» no vuelve hasta que se recupera en «Tú».
+5. **Lo que ha visto en tus días** (`lib/plan/patterns.ts`): lo que va con tus días buenos sale antes, lo de los objetivos va a la hora en que te salen las cosas, y un objetivo atascado (tres seguidas sin hacer) pasa a «decidir qué día y a qué hora».
 
 `scripts/eval/plan.ts` prueba el plan con la IA real (con personas inventadas).
+
+### Patrones y fichas de experto
+
+- **Patrones** (`lib/plan/patterns.ts`): los calcula la app, sin IA: qué va con tus días mejores, un hábito que se cae, el móvil, el día después de uno malo y a qué hora te salen las cosas. Piden al menos 8 días de cada lado y una diferencia difícil de explicar por azar; hay una prueba con días inventados al azar. Dicen que dos cosas van juntas, nunca que una cause la otra, y callan si hace menos de 14 días se recomendó ayuda. Salen en «Tú» y se pasan a la IA como hechos.
+- **Fichas** (`lib/ai/knowledge.ts`): 30 temas (estudiar, dormir, enfado, amigos, casa, vergüenza…) con lo que se sabe de cada uno. Van dos como mucho, según lo que escribes ahora. No van con señales de riesgo, si hace poco contaste algo serio ni con un texto muy corto. Una ficha nueva necesita su ejemplo en `knowledge.test.ts`.
 
 ### Cajas de tiempo
 

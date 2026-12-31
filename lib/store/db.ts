@@ -13,6 +13,7 @@ import { nowMinutes } from '../plan/dayplan'
 import { addRejection, forgive, sameIdea, type Rejection } from '../plan/feedback'
 import { currentWeekGoals } from '../plan/review'
 import { extraFor, withoutCovered, type Links } from '../plan/links'
+import { findPatterns, type PatternReport } from '../plan/patterns'
 import { areaProposalsFor, DIRECTNESS_FOR, firstTasksFor, type Profile } from '../plan/profile'
 import { easyAreas, keepAreas, preferredByArea, preferredTemplates, SCREEN_TEMPLATE, screenGoalHours } from '../plan/area-questions'
 import { forget, type Memory } from '../plan/memory'
@@ -368,9 +369,16 @@ export async function factsFor(date: DayKey, now: Date = new Date()): Promise<Da
   return dayFacts({ date, now: dayKey(now) === date ? nowMinutes(now) : null, me: me ?? {}, tasks, links, study, busy: sanitizeBusy(busy), boxes, nights })
 }
 
+/** Lo que se ve con sus días, calculado sin IA (lib/plan/patterns.ts). */
+export async function patternsFor(today: DayKey): Promise<PatternReport> {
+  const [tasks, completions, logs, nights, screen] = await Promise.all([db.tasks.toArray(), db.completions.toArray(), db.days.toArray(), db.nights.toArray(), getSetting<ScreenState>('screen')])
+  return findPatterns({ today, tasks, completions, logs, nights, phone: screen?.logs })
+}
+
 /** Todo lo que hace falta para proponer un día. */
 async function proposeInput(me: Me, date: DayKey, now: Date): Promise<ProposeInput> {
   const [objectives, history, facts, rejected, reviews, tasks, pushups] = await Promise.all([db.objectives.toArray(), proposalHistory(), factsFor(date, now), getRejections(), db.reviews.toArray(), db.tasks.toArray(), getSetting<boolean>(PUSHUPS_KEY)])
+  const { lifts, moment } = await patternsFor(date)
   const fixed = tasks.filter((t) => !t.once && t.templateId).map((t) => t.templateId!)
   return {
     date,
@@ -384,6 +392,8 @@ async function proposeInput(me: Me, date: DayKey, now: Date): Promise<ProposeInp
     facts,
     rejected,
     weekGoals: currentWeekGoals(date, reviews).filter((g) => !g.done).map((g) => g.text),
+    lifts,
+    goodMoment: moment,
   }
 }
 

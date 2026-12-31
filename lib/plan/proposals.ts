@@ -51,9 +51,10 @@ export const TEMPLATES: readonly Template[] = [
   { id: 'sleep-time', area: 'sleep', moment: 'night', normal: 'Acostarte a tu hora', easy: 'Acostarte 15 minutos antes que ayer' },
   { id: 'sleep-coffee', area: 'sleep', moment: 'afternoon', normal: 'Nada de cafeína después de comer', easy: 'Nada de cafeína después de las 18:00', chosenOnly: true },
   { id: 'sleep-read', area: 'sleep', moment: 'night', normal: 'Leer 15 minutos en la cama', easy: 'Leer 5 minutos en la cama' },
+  { id: 'sleep-list', area: 'sleep', moment: 'night', normal: 'Apuntar lo de mañana antes de acostarte', easy: 'Apuntar una cosa de mañana y soltarla', every: 3 },
   { id: 'study-focus', area: 'study', moment: 'afternoon', normal: '25 minutos de estudio sin móvil', easy: '10 minutos de estudio sin móvil', study: 'general' },
   { id: 'study-plan', area: 'study', moment: 'morning', normal: 'Escribir las 3 cosas importantes de hoy', easy: 'Escribir la cosa más importante de hoy', study: 'day' },
-  { id: 'study-review', area: 'study', moment: 'night', normal: 'Repasar 10 minutos lo de hoy', easy: 'Repasar 5 minutos lo de hoy', study: 'class' },
+  { id: 'study-review', area: 'study', moment: 'night', normal: 'Explicarte sin mirar lo que has dado hoy', easy: 'Escribir 3 cosas que recuerdes de clase', study: 'class' },
   { id: 'study-desk', area: 'study', moment: 'afternoon', normal: 'Dejar la mesa lista para mañana', easy: 'Quitar tres cosas de la mesa', eve: true, every: 3 },
   { id: 'home-bed', area: 'home', moment: 'morning', normal: 'Hacer la cama', easy: 'Estirar las sábanas' },
   { id: 'home-room', area: 'home', moment: 'afternoon', normal: 'Recoger el cuarto 10 minutos', easy: 'Recoger el cuarto 3 minutos' },
@@ -82,7 +83,7 @@ export const TEMPLATES: readonly Template[] = [
   { id: 'sleep-wake', area: 'sleep', moment: 'morning', normal: 'Levantarte a tu hora, también hoy', easy: 'Levantarte a la primera alarma', waking: true },
   { id: 'sleep-nap', area: 'sleep', moment: 'afternoon', normal: 'Si echas siesta, que sea de 20 minutos', easy: 'Siesta de menos de media hora', chosenOnly: true },
   { id: 'study-start', area: 'study', moment: 'afternoon', normal: 'Empezar por lo más difícil durante 15 minutos', easy: 'Abrir la tarea y hacer solo 5 minutos', study: 'general' },
-  { id: 'study-exam', area: 'study', moment: 'afternoon', normal: 'Hacer un examen o ejercicio de práctica', easy: 'Repasar un tema 10 minutos', chosenOnly: true, study: 'general' },
+  { id: 'study-exam', area: 'study', moment: 'afternoon', normal: 'Hacer un examen o ejercicio de práctica', easy: 'Contarte un tema sin mirar los apuntes', chosenOnly: true, study: 'general' },
   { id: 'home-help', area: 'home', moment: 'afternoon', normal: 'Ayudar en casa con una tarea', easy: 'Preguntar en casa en qué puedes ayudar' },
   { id: 'people-partner', area: 'people', moment: 'afternoon', normal: 'Tener un detalle con tu pareja', easy: 'Preguntar a tu pareja qué tal su día', chosenOnly: true, every: 4 },
   { id: 'people-new', area: 'people', moment: 'afternoon', normal: 'Hablar con alguien con quien hablas poco', easy: 'Saludar a alguien con quien no sueles hablar', every: 5 },
@@ -97,10 +98,13 @@ export const TEMPLATES: readonly Template[] = [
   { id: 'habits-nails', area: 'habits', moment: 'afternoon', normal: 'Fijarte cuándo te muerdes las uñas y parar', easy: 'Tener las manos ocupadas cuando lo notes', chosenOnly: true },
 ]
 
+const GOAL_WHEN = 'goal-when'
 const GOAL_TEMPLATES: readonly { id: string; normal: string; easy: string; every?: number }[] = [
   { id: 'goal-20', normal: '20 minutos para «{t}»', easy: '5 minutos para «{t}»: solo empezar' },
   { id: 'goal-next', normal: 'Apuntar cuál es el siguiente paso de «{t}»', easy: 'Mirar cómo vas con «{t}»', every: 7 },
   { id: 'goal-15', normal: '15 minutos para «{t}»', easy: '5 minutos para «{t}»' },
+  // Solo cuando se atasca: decidir cuándo y dónde funciona mejor que volver a pedir minutos.
+  { id: GOAL_WHEN, normal: 'Decidir qué día y a qué hora harás «{t}»', easy: 'Decidir qué día y a qué hora harás «{t}»', every: 10 },
 ]
 
 /** Una propuesta pasada y si se hizo. */
@@ -226,6 +230,10 @@ export interface ProposeInput {
   rejected?: readonly Rejection[]
   /** Lo que se comprometió a hacer esta semana y aún no ha hecho. */
   weekGoals?: readonly string[]
+  /** Áreas que van con sus días mejores (lib/plan/patterns.ts). */
+  lifts?: readonly AreaId[]
+  /** El momento del día en que le salen las cosas (lib/plan/patterns.ts). */
+  goodMoment?: Moment | null
 }
 
 export function proposeDay(input: ProposeInput): ProposalDraft[] {
@@ -270,11 +278,11 @@ export function proposeDay(input: ProposeInput): ProposalDraft[] {
     // Primero las que encajan con lo que contó; si no queda ninguna, otra del área.
     const preferred = tonight.filter((t) => wanted.has(t.id))
     const noes = (t: Template) => rejected.filter((r) => r.templateId === t.id).length
-    return ranked(preferred.length ? preferred : tonight, (t) => freshness(latest(shown(t)), date, 14) + rateOf(useful.filter((h) => h.templateId === t.id && !h.ai), noes(t)) * 0.8, (t) => t.id, date)
+    return ranked(preferred.length ? preferred : tonight, (t) => freshness(latest(shown(t)), date, 14) + rateOf(useful.filter((h) => h.templateId === t.id && !h.ai), noes(t)) * 0.8 + (t.moment === input.goodMoment ? 0.15 : 0), (t) => t.id, date)
   }
 
   // Las áreas: la que hace más que no sale, contando también lo que suele hacer y lo que hoy viene a cuento.
-  const boost = (a: AreaId) => (examEve && a === 'sleep' ? 0.8 : 0) + (facts?.rough && ['mind', 'people', 'sleep'].includes(a) ? 0.5 : 0) + (facts && !facts.school && ['people', 'home'].includes(a) ? 0.15 : 0)
+  const boost = (a: AreaId) => (examEve && a === 'sleep' ? 0.8 : 0) + (facts?.rough && ['mind', 'people', 'sleep'].includes(a) ? 0.5 : 0) + (facts && !facts.school && ['people', 'home'].includes(a) ? 0.15 : 0) + (input.lifts?.includes(a) ? 0.25 : 0)
   const pastOf = (a: AreaId) => all.filter((h) => h.area === a)
   const areas = ranked([...new Set(input.areas)], (a) => freshness(latest(all.filter((h) => h.area === a)), date, 7) + rateOf(useful.filter((h) => h.area === a), rejected.filter((r) => r.area === a).length) * 0.3 + boost(a), (a) => a, date)
   for (const area of areas) {
@@ -294,6 +302,7 @@ export function proposeDay(input: ProposeInput): ProposalDraft[] {
       : hard ? 'Versión fácil: estos días ha costado'
       : starting ? `${AREA_NOTE[area]} · para empezar suave`
       : going ? `${AREA_NOTE[area]} · vas muy bien`
+      : input.lifts?.includes(area) ? `${AREA_NOTE[area]} · suele ir con tus días buenos`
       : AREA_NOTE[area]
     drafts.push({ title: facts?.occupation === 'work' ? forWork(title) : title, moment: template.moment, origin: 'mentax', templateId: template.id, level, note, area })
   }
@@ -311,20 +320,24 @@ export function proposeDay(input: ProposeInput): ProposalDraft[] {
     .filter(({ o }) => !rejected.some((r) => r.objectiveId === o.id && r.kind === 'today' && daysBetween(r.date, date) < 2))
   const maxGoals = short ? 1 : MAX_GOAL_PROPOSALS
   const chosen = ranked(goals, (g) => freshness(g.last, date, 7) + (g.pressure?.urgent ? 1.5 : 0), (g) => g.o.id, date).slice(0, facts?.past.includes('afternoon') ? 0 : maxGoals)
+  // Lo de los objetivos, a la hora en que le salen las cosas; si no se sabe, por la tarde.
+  const goalMoment: Moment = input.goodMoment && !facts?.past.includes(input.goodMoment) && !(input.goodMoment === 'morning' && facts?.school) ? input.goodMoment : 'afternoon'
   for (const { o, pressure } of chosen) {
     const past = all.filter((h) => h.objectiveId === o.id)
     const lastOf = (id: string) => latest(past.filter((h) => h.templateId === id))
     const name = shorten(o.title)
+    const blocked = stuck(o.id)
     const fit = GOAL_TEMPLATES.filter((t) => {
+      if (t.id === GOAL_WHEN && !blocked) return false
       const last = lastOf(t.id)
       return (!last || daysBetween(last, date) >= Math.max(2, t.every ?? 0)) && !rejected.some((r) => r.objectiveId === o.id && r.templateId === t.id && r.kind === 'never')
     })
-    const [template] = ranked(fit, (t) => freshness(lastOf(t.id), date, 14) - (t.every ? 0.3 : 0), (t) => t.id + o.id, date)
+    const [template] = ranked(fit, (t) => freshness(lastOf(t.id), date, 14) + (t.id === GOAL_WHEN ? 1 : t.every ? -0.3 : 0), (t) => t.id + o.id, date)
     if (!template) continue
     const { level: base, hard } = levelFrom(past)
     const level = short ? 'easy' : base
     const title = (level === 'easy' ? template.easy : template.normal).replace('{t}', name)
-    drafts.push({ title, moment: 'afternoon', origin: 'goal', templateId: template.id, level, note: hard ? 'Versión fácil: estos días ha costado' : pressure ? pressure.text.replace(/^./, (c) => c.toUpperCase()) : `Para «${name}»`, objectiveId: o.id })
+    drafts.push({ title, moment: goalMoment, origin: 'goal', templateId: template.id, level, note: template.id === GOAL_WHEN ? 'Se te está atascando: con día y hora sale más' : hard ? 'Versión fácil: estos días ha costado' : pressure ? pressure.text.replace(/^./, (c) => c.toUpperCase()) : `Para «${name}»`, objectiveId: o.id })
   }
   return drafts
 }

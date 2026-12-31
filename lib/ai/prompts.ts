@@ -2,6 +2,7 @@
  * Instrucciones y esquemas JSON de cada tarea de IA del nuevo Mentax. Solo se usan en el servidor.
  */
 import { riskKinds } from '../safety'
+import { cardsFor, describeCards } from './knowledge'
 import type { PromptsInput, CookieInput, GoalCheckInput, GoalIdeasInput, InsightsContext, InsightsInput, MemoryInput, PlanInput, NightChatInput, NightInput, PastNight, PersonContext, RoutineContext, WeekGoalsInput, WeekInput, WeekStatsContext } from './contract'
 
 export interface PromptSpec {
@@ -152,6 +153,8 @@ export const JSON_ONLY = 'Responde solo con JSON. Dentro de los textos nunca pon
 /** Con dos palabras («ha vuelto a pasar lo de siempre») la IA rellenaba el hueco con la ficha y daba consejos (prueba real del 2026-12-24). */
 // Nunca con señales de riesgo: ahí lo que manda es la ayuda.
 const isShort = (t: string): boolean => riskKinds(t).length === 0 && t.trim().split(/\s+/).filter(Boolean).length <= 8
+/** Lo que un experto sabe de lo que cuenta. Con algo serio reciente no: ahí toca acompañar, no aconsejar. */
+const expert = (delicado: string | undefined, ...texts: (string | undefined)[]): string => (delicado ? '' : describeCards(cardsFor(...texts)))
 const SHORT_NOTE = '\n\nHa escrito muy poco. Contesta a eso en una o dos frases, sin suponer de qué habla, sin sacar nada de la ficha y sin consejos. En "pregunta", algo sencillo sobre lo que ha escrito, para que lo cuente si quiere. Si hay señales de riesgo, olvida esto y sigue las reglas de riesgo.'
 
 export function nightPrompt(input: NightInput): PromptSpec {
@@ -171,7 +174,7 @@ Tu tarea: la persona escribe en su journal (no un diario de lo que ha hecho, sin
 - "animo": de 1 (muy mal) a 5 (muy bien), cómo parece que le ha ido el día según lo que escribe.
 - "ajuste": cómo de directo deberías ser a partir de ahora: -1 si notas que necesita más suavidad (está mal, se viene abajo, le pesa), 1 si notas que se pone excusas y le vendría bien que le hablaras más claro, 0 si está bien así. Casi siempre 0.
 - ${serious(input.persona.edad)}
-${TODAY_RULES}
+${isShort(input.texto) ? '' : expert(input.delicado, input.texto)}${TODAY_RULES}
 ${CRISIS_RULES}
 ${JSON_ONLY}`,
     user: `${input.tarde ? `Lo escribe al día siguiente: habla del ${input.diaSemana} (ayer). Contéstale sobre ese día, en pasado, sin reprocharle que lo escriba tarde.` : `Hoy es ${input.diaSemana}.`}
@@ -222,7 +225,7 @@ ${voice(input.persona)}
 Tu tarea: sigues hablando con la persona después de contestar a su reflexión de esta noche. Es su journal: la idea es que se conozca mejor. Responde a su último mensaje como en una conversación: corto (1–4 frases), natural, sin repetir lo que ya le dijiste. Si le hiciste una pregunta y te contesta, úsalo para ayudarle a verlo más claro. Si ayuda a ir un poco más al fondo, acaba con una pregunta corta que le haga pensar sobre sí (no en todos los mensajes, y no si ya lo ha visto claro o quiere cerrar).
 - "mensaje": tu respuesta.
 - ${serious(input.persona.edad)}
-${TODAY_RULES}
+${riskKinds(input.texto).length ? '' : expert(input.delicado, input.mensaje, input.texto)}${TODAY_RULES}
 Aquí «lo que escribe ahora» es su reflexión y esta conversación. Si te pregunta por algo de otros días, contéstale con tus recuerdos; si no lo encuentras, dilo, no te lo inventes.
 <datos>
 FICHA (NO lo ha dicho hoy)
@@ -322,6 +325,9 @@ Frases recientes (no repetir): ${input.frasesRecientes.map((f) => `«${f}»`).jo
   }
 }
 
+/** Los patrones que ha calculado la app (lib/plan/patterns.ts): estos sí son seguros. */
+const measured = (list: readonly string[] | undefined): string => (list?.length ? `\nLo que la app ha medido en sus días (es seguro; no lo contradigas ni digas que una cosa causa la otra):\n${list.map((p) => `- ${safe(p)}`).join('\n')}\n` : '')
+
 export function weekPrompt(input: WeekInput): PromptSpec {
   return {
     system: `${PERSONA}
@@ -332,11 +338,12 @@ Tu tarea: es domingo y la persona hace el repaso de su semana. Primero ha escrit
 - Compara lo que piensa con lo que dicen los datos y sus noches: si ha sido demasiado dura o demasiado blanda consigo misma, díselo.
 - Señala lo que se repite (lo que pasa antes de los días malos o buenos) y dónde está su margen para la semana que viene.
 - Reconoce lo que ha hecho bien, concreto.
+- Salvo que haya señales de riesgo, acaba con una sola cosa para la semana que viene, la que más le ayudaría, y di cuándo o después de qué hacerla («al llegar de clase, antes de coger el móvil…»): decidido así se cumple mucho más que con ganas.
 Devuelve:
 - "comentario": 4–7 frases, en uno o dos párrafos (separados por una línea en blanco).
 - ${PHRASE_RULES}
 - ${serious(input.persona.edad)}
-${CRISIS_RULES}
+${input.noches.some((n) => riskKinds(n.texto).length) ? '' : expert(undefined, input.loQuePiensa)}${CRISIS_RULES}
 ${JSON_ONLY}`,
     user: `Semana: ${input.semana}.
 
@@ -347,7 +354,7 @@ Lo que piensa de su semana:
 ${safe(input.loQuePiensa) || '(no ha escrito nada)'}
 
 Sus datos: ${stats(input.datos)}
-
+${measured(input.calculado)}
 Sus noches de esta semana:
 ${nights(input.noches)}
 </datos>`,
@@ -434,7 +441,7 @@ export function weekGoalsPrompt(input: WeekGoalsInput): PromptSpec {
 ${voice(input.persona)}
 
 Tu tarea: tras el repaso del domingo, la persona escribe lo que quiere cumplir la semana que viene. Tú:
-- "comentario": 1–3 frases. Di si te parece realista viendo cómo le ha ido (si es demasiado, propón quitar o rebajar algo; si se queda corta, anímale), con lo que ya tiene la semana que viene y con lo que suele cumplir. Si algo choca con su agenda (un examen, los entrenos), díselo. No menciones nada de la agenda que no esté en sus datos y cuál le va a ayudar más con lo demás. Termina con algo como «Te lo dejo así:».
+- "comentario": 1–3 frases. Di si te parece realista viendo cómo le ha ido (si es demasiado, propón quitar o rebajar algo; si se queda corta, anímale), con lo que ya tiene la semana que viene y con lo que suele cumplir. Si algo choca con su agenda (un examen, los entrenos), díselo. No menciones nada de la agenda que no esté en sus datos y cuál le va a ayudar más con lo demás. Si uno ya se le quedó sin hacer otras semanas, propón cuándo hacerlo o detrás de qué («después de comer, antes del móvil»). Termina con algo como «Te lo dejo así:».
 - "objetivos": lo que ha escrito, recogido en objetivos claros y medibles de la semana (de 1 a 5), cada uno corto (máximo 9 palabras), en infinitivo y empezando en mayúscula («Entrenar 3 días», «Acostarme antes de las 00:00 entre semana»). Respeta lo que quiere: no inventes objetivos que no ha dicho; como mucho, ajusta uno si es claramente irreal.
 - ${serious(input.persona.edad)}
 ${CRISIS_RULES}
@@ -470,7 +477,7 @@ Con pocas noches (${input.noches.length < 7 ? `ahora hay ${input.noches.length}:
 Devuelve:
 - "virtudes": de 1 a 3 (cosas que hace bien; una preocupación no es una virtud), cada una con "titulo" (2–5 palabras, como «Cumples con la gente») y "texto" (una frase concreta que lo demuestre con lo que ha vivido).
 - "mejorar": de 1 a 3, igual: "titulo" y "texto", dichos con respeto y útiles (qué pasa y por qué importa).
-- "patrones": de 0 a 4 frases (lista vacía si no hay ninguno claro), cada una un patrón que se vea en al menos 3 días distintos de los datos (nunca sobre días de la semana de los que no hay datos) (relaciones entre su rutina, su sueño, su ánimo y lo que escribe; días de la semana; lo que pasa antes de los días malos). Naturales, sin parecer un informe.
+- "patrones": de 0 a 4 frases (lista vacía si no hay ninguno claro), cada una un patrón que se vea en al menos 3 días distintos de los datos (nunca sobre días de la semana de los que no hay datos) (lo que se repite en lo que ESCRIBE: situaciones, personas, formas de reaccionar, lo que pasa antes de los días malos). Naturales, sin parecer un informe.${input.calculado?.length ? ' No repitas lo que la app ya ha medido, aunque sea con otras palabras.' : ''}
 - "directo": de 1 a 5, lo directo que le conviene que seas con ella según cómo es (por defecto 4; menos si se viene abajo con facilidad o lo está pasando mal; 5 si se pone excusas a menudo y responde bien a que le hablen claro). Si en sus noches hay señales de riesgo, nunca más de 3.
 ${JSON_ONLY}`,
     user: `<datos>
@@ -481,7 +488,7 @@ Mejor racha: ${input.rachaMax} días.
 Sus tareas (hechas / veces que tocaban, últimas semanas):
 ${input.tareas.map((t) => `- ${t.tarea}: ${t.hechas}/${t.de}`).join('\n') || '- (sin datos)'}
 ${input.anterior ? `\nLo que escribiste la última vez (actualízalo, no lo copies sin más):\n- Virtudes: ${input.anterior.virtudes.join('; ')}\n- A mejorar: ${input.anterior.mejorar.join('; ')}\n- Patrones: ${input.anterior.patrones.join('; ')}` : ''}
-
+${measured(input.calculado)}
 Sus noches (de más nueva a más antigua):
 ${nights(input.noches)}
 </datos>`,
@@ -571,6 +578,8 @@ Lo que NO puede pasar:
 Cómo es una buena tarea:
 - Concreta y que se pueda hacer hoy en 5–${top} minutos: un paso real, no una intención («Hacer un test de 30 preguntas del carnet», no «Avanzar con el carnet»; «Llamar a la abuela 10 minutos», no «Cuidar a tu gente»).
 - Para un objetivo: el siguiente paso con sentido según cómo va y el plazo que le queda. Si lleva días sin hacer las de ese objetivo o pone VERSIÓN FÁCIL, una más pequeña y fácil de empezar.
+- Si es estudiar: que se ponga a prueba (contarlo sin mirar, hacer preguntas o ejercicios), no releer ni subrayar, y repartido en varios días mejor que todo la víspera.
+- Si algo le cuesta empezar, que la tarea sea el primer gesto («Abrir el libro y hacer el ejercicio 1»).
 - Para un área: algo que encaje con lo que cuenta en sus noches y con lo que le ves (si duerme mal, algo para dormir; si va agobiada, algo para despejarse).
 - Distinta de las de los últimos días: no repitas tareas ni la misma idea con otras palabras, salvo que sea un hábito que está funcionando.
 - Si de un área casi nunca hace lo que le propones, cambia de enfoque: más corta, más fácil o de otro tipo.

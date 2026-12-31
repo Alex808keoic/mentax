@@ -123,7 +123,7 @@ export const AREA_QUESTIONS: Record<AreaId, AreaBlock> = {
         max: 3,
         options: [
           { id: 'late', label: 'Me acuesto tarde', templates: ['sleep-time'] },
-          { id: 'fall', label: 'Me cuesta dormirme', templates: ['sleep-read', 'sleep-coffee'] },
+          { id: 'fall', label: 'Me cuesta dormirme', templates: ['sleep-list', 'sleep-read', 'sleep-coffee'] },
           { id: 'phone', label: 'El móvil en la cama', templates: ['sleep-screens'] },
           { id: 'irregular', label: 'Cada día a una hora distinta', templates: ['sleep-wake', 'sleep-time'] },
           { id: 'nap', label: 'Siestas muy largas', templates: ['sleep-nap'] },

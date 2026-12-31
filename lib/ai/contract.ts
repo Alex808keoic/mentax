@@ -144,6 +144,8 @@ export interface WeekInput {
   loQuePiensa: string
   datos: WeekStatsContext
   noches: PastNight[]
+  /** Lo que la app ha medido en sus días (lib/plan/patterns.ts). */
+  calculado?: string[]
 }
 
 export interface WeekGoalsInput {
@@ -166,6 +168,8 @@ export interface InsightsInput {
   tareas: { tarea: string; hechas: number; de: number }[]
   rachaMax: number
   anterior?: InsightsContext
+  /** Lo que la app ha medido en sus días (lib/plan/patterns.ts). */
+  calculado?: string[]
 }
 
 /** Una propuesta de hoy que Mentax puede afinar. */

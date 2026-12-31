@@ -1,13 +1,14 @@
 'use client'
 
 import { dayKey } from '@/lib/dates'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUp, Check as CheckIcon, Settings, X } from 'lucide-react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { MEMORY_KIND_LABEL, MEMORY_KINDS, type Memory } from '@/lib/plan/memory'
 import { db, forgetMemory, forgiveRejection } from '@/lib/store/db'
 import { sanitizeRejections } from '@/lib/store/sanitize'
 import { addDays } from '@/lib/dates'
+import { findPatterns } from '@/lib/plan/patterns'
 import { localPatterns, reviewWeekFor, weeksSince } from '@/lib/plan/review'
 import { rhythms, rhythmText } from '@/lib/plan/timebox'
 import { hasAbout, MOTIVATORS, STRENGTHS, STRUGGLES, type Option, type Profile } from '@/lib/plan/profile'
@@ -109,7 +110,11 @@ export function MeScreen({ data, notify, openSettings, openReview, openPastRevie
   const [error, setError] = useState('')
   const tried = useRef(false)
   const dueWeek = reviewWeekFor(today, reviews, me ? dayKey(new Date(me.createdAt)) : undefined)
-  const patterns = [...(insights?.patrones ?? []), ...localPatterns(days)].slice(0, 5)
+  // Primero lo que sale de contar sus días; después lo que Mentax lee en lo que escribe.
+  const patterns = useMemo(() => {
+    const measured = findPatterns({ today, tasks: data.tasks, completions: data.completions, logs: days, nights, phone: data.screen?.logs }).patterns.map((p) => p.text)
+    return [...measured, ...localPatterns(days).slice(0, 1), ...(insights?.patrones ?? [])].slice(0, 6)
+  }, [today, data.tasks, data.completions, data.screen, days, nights, insights])
   const done = reviews.filter((r) => r.committedAt)
   const pace = rhythms(data.boxes).slice(0, 5)
 
@@ -229,7 +234,7 @@ export function MeScreen({ data, notify, openSettings, openReview, openPastRevie
       )}
 
       {patterns.length > 0 && (
-        <Section title="Tus patrones">
+        <Section title="Tus patrones" foot="Salen de contar tus días y de lo que escribes. Que dos cosas vayan juntas no quiere decir que una cause la otra.">
           <div className="list">
             {patterns.map((p, i) => (
               <div key={i} className="row"><span className="row-main"><span className="row-title" style={{ fontWeight: 400 }}>{p}</span></span></div>

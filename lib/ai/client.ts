@@ -27,7 +27,7 @@ import { ideasDue, ideasKey, MAX_VISION, mergeIdeas, normalize, readFits, type G
 import { relatedPart, relatedTo, whenTold } from '../plan/recall'
 import { applyMemoryUpdate, EMPTY_MEMORY, memoryLines, type MemoryUpdate } from '../plan/memory'
 import { extraFor, linkedTasksOn, withoutCovered, type Links } from '../plan/links'
-import { factsFor, getRejections, BUSY_KEY, addNightChat, applyPlanTitles, db, saveWeekGoalCheck, getGoalIdeas, getMe, getVisionRead, saveGoalIdeas, saveVisionRead, getMemory, saveMemory, saveCookie, saveInsights, saveNightReply, setDirectness } from '../store/db'
+import { factsFor, getRejections, patternsFor, BUSY_KEY, addNightChat, applyPlanTitles, db, saveWeekGoalCheck, getGoalIdeas, getMe, getVisionRead, saveGoalIdeas, saveVisionRead, getMemory, saveMemory, saveCookie, saveInsights, saveNightReply, setDirectness } from '../store/db'
 import { ecosystemToken } from '../ecosystem/client'
 import type { AIErrorCode, AIRequestBody, AIResponse, ChatResult, GoalCheckResult, PlanProposal, PlanResult, InsightsContext, NightResult, PastNight, PersonContext, RoutineContext, WeekGoalsResult, WeekResult, WeekStatsContext } from './contract'
 
@@ -148,12 +148,15 @@ function pastOf(n: Night, max = 420): PastNight {
   return { fecha: n.date, texto: clip(dayText(n), max), ...(n.reply?.animo ? { animo: n.reply.animo } : {}), ...(n.reply?.frase ? { frase: n.reply.frase } : {}) }
 }
 
-async function insightsContext(): Promise<InsightsContext | undefined> {
-  const row = await db.settings.get('insights')
+/** Lo que sabe de cómo es: lo que ha visto la IA y, delante, lo que la app ha medido en sus días. */
+async function insightsContext(measured = true): Promise<InsightsContext | undefined> {
+  const [row, own] = await Promise.all([db.settings.get('insights'), measured ? measuredPatterns() : []])
   const i = row?.value as Insights | undefined
-  if (!i) return undefined
-  return { virtudes: i.virtudes.map((t) => t.titulo), mejorar: i.mejorar.map((t) => t.titulo), patrones: i.patrones.slice(0, 3) }
+  if (!i) return own.length ? { virtudes: [], mejorar: [], patrones: own } : undefined
+  return { virtudes: i.virtudes.map((t) => t.titulo), mejorar: i.mejorar.map((t) => t.titulo), patrones: [...own, ...i.patrones.slice(0, 3)] }
 }
+
+const measuredPatterns = async (today: DayKey = dayKey()): Promise<string[]> => (await patternsFor(today)).patterns.slice(0, 3).map((p) => p.text)
 
 const weekdayOf = (date: DayKey) => DAY_NAME[(new Date(`${date}T12:00:00`).getDay() + 6) % 7]
 
@@ -430,7 +433,8 @@ export async function askWeek(start: DayKey, selfText: string, stats: WeekStats)
   const me = await requireMe()
   const days = weekDays(start)
   const nights = (await db.nights.where('date').between(days[0], days[6], true, true).reverse().toArray()).filter((n) => n.text.trim())
-  return callAI<WeekResult>({ task: 'week', input: { persona: await personNow(me), semana: weekLabel(start), loQuePiensa: clip(selfText, 3000), datos: statsContext(stats), noches: nights.map((n) => pastOf(n, 300)) } })
+  const calculado = await measuredPatterns()
+  return callAI<WeekResult>({ task: 'week', input: { persona: await personNow(me), semana: weekLabel(start), loQuePiensa: clip(selfText, 3000), datos: statsContext(stats), noches: nights.map((n) => pastOf(n, 300)), ...(calculado.length ? { calculado } : {}) } })
 }
 
 export async function askWeekGoals(start: DayKey, text: string, stats: WeekStats, comment?: string): Promise<WeekGoalsResult> {
@@ -543,7 +547,8 @@ export const INSIGHTS_MIN_NIGHTS = 3
 /** Actualiza lo que Mentax ve de ti (virtudes, a mejorar, patrones) y lo directa que debe ser. */
 export async function refreshInsights(today: DayKey = dayKey()): Promise<Insights> {
   const me = await requireMe()
-  const [allNights, logs, tasks, completions, previous] = await Promise.all([db.nights.orderBy('date').reverse().toArray(), db.days.toArray(), db.tasks.toArray(), db.completions.toArray(), insightsContext()])
+  const [allNights, logs, tasks, completions, previous] = await Promise.all([db.nights.orderBy('date').reverse().toArray(), db.days.toArray(), db.tasks.toArray(), db.completions.toArray(), insightsContext(false)])
+  const calculado = await measuredPatterns(today)
   const written = allNights.filter((n) => n.text.trim())
   if (written.length < INSIGHTS_MIN_NIGHTS) throw new AIUnavailableError('bad-request', `Escribe al menos ${INSIGHTS_MIN_NIGHTS} noches para que Mentax pueda conocerte.`)
   const since = addDays(today, -28)
@@ -553,7 +558,7 @@ export async function refreshInsights(today: DayKey = dayKey()): Promise<Insight
   for (const l of [...logs].sort((a, b) => (a.date < b.date ? -1 : 1))) best = Math.max(best, streak(logs, l.date))
   const result = await callAI<{ virtudes: Insights['virtudes']; mejorar: Insights['mejorar']; patrones: string[]; directo: number }>({
     task: 'insights',
-    input: { persona: await personNow(me), noches: written.slice(0, 20).map((n) => pastOf(n, 350)), porDia: weekdayAverages(recentLogs), tareas: taskStats, rachaMax: best, ...(previous ? { anterior: previous } : {}) },
+    input: { persona: await personNow(me), noches: written.slice(0, 20).map((n) => pastOf(n, 350)), porDia: weekdayAverages(recentLogs), tareas: taskStats, rachaMax: best, ...(previous ? { anterior: previous } : {}), ...(calculado.length ? { calculado } : {}) },
   })
   const insights: Insights = { virtudes: result.virtudes, mejorar: result.mejorar, patrones: result.patrones, nights: written.length, updatedAt: Date.now() }
   await saveInsights(insights)
