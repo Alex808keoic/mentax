@@ -16,6 +16,7 @@ import { TaskSheet } from '../task-sheet'
 import { ScreenSheet } from '../screen-sheet'
 import { SCREEN_TEMPLATE } from '@/lib/plan/area-questions'
 import { formatHours } from '@/lib/plan/screen'
+import { PUSHUPS_DAYS, PUSHUPS_TEMPLATE, pushupsOn, pushupsTotal } from '@/lib/plan/pushups'
 import { colorOf, doneToday, isStudent, studySub, studyTitle, studyToday, type StudyItem } from '@/lib/plan/study'
 import { StudySheet } from '../study-sheet'
 import { GoalCheckSheet, WeekGoalRow } from '../goal-check-sheet'
@@ -106,7 +107,10 @@ export function Today({ data, notify, go, openReview, openNight }: { data: AppDa
 
   const nightWritten = !!nights.find((n) => n.date === date)?.text.trim()
   const shown = useMemo(() => withoutCovered(onYesterday ? tasks.filter((t) => existedBy(t, date)) : tasks, data.links, date), [tasks, data.links, date, onYesterday])
-  const list = useMemo(() => tasksOn(shown, date), [shown, date])
+  const planned = useMemo(() => tasksOn(shown, date), [shown, date])
+  /** El reto de las flexiones (solo en la cuenta de Alex) va aparte, arriba. */
+  const pushups = planned.find((t) => t.templateId === PUSHUPS_TEMPLATE)
+  const list = planned.filter((t) => t !== pushups)
   const doneIds = useMemo(() => new Set(completions.filter((c) => c.date === date).map((c) => c.taskId)), [completions, date])
   const linked = useMemo(() => linkedTasksOn(data.links, date), [data.links, date])
   const progress = dayProgress(shown, completions, date, extraFor(date, nightWritten, data.links))
@@ -201,6 +205,22 @@ export function Today({ data, notify, go, openReview, openNight }: { data: AppDa
       </div>
 
       <div className="desk-group today-extras">
+      {pushups && (
+        <Section title="Misión del día" meta={`Día ${pushupsOn(date)} de ${PUSHUPS_DAYS}`} label="Misión del día">
+          <div className="list with-lead">
+            <button type="button" className={`row task ${doneIds.has(pushups.id) ? 'is-done' : ''}`} aria-pressed={doneIds.has(pushups.id)} onClick={() => check(pushups.id, doneIds.has(pushups.id), () => toggleDone(pushups.id, date))}>
+              <span className="task-check" aria-hidden><span className={`box ${popped === pushups.id ? 'pop' : ''}`}>{doneIds.has(pushups.id) && <Check />}</span></span>
+              <span className="task-body">
+                <span className="row-main">
+                  <span className="row-title">{pushups.title}</span>
+                  <span className="row-sub">{doneIds.has(pushups.id) ? `Llevas ${pushupsTotal(completions).toLocaleString('es-ES')} en total` : (pushupsOn(date) ?? 0) >= 20 ? 'Puedes repartirlas en tandas durante el día' : 'Una más cada día'}</span>
+                </span>
+              </span>
+            </button>
+          </div>
+        </Section>
+      )}
+
       {!onYesterday && weekGoals.length > 0 && weekReview && (
         <Section title="Esta semana" meta={`${weekGoals.filter((g) => g.done).length} de ${weekGoals.length}`} label="Objetivos de esta semana">
           <div className="list with-lead">

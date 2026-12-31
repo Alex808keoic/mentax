@@ -27,7 +27,8 @@ import { OfflineNotice } from '@/components/mentax/offline-notice'
 import { AccessGate } from '@/components/mentax/access-gate'
 import { useScreenStack, type ScreenChange } from '@/lib/navigation/use-back'
 import { dayKey } from '@/lib/dates'
-import { prepareDay } from '@/lib/store/db'
+import { enablePushups, prepareDay } from '@/lib/store/db'
+import { hasPushups } from '@/lib/plan/pushups'
 import { refinePlan } from '@/lib/ai/client'
 
 interface Route {
@@ -110,10 +111,17 @@ function MentaxApp() {
     }
   }, [hasMe])
 
-  // Al abrir el día, Mentax prepara sus propuestas (una vez por día).
+  // Al abrir el día, Mentax prepara sus propuestas (una vez por día) y, solo en la cuenta de Alex, el reto de las flexiones.
+  const pushups = eco.account.status === 'signedIn' && hasPushups(eco.account.email)
   useEffect(() => {
-    if (hasMe) void prepareDay(today).then(() => refinePlan(today)).catch(() => {})
-  }, [hasMe, today])
+    if (!hasMe) return
+    const prepare = async () => {
+      if (pushups) await enablePushups()
+      await prepareDay(today)
+      await refinePlan(today)
+    }
+    void prepare().catch(() => {})
+  }, [hasMe, today, pushups])
 
   const notify = useCallback((message: string) => {
     setToast(message)

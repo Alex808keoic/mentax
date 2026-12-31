@@ -13,7 +13,8 @@ import { areaProposalsFor, DIRECTNESS_FOR, firstTasksFor, type Profile } from '.
 import { easyAreas, keepAreas, preferredByArea, preferredTemplates, SCREEN_TEMPLATE, screenGoalHours } from '../plan/area-questions'
 import { forget, type Memory } from '../plan/memory'
 import { addSubject, editSubject, EMPTY_STUDY, removeSubject, toggleStudy, type StudyItem, type StudyRegion, type StudyState, type StudySubject } from '../plan/study'
-import { dayKey } from '../dates'
+import { PUSHUPS_COVERS, pushupsTask } from '../plan/pushups'
+import { addDays, dayKey } from '../dates'
 import { dismissIdea, MAX_VISION, type GoalIdea, type GoalIdeas, type VisionRead } from '../plan/vision'
 import { isScreenTitle, logScreenHours, screenStateFor, screenTaskTitle, type ScreenState } from '../plan/screen'
 import type { AreaId, ChatLine, Completion, Horizon, Cookie, DayKey, DayLog, GoalCheck, Insights, Me, Moment, Night, NightMinutes, NightReply, Objective, Task, WeekReview } from '../model'
@@ -310,18 +311,35 @@ async function proposalHistory(): Promise<ProposalHistory[]> {
   return proposals.filter((t) => t.once).map((t) => ({ date: t.once!, templateId: t.templateId, area: t.area, objectiveId: t.objectiveId, done: done.has(completionId(t.id, t.once!)) }))
 }
 
+const PUSHUPS_KEY = 'pushups'
+
+/** Activa el reto de las flexiones en esta cuenta. Queda guardado: así sale también sin conexión. */
+export async function enablePushups(): Promise<void> {
+  if (!(await getSetting<boolean>(PUSHUPS_KEY))) await putSetting(PUSHUPS_KEY, true)
+}
+
+/** Las flexiones de hoy, y las de ayer si no se abrió Mentax, para poder marcarlas desde «Ayer». */
+async function addPushups(date: DayKey): Promise<void> {
+  for (const day of [addDays(date, -1), date]) {
+    const task = pushupsTask(day)
+    if (task && !(await db.tasks.get(task.id))) await db.tasks.put(task)
+  }
+}
+
 /**
  * Prepara el día: la primera vez que se abre, Mentax propone sus tareas (según las áreas y los objetivos).
  * Si la persona borra alguna, no vuelve a salir ese día.
  */
 export async function prepareDay(date: DayKey): Promise<void> {
+  const pushups = !!(await getSetting<boolean>(PUSHUPS_KEY))
+  if (pushups) await addPushups(date)
   const log = await db.days.get(date)
   if (!log?.proposed) {
     const me = await getMe()
     if (me) {
       const [objectives, history] = await Promise.all([db.objectives.toArray(), proposalHistory()])
       const fixed = (await db.tasks.toArray()).filter((t) => !t.once && t.templateId).map((t) => t.templateId!)
-      const drafts = proposeDay({ date, areas: me.areas, objectives, history, exclude: fixed, maxAreas: areaProposalsFor(me), prefer: preferredByArea(me.areaAnswers), startEasy: easyAreas(me.areaAnswers) })
+      const drafts = proposeDay({ date, areas: me.areas, objectives, history, exclude: pushups ? [...fixed, PUSHUPS_COVERS] : fixed, maxAreas: areaProposalsFor(me), prefer: preferredByArea(me.areaAnswers), startEasy: easyAreas(me.areaAnswers) })
       const now = Date.now()
       await db.transaction('rw', db.tasks, db.days, async () => {
         const again = await db.days.get(date)
