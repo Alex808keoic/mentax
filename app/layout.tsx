@@ -5,6 +5,7 @@ import { EcosystemProvider } from '@/components/mentax/ecosystem'
 import { ServiceWorkerRegistrar } from '@/components/service-worker'
 import { THEME_BOOT } from '@/lib/theme'
 import './globals.css'
+import './timebox.css'
 import './desk.css'
 import './mobile.css'
 

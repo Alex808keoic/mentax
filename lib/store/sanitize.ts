@@ -3,7 +3,7 @@
  * rara (de la nube, de una copia, de otra versión) se arregla si se puede o se descarta, en vez de tumbar una
  * pantalla. Funciones puras: lo que devuelven es seguro para la app; `null` = descartar.
  */
-import type { ChatLine, Completion, Cookie, DayLog, JournalEntry, Mood, Night, NightReply, Objective, Task, WeekReview } from '../model'
+import type { ActiveBox, BusySlot, ChatLine, Completion, Cookie, DayLog, DayPlan, JournalEntry, Mood, Night, NightReply, Objective, PlanItem, Task, TimeBox, WeekReview } from '../model'
 
 type Rec = Record<string, unknown>
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -79,6 +79,59 @@ export function sanitizeCookie(v: unknown): Cookie | null {
   return { ...(v as unknown as Cookie), phrase: str(v.phrase) }
 }
 
+const text = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v : undefined)
+const minutesOf = (v: unknown, fallback: number) => Math.min(600, Math.max(1, Math.round(num(v, fallback))))
+/** Una hora del día en minutos; null si no lo es. */
+const clockOf = (v: unknown): number | null => (typeof v === 'number' && v >= 0 && v <= 1440 ? Math.round(v) : null)
+
+/** Lo común de una caja: de qué es. Sin eso no sirve. */
+function boxBase(v: Rec) {
+  if (typeof v.id !== 'string' || !isDayKey(v.date) || typeof v.refId !== 'string' || !str(v.title).trim()) return null
+  const group = text(v.group)
+  const planId = text(v.planId)
+  return { id: v.id, date: v.date, source: oneOf(v.source, ['task', 'study'] as const, 'task'), refId: v.refId, title: str(v.title), ...(group ? { group } : {}), ...(planId ? { planId } : {}), goal: str(v.goal), minutes: minutesOf(v.minutes, 25), mode: oneOf(v.mode, ['soft', 'hard'] as const, 'soft'), startedAt: num(v.startedAt) }
+}
+
+export function sanitizeBox(v: unknown): TimeBox | null {
+  const base = isRec(v) ? boxBase(v) : null
+  if (!base || !isRec(v)) return null
+  return { ...base, spent: minutesOf(v.spent, base.minutes), result: oneOf(v.result, ['done', 'almost', 'missing'] as const, 'missing'), endedAt: num(v.endedAt, base.startedAt) }
+}
+
+/** La caja en marcha (ajuste `activeBox`). */
+export function sanitizeActiveBox(v: unknown): ActiveBox | null {
+  const base = isRec(v) ? boxBase(v) : null
+  if (!base || !isRec(v)) return null
+  const color = text(v.color)
+  return { ...base, ...(color ? { color } : {}), extra: Math.max(0, num(v.extra)), runningSince: typeof v.runningSince === 'number' && Number.isFinite(v.runningSince) ? v.runningSince : null, elapsed: Math.max(0, num(v.elapsed)) }
+}
+
+/** El plan de la tarde (ajuste `dayPlan`). */
+export function sanitizePlan(v: unknown): DayPlan | null {
+  if (!isRec(v) || !isDayKey(v.date) || !Array.isArray(v.items)) return null
+  const from = clockOf(v.from)
+  const to = clockOf(v.to)
+  if (from === null || to === null) return null
+  const items = v.items.filter(isRec).flatMap((i): PlanItem[] => {
+    const start = clockOf(i.start)
+    if (start === null || typeof i.id !== 'string' || typeof i.refId !== 'string') return []
+    return [{ id: i.id, source: oneOf(i.source, ['task', 'study'] as const, 'task'), refId: i.refId, minutes: minutesOf(i.minutes, 25), start }]
+  })
+  return { date: v.date, from, to, items, createdAt: num(v.createdAt) }
+}
+
+/** Lo que ya tienes a una hora (ajuste `busy`). */
+export function sanitizeBusy(v: unknown): BusySlot[] {
+  if (!Array.isArray(v)) return []
+  return v.filter(isRec).flatMap((s): BusySlot[] => {
+    const from = clockOf(s.from)
+    const to = clockOf(s.to)
+    if (from === null || to === null || to <= from || typeof s.id !== 'string' || !str(s.title).trim()) return []
+    const days = Array.isArray(s.days) && s.days.length === 7 ? s.days.map(Boolean) : [false, false, false, false, false, false, false]
+    return [{ id: s.id, title: str(s.title), from, to, days, ...(isDayKey(s.once) ? { once: s.once } : {}) }]
+  })
+}
+
 /** Un ajuste: la clave tiene que ser texto. El de «quién eres» se completa si le falta algo. */
 export function sanitizeSetting(v: unknown): { key: string; value: unknown } | null {
   if (!isRec(v) || typeof v.key !== 'string') return null
@@ -99,6 +152,7 @@ export const SANITIZERS: Record<string, (v: unknown) => unknown> = {
   objectives: sanitizeObjective,
   reviews: sanitizeReview,
   cookies: sanitizeCookie,
+  boxes: sanitizeBox,
 }
 
 /** Limpia una lista de registros de una tabla: arregla lo que se puede y quita lo que no. */

@@ -1,7 +1,7 @@
 /**
  * Qué viaja en la copia en la nube de Mentax (`cloud-sync.ts`): todo lo del nuevo Mentax. Quién eres, tus
  * tareas y lo que haces cada día, tus noches con lo que contesta Mentax, tus objetivos, tus repasos, las
- * galletas y lo que Mentax ve de ti.
+ * galletas, tus cajas de tiempo y lo que Mentax ve de ti.
  *
  * Al aplicar lo que llega se escribe en Dexie, así que las pantallas con `useLiveQuery` se actualizan solas.
  * Lo que llegue de tablas del Mentax anterior (otros nombres) se ignora.
@@ -11,12 +11,12 @@ import { db } from '../store/db'
 import type { RemoteChange, SyncAdapter } from './cloud-sync'
 import { SANITIZERS } from '../store/sanitize'
 
-const SYNCED_TABLES = ['settings', 'tasks', 'completions', 'days', 'nights', 'objectives', 'reviews', 'cookies'] as const
+const SYNCED_TABLES = ['settings', 'tasks', 'completions', 'days', 'nights', 'objectives', 'reviews', 'cookies', 'boxes'] as const
 
 const table = (name: string) => db.table(name) as Table<Record<string, unknown>, string>
 
-/** Ajustes que no viajan: lo que se comparte con AXIS se vuelve a confirmar en cada dispositivo. */
-const LOCAL_SETTINGS = new Set(['ecosystem'])
+/** Ajustes que no viajan: lo que se comparte con AXIS se vuelve a confirmar en cada dispositivo, y la caja en marcha es del que la empezó. */
+const LOCAL_SETTINGS = new Set(['ecosystem', 'activeBox'])
 
 export const mentaxSyncAdapter: SyncAdapter = {
   app: 'mentax',

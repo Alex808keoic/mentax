@@ -6,10 +6,10 @@
 import { sanitizeRows } from './sanitize'
 
 /** Tablas que viajan en la copia, en el orden de la base. */
-export const BACKUP_TABLES = ['settings', 'tasks', 'completions', 'days', 'nights', 'objectives', 'reviews', 'cookies'] as const
+export const BACKUP_TABLES = ['settings', 'tasks', 'completions', 'days', 'nights', 'objectives', 'reviews', 'cookies', 'boxes'] as const
 
 /** Ajustes propios de este dispositivo que no se traen de la copia. */
-const LOCAL_ONLY_SETTINGS = new Set(['ecosystem'])
+const LOCAL_ONLY_SETTINGS = new Set(['ecosystem', 'activeBox'])
 
 export interface ParsedBackup {
   tables: Record<(typeof BACKUP_TABLES)[number], unknown[]>

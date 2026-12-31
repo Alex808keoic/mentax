@@ -8,6 +8,11 @@ import { setStudyAsk, setStudyAskTime, toggleStudyItem } from '@/lib/store/db'
 import { StudyAsk, SubjectSheet } from '../study-sheet'
 import type { AppData } from '../data'
 import { StudySheet } from '../study-sheet'
+import { ExamSheet } from '../exam-sheet'
+import { PlayButton } from '../box-sheet'
+import { examNow, examNowText } from '@/lib/plan/exam-boxes'
+import { studyTarget } from '@/lib/plan/timebox'
+import type { BoxTarget } from '@/lib/model'
 import { AppHeader, Check, Section, tick, type Tab } from '../ui'
 
 const WD = ['DOM', 'LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB']
@@ -31,11 +36,17 @@ function countdown(due: string, today: string): string {
   return `En ${n} días`
 }
 
-export function StudyScreen({ data, notify }: { data: AppData; notify: (m: string) => void; go: (tab: Tab) => void }) {
+export function StudyScreen({ data, notify, openBox }: { data: AppData; notify: (m: string) => void; go: (tab: Tab) => void; openBox: (target: BoxTarget) => void }) {
   const { me, today } = data
   const study = data.study ?? { items: [] }
   const [sheet, setSheet] = useState<{ item?: StudyItem; kind?: StudyKind } | null>(null)
   const [asking, setAsking] = useState(false)
+  const [spreading, setSpreading] = useState<string | null>(null)
+  const toSpread = spreading ? study.items.find((i) => i.id === spreading) : undefined
+  const play = (item: StudyItem) => {
+    const target = studyTarget(item, today, study)
+    return target && data.activeBox?.refId !== item.id ? <PlayButton title={target.title} onClick={() => openBox(target)} /> : null
+  }
   const [subjectSheet, setSubjectSheet] = useState<{ subject?: StudySubject } | null>(null)
   const subjects = subjectsOf(study)
   const dot = (subject: string) => <span className="subj-dot" style={{ '--c': colorOf(study, subject) } as CSSProperties} aria-hidden />
@@ -107,8 +118,10 @@ export function StudyScreen({ data, notify }: { data: AppData; notify: (m: strin
             {exams.map((e) => {
               const studied = doneToday(e, today)
               const n = e.studied?.length ?? 0
+              const spread = examNow(e, data.boxes, today)
               return (
-                <div key={e.id} className="row study-row">
+                <div key={e.id} className="exam-block">
+                <div className="row study-row">
                   <DateBadge due={e.due} today={today} color={colorOf(study, e.subject)} />
                   <button type="button" className="task-body" onClick={() => setSheet({ item: e })}>
                     <span className="row-main">
@@ -119,6 +132,13 @@ export function StudyScreen({ data, notify }: { data: AppData; notify: (m: strin
                   <button type="button" className={`study-studied ${studied ? 'on' : ''}`} aria-pressed={studied} onClick={() => toggle(e)}>
                     {studied ? <><Check size={12} color="currentColor" /> Repasado</> : 'Repasé hoy'}
                   </button>
+                </div>
+                {e.due > today && (
+                  <div className="exam-spread">
+                    <button type="button" className="btn-link small" onClick={() => setSpreading(e.id)}>{spread ? examNowText(spread, today) : 'Repartir el repaso en varios días'}</button>
+                    {play(e)}
+                  </div>
+                )}
                 </div>
               )
             })}
@@ -140,6 +160,7 @@ export function StudyScreen({ data, notify }: { data: AppData; notify: (m: strin
                     <span className={`row-sub ${daysUntil(t.due, today) <= 1 ? 'accent' : ''}`}>{[t.note, `${t.kind === 'project' ? 'Entrega' : 'Para'} ${whenText(t.due, today)}`].filter(Boolean).join(' · ')}</span>
                   </span>
                 </button>
+                {play(t)}
               </div>
             ))}
           </div>
@@ -210,6 +231,7 @@ export function StudyScreen({ data, notify }: { data: AppData; notify: (m: strin
 
       </div>
 
+      {toSpread && <ExamSheet key={toSpread.id} item={toSpread} boxes={data.boxes} busy={data.busy} today={today} onClose={() => setSpreading(null)} notify={notify} />}
       {subjectSheet && <SubjectSheet key={subjectSheet.subject?.name ?? 'new'} subject={subjectSheet.subject} study={study} onClose={() => setSubjectSheet(null)} notify={notify} />}
       {asking && <StudyAsk study={study} occupation={me?.occupation} today={today} onClose={() => setAsking(false)} notify={notify} />}
       {sheet && <StudySheet key={sheet.item?.id ?? sheet.kind ?? 'new'} item={sheet.item} startKind={sheet.kind} study={study} occupation={me?.occupation} today={today} onClose={() => setSheet(null)} notify={notify} />}

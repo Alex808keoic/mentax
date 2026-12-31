@@ -29,6 +29,8 @@ export interface StudyItem {
   studied?: DayKey[]
   /** Exámenes: la nota, si la apunta después (0–10). */
   grade?: number
+  /** Exámenes: el repaso repartido en cajas, una entrada por caja (lib/plan/exam-boxes.ts). */
+  boxes?: { minutes: number; days: DayKey[] }
   createdAt: number
 }
 

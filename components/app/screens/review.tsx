@@ -47,6 +47,14 @@ function StatsView({ stats }: { stats: WeekStats }) {
           {stats.worst && <div className="row"><span className="row-main"><span className="row-sub">Lo que más te ha costado</span><span className="row-title">{stats.worst.title}</span></span><span className="row-trail num">{stats.worst.done}/{stats.worst.of}</span></div>}
         </div>
       )}
+      {stats.boxes && (
+        <Section title="Tu tiempo" foot={stats.boxes.rhythm.length ? undefined : 'Cuando termines lo mismo 3 veces con el reloj, aquí verás cuánto tardas de verdad.'}>
+          <div className="list">
+            <div className="row"><span className="row-main"><span className="row-title">Lo que empezaste con reloj y acabaste</span></span><span className="row-trail num">{stats.boxes.done}/{stats.boxes.total}</span></div>
+            {stats.boxes.rhythm.map((r) => <div key={r.name} className="row"><span className="row-main"><span className="row-title">{r.name}</span><span className="row-sub">{r.text}</span></span></div>)}
+          </div>
+        </Section>
+      )}
     </>
   )
 }
@@ -65,7 +73,7 @@ function CommentView({ comment }: { comment: NonNullable<WeekReview['comment']> 
 export function ReviewFlow({ data, week, onClose, notify }: { data: AppData; week: string; onClose: () => void; notify: (m: string) => void }) {
   const existing = data.reviews.find((r) => r.weekStart === week)
   const goalsOfWeek = useMemo(() => data.reviews.find((r) => r.weekStart === addDays(week, -7) && r.committedAt)?.nextGoals ?? [], [data.reviews, week])
-  const stats = useMemo(() => weekStats({ weekStart: week, today: data.today, logs: data.days, tasks: data.tasks, completions: data.completions, weekGoals: goalsOfWeek }), [week, data.today, data.days, data.tasks, data.completions, goalsOfWeek])
+  const stats = useMemo(() => weekStats({ weekStart: week, today: data.today, logs: data.days, tasks: data.tasks, completions: data.completions, weekGoals: goalsOfWeek, boxes: data.boxes }), [week, data.today, data.days, data.tasks, data.completions, goalsOfWeek, data.boxes])
 
   const [step, setStep] = useState(1)
   const [selfText, setSelfText] = useState(existing?.selfText ?? '')

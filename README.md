@@ -20,17 +20,26 @@ Next.js 16 (lee `AGENTS.md`: esta versión trae cambios; la documentación está
 
 `components/app/screens/`
 
-- **Hoy** (`today.tsx`): las tareas del día por momentos (mañana, tarde y noche), la racha, la galleta con la frase del día y la reflexión de la noche. Con «Ayer» se ve el día anterior.
+- **Hoy** (`today.tsx`): las tareas del día por momentos (mañana, tarde y noche), la racha, la galleta con la frase del día y la reflexión de la noche. Con «Ayer» se ve el día anterior. Las tareas y los deberes se pueden empezar con reloj, y «Organizar tu tarde» les pone hora (`lib/plan/dayplan.ts`).
 - **Reflexión** (`night.tsx`): escribir la noche con temporizador (2 o 5 minutos, o sin prisa), la respuesta de Mentax y una conversación corta. El borrador se guarda solo. Antes de las 7 de la mañana todavía es la noche anterior, y si no la escribiste, la de ayer se puede escribir hasta que acabe el día siguiente (`lib/plan/night-day.ts`).
 - **Objetivos** (`goals.tsx`): objetivos a corto, medio y largo plazo, con fecha o con cifra, y recomendaciones según «la vida que quieres» (`lib/plan/vision.ts`).
-- **Estudio** (`study.tsx`): deberes, exámenes y trabajos, solo para estudiantes (`lib/plan/study.ts`).
-- **Tú** (`me.tsx`): lo que Mentax ve en ti, tus valores y los repasos pasados.
+- **Estudio** (`study.tsx`): deberes, exámenes y trabajos, solo para estudiantes (`lib/plan/study.ts`). Un examen se puede repartir en varios ratos (`lib/plan/exam-boxes.ts`); si un día falla, su rato pasa solo a otro.
+- **Tú** (`me.tsx`): lo que Mentax ve en ti, tu ritmo (lo que calculas frente a lo que tardas), tus valores y los repasos pasados.
 - **Repaso del domingo** (`review.tsx`): el domingo (o el lunes, si se pasó) se repasa la semana y se fijan los objetivos de la siguiente (`lib/plan/review.ts`).
 - **Ajustes** (`settings.tsx`): perfil, cuenta y nube, compartir con AXIS, ayuda, descargar los datos, recuperar una copia y borrarlo todo.
 
+### Cajas de tiempo
+
+Una caja es un rato con límite para una sola cosa (`lib/plan/timebox.ts`; pantallas en `components/app/box-*.tsx`, `day-plan.tsx` y `exam-sheet.tsx`; estilos en `app/timebox.css`).
+
+- El reloj sale de la hora de empezar, no de contar segundos: aguanta recargas y el móvil bloqueado. El aviso solo suena con la app abierta.
+- Solo hay una en marcha, y no viaja a la nube ni a las copias (`activeBox`). Las terminadas se guardan en `boxes`.
+- Las cajas no cuentan en el % del día ni se envían a la IA o a AXIS. No llevan reloj la reflexión, los amigos, el descanso ni el sueño.
+- Tu ritmo sale a partir de 3 veces, con la mediana: un día raro no lo cambia.
+
 ## Datos
 
-- **En el móvil**: IndexedDB con Dexie (`lib/store/db.ts`, base `mentax-app`). Tablas: settings, tasks, completions, days, nights, objectives, reviews y cookies.
+- **En el móvil**: IndexedDB con Dexie (`lib/store/db.ts`, base `mentax-app`). Tablas: settings, tasks, completions, days, nights, objectives, reviews, cookies y boxes.
 - **Validación**: todo lo que se lee de la base o llega de la nube pasa por `lib/store/sanitize.ts`. Un registro roto se arregla o se ignora, nunca tumba una pantalla. Si algo falla, `app/error.tsx` permite reintentar y descargar los datos.
 - **Copias**: «Descargar mis datos» exporta un JSON y «Recuperar desde una copia» lo valida y lo restaura en una sola transacción (`lib/store/backup.ts` y `lib/store/legacy.ts`).
 - **Nube (opcional)**: con cuenta, los datos se sincronizan entre dispositivos en Supabase, en la tabla `app_records`, alojada en la UE y con RLS (`lib/ecosystem/cloud-sync.ts` y `mentax-sync.ts`). Se sincroniza al abrir, al volver a la app, al salir y cada minuto.

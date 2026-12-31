@@ -3,7 +3,7 @@
 import { addDays, dayKey } from '@/lib/dates'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { BookOpen, ExternalLink, Plus } from 'lucide-react'
-import { MOMENTS, MOMENT_LABEL, type Moment, type Task } from '@/lib/model'
+import { MOMENTS, MOMENT_LABEL, type BoxTarget, type Moment, type Task } from '@/lib/model'
 import { completionId, dayProgress, streak, tasksOn } from '@/lib/plan/schedule'
 import { extraFor, linkedTasksOn, withoutCovered } from '@/lib/plan/links'
 import { currentWeekGoals, reviewForGoalsOf, reviewWeekFor } from '@/lib/plan/review'
@@ -17,8 +17,12 @@ import { ScreenSheet } from '../screen-sheet'
 import { SCREEN_TEMPLATE } from '@/lib/plan/area-questions'
 import { formatHours } from '@/lib/plan/screen'
 import { PUSHUPS_DAYS, PUSHUPS_TEMPLATE, pushupsOn, pushupsTotal } from '@/lib/plan/pushups'
-import { colorOf, doneToday, isStudent, studySub, studyTitle, studyToday, type StudyItem } from '@/lib/plan/study'
+import { colorOf, doneToday, isStudent, studySub, studyTitle, type StudyItem } from '@/lib/plan/study'
+import { examNow, examNowText, studyForDay } from '@/lib/plan/exam-boxes'
+import { studyTarget, taskTarget } from '@/lib/plan/timebox'
 import { StudySheet } from '../study-sheet'
+import { PlayButton } from '../box-sheet'
+import { PlanEntry, PlanSection } from '../day-plan'
 import { GoalCheckSheet, WeekGoalRow } from '../goal-check-sheet'
 import { celebrate } from '../confetti'
 import { reflectionDate, requestLateNight } from './night'
@@ -83,7 +87,7 @@ function useJustChecked() {
   return [id, setId] as const
 }
 
-export function Today({ data, notify, go, openReview, openNight }: { data: AppData; notify: (m: string) => void; go: (tab: Tab) => void; openReview: (week: string) => void; openNight: (date: string) => void }) {
+export function Today({ data, notify, go, openReview, openNight, openBox, openPlan }: { data: AppData; notify: (m: string) => void; go: (tab: Tab) => void; openReview: (week: string) => void; openNight: (date: string) => void; openBox: (target: BoxTarget) => void; openPlan: () => void }) {
   const { today, me, tasks, completions, days, nights, cookie, reviews } = data
   const [sheet, setSheet] = useState<SheetState>(null)
   const [onYesterday, setOnYesterday] = useState(false)
@@ -114,7 +118,7 @@ export function Today({ data, notify, go, openReview, openNight }: { data: AppDa
   const doneIds = useMemo(() => new Set(completions.filter((c) => c.date === date).map((c) => c.taskId)), [completions, date])
   const linked = useMemo(() => linkedTasksOn(data.links, date), [data.links, date])
   const progress = dayProgress(shown, completions, date, extraFor(date, nightWritten, data.links))
-  const forClass = useMemo(() => studyToday(data.study, today), [data.study, today])
+  const forClass = useMemo(() => studyForDay(data.study, today, data.boxes), [data.study, today, data.boxes])
   const student = isStudent(me?.occupation)
   const [studyItem, setStudyItem] = useState<StudyItem | 'new' | null>(null)
   const run = streak(days, today)
@@ -143,6 +147,9 @@ export function Today({ data, notify, go, openReview, openNight }: { data: AppDa
       clearTimeout(stop)
     }
   }, [complete, today, onYesterday])
+
+  /** «Empezar»: solo hoy, en lo que falta por hacer y no está ya en marcha. */
+  const play = (target: BoxTarget | null, isDone: boolean) => (target && !isDone && !onYesterday && data.activeBox?.refId !== target.refId ? <PlayButton title={target.title} onClick={() => openBox(target)} /> : null)
 
   /** La reflexión: la de esta noche (o la de anoche, antes de las 7) se escribe; la de ayer ya escrita, se lee. */
   const openNightRow = () => {
@@ -202,9 +209,11 @@ export function Today({ data, notify, go, openReview, openNight }: { data: AppDa
             </button>
           </div>
         )}
+        {!onYesterday && <PlanEntry data={data} onOpen={openPlan} />}
       </div>
 
       <div className="desk-group today-extras">
+      {!onYesterday && <PlanSection data={data} onStart={openBox} onEdit={openPlan} notify={notify} />}
       {pushups && (
         <Section title="Misión del día" meta={`Día ${pushupsOn(date)} de ${PUSHUPS_DAYS}`} label="Misión del día">
           <div className="list with-lead">
@@ -236,6 +245,7 @@ export function Today({ data, notify, go, openReview, openNight }: { data: AppDa
           <div className="list with-lead">
             {forClass.map((item) => {
               const isDone = doneToday(item, today)
+              const spread = examNow(item, data.boxes, today)
               return (
                 <div key={item.id} className={`row task ${isDone ? 'is-done' : ''}`}>
                   <button type="button" className="task-check" aria-pressed={isDone} aria-label={isDone ? `Desmarcar «${studyTitle(item, today)}»` : `Marcar «${studyTitle(item, today)}» como hecho`} onClick={() => check(item.id, isDone, () => toggleStudyItem(item.id, today))}>
@@ -245,8 +255,10 @@ export function Today({ data, notify, go, openReview, openNight }: { data: AppDa
                     <span className="row-main">
                       <span className="row-title"><span className="subj-dot" style={{ '--c': colorOf(data.study, item.subject) } as CSSProperties} aria-hidden />{studyTitle(item, today)}</span>
                       <span className={`row-sub ${item.kind === 'exam' ? 'accent' : ''}`}>{studySub(item, today)}</span>
+                      {spread && <span className="row-sub">{examNowText(spread, today)}</span>}
                     </span>
                   </button>
+                  {play(studyTarget(item, today, data.study), isDone && !spread?.today)}
                 </div>
               )
             })}
@@ -282,6 +294,7 @@ export function Today({ data, notify, go, openReview, openNight }: { data: AppDa
                         {sub && <span className={`row-sub ${task.origin === 'goal' ? 'accent' : ''}`}>{sub}</span>}
                       </span>
                     </button>
+                    {play(taskTarget(task), isDone)}
                   </div>
                 )
               })}

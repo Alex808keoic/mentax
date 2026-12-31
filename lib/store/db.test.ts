@@ -1,8 +1,10 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { clearAll, db, saveNightReply, deleteTask, getMe, prepareDay, saveMe, saveNightText, saveObjective, saveTask, setDirectness, stepObjective, toggleDone } from './db'
+import { addBusy, addStudyItem, clearAll, db, discardBox, editStudySubject, extendBox, finishBox, getStudy, pauseBox, saveNightReply, startBox, deleteTask, getMe, prepareDay, saveMe, saveNightText, saveObjective, saveTask, setDirectness, stepObjective, toggleDone } from './db'
 import { weekStats } from '../plan/week'
+import { closeBox } from '../plan/timebox'
+import type { ActiveBox, BoxTarget } from '../model'
 
 const SUNDAY = '2026-12-06'
 const MONDAY = '2026-12-07'
@@ -92,6 +94,64 @@ describe('base local del nuevo Mentax', () => {
     assert.equal((await db.objectives.get(id))?.status, 'active')
     await stepObjective(id, 1)
     assert.equal((await db.objectives.get(id))?.status, 'done')
+  })
+
+  const running = async () => (await db.settings.get('activeBox'))?.value as ActiveBox
+  const choice = { minutes: 25, mode: 'soft' as const, goal: ' Ejercicios 3 a 5 ' }
+
+  it('una caja: solo una a la vez, y al terminar marca la tarea sin guardarse dos veces', async () => {
+    await me()
+    const id = await saveTask({ title: 'Recoger el cuarto', desc: '', moment: 'afternoon', days: all }, MONDAY)
+    const target: BoxTarget = { source: 'task', refId: id, title: 'Recoger el cuarto', group: 'Recoger el cuarto' }
+    assert.equal(await startBox(target, choice, MONDAY), true)
+    assert.equal(await startBox(target, choice, MONDAY), false)
+    await pauseBox()
+    await extendBox()
+    const box = await running()
+    assert.deepEqual([box.runningSince, box.goal, box.extra], [null, 'Ejercicios 3 a 5', 5])
+    const closed = closeBox(box, 'done', 22 * 60_000, Date.now())
+    await Promise.all([finishBox(closed), finishBox(closed)])
+    assert.equal(await db.boxes.count(), 1)
+    assert.equal(await running(), undefined)
+    assert.deepEqual([(await db.days.get(MONDAY))?.done, (await db.days.get(MONDAY))?.total], [1, 2])
+  })
+
+  it('si no la acabas, la tarea sigue sin hacer; si ya estaba marcada, no se desmarca', async () => {
+    const id = await saveTask({ title: 'Leer', desc: '', moment: 'afternoon', days: all }, MONDAY)
+    await startBox({ source: 'task', refId: id, title: 'Leer' }, choice, MONDAY)
+    await finishBox(closeBox(await running(), 'almost', 60_000 * 25, Date.now()))
+    assert.equal(await db.completions.count(), 0)
+    await toggleDone(id, MONDAY)
+    await startBox({ source: 'task', refId: id, title: 'Leer' }, choice, MONDAY)
+    await finishBox(closeBox(await running(), 'done', 60_000 * 25, Date.now()))
+    assert.equal(await db.completions.count(), 1)
+  })
+
+  it('los deberes quedan hechos; un examen, repasado hoy si le has dedicado un rato de verdad', async () => {
+    await addStudyItem({ kind: 'homework', subject: 'Mates', due: '2026-12-08' }, MONDAY)
+    await addStudyItem({ kind: 'exam', subject: 'Historia', due: '2026-12-11' }, MONDAY)
+    const [hw, exam] = (await getStudy()).items
+    const run = async (refId: string, result: 'done' | 'missing', minutes: number) => {
+      await startBox({ source: 'study', refId, title: 'x', group: 'Mates' }, choice, MONDAY)
+      await finishBox(closeBox(await running(), result, minutes * 60_000, Date.now()))
+      return (await getStudy()).items.find((i) => i.id === refId)
+    }
+    assert.equal((await run(hw.id, 'missing', 25))?.doneOn, undefined)
+    assert.equal((await run(hw.id, 'done', 5))?.doneOn, MONDAY)
+    assert.equal((await run(exam.id, 'done', 4))?.studied, undefined)
+    assert.deepEqual((await run(exam.id, 'missing', 25))?.studied, [MONDAY])
+    assert.deepEqual((await run(exam.id, 'done', 25))?.studied, [MONDAY])
+    await editStudySubject('Mates', { name: 'Matemáticas', color: '#0090ff' })
+    assert.ok((await db.boxes.toArray()).every((b) => b.group === 'Matemáticas'))
+  })
+
+  it('descartar no guarda nada, y lo de solo hoy se limpia al pasar', async () => {
+    await startBox({ source: 'task', refId: 'x', title: 'x' }, choice, MONDAY)
+    await discardBox()
+    assert.deepEqual([await running(), await db.boxes.count()], [undefined, 0])
+    await addBusy({ title: 'Dentista', from: 1000, to: 1060, days: all, once: SUNDAY }, SUNDAY)
+    await addBusy({ title: ' Baloncesto ', from: 1080, to: 1215, days: all }, MONDAY)
+    assert.deepEqual(((await db.settings.get('busy'))?.value as { title: string }[]).map((b) => b.title), ['Baloncesto'])
   })
 
   it('los datos de la semana salen de lo guardado cada día', async () => {

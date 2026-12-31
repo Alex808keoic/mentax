@@ -7,7 +7,7 @@ export const LEGAL_APP: LegalApp = {
   what: 'una app de reflexión personal: escribes cómo te ha ido el día, sigues tu rutina y tus objetivos, y AXIS te ayuda a ver lo que se repite y qué cambiar.',
   access: 'Mentax se abre con la suscripción a Mentax o con el Pack completo. La compra se vincula una vez en la app AXIS.',
   local:
-    'Lo que escribes en Mentax se guarda en tu dispositivo: tus noches, tu rutina, tus objetivos, tus conversaciones con AXIS y lo que AXIS recuerda de ti.',
+    'Lo que escribes en Mentax se guarda en tu dispositivo: tus noches, tu rutina, tus objetivos, los ratos que mides con el reloj y tu plan de la tarde, tus conversaciones con AXIS y lo que AXIS recuerda de ti.',
   cloud: [
     'Una copia de tus datos de Mentax, para tenerlos en otro dispositivo. Puedes borrarla desde Ajustes («Borrar la copia de la nube»).',
     'Si lo activas en Ajustes, un resumen semanal para la app AXIS (tu rutina, tu racha y el porcentaje de cada día). Nunca lo que escribes. «Dejar de compartir» lo borra.',

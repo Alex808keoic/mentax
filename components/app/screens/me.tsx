@@ -8,6 +8,7 @@ import { MEMORY_KIND_LABEL, MEMORY_KINDS, type Memory } from '@/lib/plan/memory'
 import { db, forgetMemory } from '@/lib/store/db'
 import { addDays } from '@/lib/dates'
 import { localPatterns, reviewWeekFor, weeksSince } from '@/lib/plan/review'
+import { rhythms, rhythmText } from '@/lib/plan/timebox'
 import { hasAbout, MOTIVATORS, STRENGTHS, STRUGGLES, type Option, type Profile } from '@/lib/plan/profile'
 import { AIUnavailableError, INSIGHTS_MIN_NIGHTS, insightsDue, refreshInsights } from '@/lib/ai/client'
 import type { DayLog, Night, WeekReview } from '@/lib/model'
@@ -109,6 +110,7 @@ export function MeScreen({ data, notify, openSettings, openReview, openPastRevie
   const dueWeek = reviewWeekFor(today, reviews, me ? dayKey(new Date(me.createdAt)) : undefined)
   const patterns = [...(insights?.patrones ?? []), ...localPatterns(days)].slice(0, 5)
   const done = reviews.filter((r) => r.committedAt)
+  const pace = rhythms(data.boxes).slice(0, 5)
 
   const refresh = async () => {
     setBusy(true)
@@ -229,6 +231,16 @@ export function MeScreen({ data, notify, openSettings, openReview, openPastRevie
           <div className="list">
             {patterns.map((p, i) => (
               <div key={i} className="row"><span className="row-main"><span className="row-title" style={{ fontWeight: 400 }}>{p}</span></span></div>
+            ))}
+          </div>
+        </Section>
+      )}
+
+      {pace.length > 0 && (
+        <Section title="Tu ritmo" foot="Lo que calculas frente a lo que tardas, de lo que haces con el reloj.">
+          <div className="list">
+            {pace.map((r) => (
+              <div key={r.name} className="row"><span className="row-main"><span className="row-title">{r.name}</span><span className="row-sub">{rhythmText(r)}</span></span></div>
             ))}
           </div>
         </Section>

@@ -2,8 +2,9 @@
  * Los datos de una semana para el repaso del domingo y lo que se ve en «Tú». Funciones puras.
  */
 import { addDays, parseDayKey, weekDays } from '../dates'
-import type { Completion, DayKey, DayLog, Task, TaskStat, WeekGoal, WeekStats } from '../model'
+import type { Completion, DayKey, DayLog, Task, TaskStat, TimeBox, WeekGoal, WeekStats } from '../model'
 import { isOn, streak } from './schedule'
+import { weekBoxes } from './timebox'
 
 const endOfDay = (date: DayKey) => parseDayKey(addDays(date, 1)).getTime() - 1
 
@@ -19,7 +20,7 @@ function taskStats(tasks: readonly Task[], completions: readonly Completion[], d
     .filter((s) => s.of >= 3)
 }
 
-export function weekStats(input: { weekStart: DayKey; today: DayKey; logs: readonly DayLog[]; tasks: readonly Task[]; completions: readonly Completion[]; weekGoals: readonly WeekGoal[] }): WeekStats {
+export function weekStats(input: { weekStart: DayKey; today: DayKey; logs: readonly DayLog[]; tasks: readonly Task[]; completions: readonly Completion[]; weekGoals: readonly WeekGoal[]; boxes?: readonly TimeBox[] }): WeekStats {
   const days = weekDays(input.weekStart).filter((d) => d <= input.today)
   const byDate = new Map(input.logs.map((l) => [l.date, l]))
   const perDay = weekDays(input.weekStart).map((date) => {
@@ -40,6 +41,7 @@ export function weekStats(input: { weekStart: DayKey; today: DayKey; logs: reado
   const best = [...stats].sort((a, b) => ratio(b) - ratio(a) || b.of - a.of)[0]
   const worst = [...stats].sort((a, b) => ratio(a) - ratio(b) || b.of - a.of).find((s) => s !== best && ratio(s) < 1)
   const last = days[days.length - 1] ?? input.weekStart
+  const boxes = weekBoxes(input.boxes ?? [], input.weekStart)
   return {
     pct: total > 0 ? Math.round((done / total) * 100) : null,
     streak: streak(input.logs, last),
@@ -48,6 +50,7 @@ export function weekStats(input: { weekStart: DayKey; today: DayKey; logs: reado
     goalsTotal: input.weekGoals.length,
     ...(best ? { best } : {}),
     ...(worst ? { worst } : {}),
+    ...(boxes ? { boxes } : {}),
   }
 }
 

@@ -17,7 +17,9 @@ import { PUSHUPS_COVERS, pushupsTask } from '../plan/pushups'
 import { addDays, dayKey } from '../dates'
 import { dismissIdea, MAX_VISION, type GoalIdea, type GoalIdeas, type VisionRead } from '../plan/vision'
 import { isScreenTitle, logScreenHours, screenStateFor, screenTaskTitle, type ScreenState } from '../plan/screen'
-import type { AreaId, ChatLine, Completion, Horizon, Cookie, DayKey, DayLog, GoalCheck, Insights, Me, Moment, Night, NightMinutes, NightReply, Objective, Task, WeekReview } from '../model'
+import { boxCounts, extend, pause, resume } from '../plan/timebox'
+import { sanitizeActiveBox, sanitizeBusy } from './sanitize'
+import type { ActiveBox, AreaId, BoxMode, BoxTarget, BusySlot, ChatLine, Completion, Horizon, Cookie, DayKey, DayLog, DayPlan, GoalCheck, Insights, Me, Moment, Night, NightMinutes, NightReply, Objective, Task, TimeBox, WeekReview } from '../model'
 
 export interface SettingRow {
   key: string
@@ -33,6 +35,7 @@ class MentaxAppDB extends Dexie {
   objectives!: Table<Objective, string>
   reviews!: Table<WeekReview, DayKey>
   cookies!: Table<Cookie, DayKey>
+  boxes!: Table<TimeBox, string>
 
   constructor() {
     super('mentax-app')
@@ -46,6 +49,8 @@ class MentaxAppDB extends Dexie {
       reviews: 'weekStart',
       cookies: 'date',
     })
+    // Las cajas de tiempo (lib/plan/timebox.ts).
+    this.version(2).stores({ boxes: 'id, date, refId' })
   }
 }
 
@@ -272,6 +277,10 @@ export async function addStudySubject(name: string, color?: string): Promise<voi
 
 export async function editStudySubject(name: string, next: StudySubject): Promise<void> {
   await changeStudy((s) => editSubject(s, name, next))
+  // «Tu ritmo» sigue a la asignatura con su nombre nuevo.
+  const same = name.trim().toLowerCase()
+  const group = next.name.trim().slice(0, 40)
+  if (group) await db.boxes.filter((b) => b.source === 'study' && b.group?.trim().toLowerCase() === same).modify({ group })
 }
 
 export async function removeStudySubject(name: string): Promise<void> {
@@ -560,6 +569,97 @@ export async function openCookie(date: DayKey): Promise<void> {
 
 export async function saveInsights(insights: Insights): Promise<void> {
   await putSetting('insights', insights)
+}
+
+// ── Cajas de tiempo ─────────────────────────────────────
+
+/** La caja en marcha, solo en este dispositivo (no viaja a la nube ni en las copias). */
+export const ACTIVE_BOX_KEY = 'activeBox'
+export const DAY_PLAN_KEY = 'dayPlan'
+export const BUSY_KEY = 'busy'
+
+const activeBox = async (): Promise<ActiveBox | null> => sanitizeActiveBox((await db.settings.get(ACTIVE_BOX_KEY))?.value)
+
+/** Empieza una caja. Solo hay una a la vez: si ya hay otra en marcha, no hace nada y devuelve false. */
+export async function startBox(target: BoxTarget, choice: { minutes: number; mode: BoxMode; goal: string }, date: DayKey = dayKey()): Promise<boolean> {
+  return db.transaction('rw', db.settings, async () => {
+    if (await activeBox()) return false
+    const now = Date.now()
+    const box: ActiveBox = { ...target, id: newId(), date, goal: choice.goal.trim().slice(0, 120), minutes: choice.minutes, mode: choice.mode, extra: 0, startedAt: now, runningSince: now, elapsed: 0 }
+    await db.settings.put({ key: ACTIVE_BOX_KEY, value: box })
+    return true
+  })
+}
+
+async function changeActiveBox(change: (box: ActiveBox, now: number) => ActiveBox): Promise<void> {
+  await db.transaction('rw', db.settings, async () => {
+    const box = await activeBox()
+    if (box) await db.settings.put({ key: ACTIVE_BOX_KEY, value: change(box, Date.now()) })
+  })
+}
+
+export const pauseBox = () => changeActiveBox(pause)
+export const resumeBox = () => changeActiveBox(resume)
+export const extendBox = () => changeActiveBox((box, now) => extend(box, now))
+
+/** «No contar esta caja»: se quita sin guardar nada. */
+export async function discardBox(): Promise<void> {
+  await db.settings.delete(ACTIVE_BOX_KEY)
+}
+
+/**
+ * Guarda la caja terminada y quita la que estaba en marcha. Con «Hecho» se marca la tarea o los deberes; un repaso
+ * cuenta como repasado si le has dedicado al menos la mitad. Un doble toque no la guarda dos veces.
+ */
+export async function finishBox(box: TimeBox): Promise<void> {
+  const saved = await db.transaction('rw', [db.settings, db.boxes, db.tasks, db.completions], async () => {
+    if ((await activeBox())?.id !== box.id) return false
+    await db.boxes.put(box)
+    await db.settings.delete(ACTIVE_BOX_KEY)
+    if (box.source === 'task') {
+      const id = completionId(box.refId, box.date)
+      if (box.result === 'done' && (await db.tasks.get(box.refId)) && !(await db.completions.get(id))) await db.completions.put({ id, taskId: box.refId, date: box.date, at: box.endedAt })
+      return true
+    }
+    const study = await getStudy()
+    const items = study.items.map((i) => {
+      if (i.id !== box.refId) return i
+      if (i.kind === 'exam') return boxCounts(box) && !i.studied?.includes(box.date) ? { ...i, studied: [...(i.studied ?? []), box.date] } : i
+      return box.result === 'done' && !i.doneOn ? { ...i, doneOn: box.date } : i
+    })
+    await db.settings.put({ key: 'study', value: { ...study, items } })
+    return true
+  })
+  if (saved) await refreshDay(box.date)
+}
+
+/** El repaso de un examen repartido en cajas (sin nada, se quita el reparto). */
+export async function setExamBoxes(id: string, boxes: StudyItem['boxes'] | null): Promise<void> {
+  await updateStudyItem(id, { boxes: boxes ?? undefined })
+}
+
+/** El plan de la tarde: uno, el del día. */
+export async function saveDayPlan(plan: DayPlan): Promise<void> {
+  await db.settings.put({ key: DAY_PLAN_KEY, value: plan })
+}
+
+export async function clearDayPlan(): Promise<void> {
+  await db.settings.delete(DAY_PLAN_KEY)
+}
+
+/** Algo que ya tienes a una hora, de solo hoy o que se repite. Lo de otros días sueltos ya pasados se va limpiando. */
+export async function addBusy(slot: Omit<BusySlot, 'id'>, today: DayKey = dayKey()): Promise<void> {
+  await db.transaction('rw', db.settings, async () => {
+    const list = sanitizeBusy((await db.settings.get(BUSY_KEY))?.value).filter((s) => !s.once || s.once >= today)
+    await db.settings.put({ key: BUSY_KEY, value: [...list, { ...slot, title: slot.title.trim().slice(0, 40), id: newId() }] })
+  })
+}
+
+export async function removeBusy(id: string): Promise<void> {
+  await db.transaction('rw', db.settings, async () => {
+    const list = sanitizeBusy((await db.settings.get(BUSY_KEY))?.value)
+    await db.settings.put({ key: BUSY_KEY, value: list.filter((s) => s.id !== id) })
+  })
 }
 
 // ── Todo ────────────────────────────────────────────────

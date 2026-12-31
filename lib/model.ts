@@ -211,6 +211,15 @@ export interface TaskStat {
   of: number
 }
 
+/** Lo de las cajas de tiempo de una semana (lib/plan/timebox.ts). */
+export interface WeekBoxes {
+  /** Cosas que acabaron hechas, de las que se empezaron con reloj. */
+  done: number
+  total: number
+  /** Lo que se va viendo de cuánto tardas en cada cosa. */
+  rhythm: { name: string; text: string }[]
+}
+
 export interface WeekStats {
   /** % de la rutina de la semana (lo hecho entre lo que había). */
   pct: number | null
@@ -222,6 +231,7 @@ export interface WeekStats {
   goalsTotal: number
   best?: TaskStat
   worst?: TaskStat
+  boxes?: WeekBoxes
 }
 
 /** El repaso del domingo de una semana (lunes `weekStart`) y el compromiso para la siguiente. */
@@ -240,6 +250,96 @@ export interface WeekReview {
   committedAt?: number
   createdAt: number
   updatedAt: number
+}
+
+// ── Cajas de tiempo (time boxing) ───────────────────────
+
+/** De dónde sale una caja: una tarea del día o algo de Estudios. */
+export type BoxSource = 'task' | 'study'
+/** Al acabar el tiempo: `soft` avisa y deja ir cerrando; `hard` para. */
+export type BoxMode = 'soft' | 'hard'
+export type BoxResult = 'done' | 'almost' | 'missing'
+
+/** Aquello a lo que se le puede poner una caja. */
+export interface BoxTarget {
+  source: BoxSource
+  /** El id de la tarea o de lo de Estudios. */
+  refId: string
+  title: string
+  /** Con qué se compara para «Tu ritmo» («Mates»). Sin él, no se compara. */
+  group?: string
+  /** El color de la asignatura. */
+  color?: string
+  /** Los minutos que ya tiene puestos (por el plan, el examen o su nombre). */
+  minutes?: number
+  /** La caja del plan de la tarde a la que corresponde. */
+  planId?: string
+}
+
+/** Una caja terminada. */
+export interface TimeBox {
+  id: string
+  date: DayKey
+  source: BoxSource
+  refId: string
+  title: string
+  group?: string
+  planId?: string
+  /** Lo que querías dejar hecho, con tus palabras (puede ir vacío). */
+  goal: string
+  /** Los minutos que calculaste. */
+  minutes: number
+  mode: BoxMode
+  /** Los minutos que has estado de verdad. */
+  spent: number
+  result: BoxResult
+  startedAt: number
+  endedAt: number
+}
+
+/** La caja en marcha: solo hay una, y solo en este dispositivo. */
+export interface ActiveBox extends BoxTarget {
+  id: string
+  date: DayKey
+  goal: string
+  minutes: number
+  /** Los minutos añadidos con «5 minutos más». */
+  extra: number
+  mode: BoxMode
+  startedAt: number
+  /** Desde cuándo corre; null si está en pausa. */
+  runningSince: number | null
+  /** Lo que llevaba antes de la última pausa (ms). */
+  elapsed: number
+}
+
+/** Algo que ya tienes a una hora (baloncesto, inglés…). Horas en minutos desde las 00:00. */
+export interface BusySlot {
+  id: string
+  title: string
+  from: number
+  to: number
+  /** De lunes (0) a domingo (6). Sin efecto si hay `once`. */
+  days: boolean[]
+  once?: DayKey
+}
+
+export interface PlanItem {
+  id: string
+  source: BoxSource
+  refId: string
+  minutes: number
+  /** A qué hora empieza (minutos desde las 00:00). */
+  start: number
+}
+
+/** El plan de la tarde de un día. */
+export interface DayPlan {
+  date: DayKey
+  from: number
+  to: number
+  items: PlanItem[]
+  createdAt: number
 }
 
 /** La galleta de la suerte de un día. */

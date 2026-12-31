@@ -9,8 +9,8 @@ import { StudyScreen } from '@/components/app/screens/study'
 import { StudyAsk } from '@/components/app/study-sheet'
 import { CheckinSheet } from '@/components/app/checkin-sheet'
 import { nextCheckin } from '@/lib/plan/checkin'
-import type { Objective } from '@/lib/model'
-import { isStudent, shouldAsk } from '@/lib/plan/study'
+import type { BoxTarget, Objective, TimeBox } from '@/lib/model'
+import { colorOf, isStudent, shouldAsk } from '@/lib/plan/study'
 import { Today } from '@/components/app/screens/today'
 import { NightScreen, PastNight } from '@/components/app/screens/night'
 import { GoalsScreen } from '@/components/app/screens/goals'
@@ -27,7 +27,12 @@ import { OfflineNotice } from '@/components/mentax/offline-notice'
 import { AccessGate } from '@/components/mentax/access-gate'
 import { useScreenStack, type ScreenChange } from '@/lib/navigation/use-back'
 import { dayKey } from '@/lib/dates'
-import { enablePushups, prepareDay } from '@/lib/store/db'
+import { enablePushups, finishBox, prepareDay, startBox } from '@/lib/store/db'
+import { planRows } from '@/lib/plan/dayplan'
+import { useBoxAlarm, useScreenOn } from '@/components/app/box-alarm'
+import { BoxBar, BoxRunner, BoxSummary } from '@/components/app/box-runner'
+import { BoxSheet } from '@/components/app/box-sheet'
+import { PlanSheet } from '@/components/app/day-plan'
 import { hasPushups } from '@/lib/plan/pushups'
 import { refinePlan } from '@/lib/ai/client'
 
@@ -169,16 +174,34 @@ function MentaxApp() {
     }
   }, [hasMe, objectives, asking, checkin])
 
+  // Una caja de tiempo: la hoja para empezarla, el reloj (que se puede dejar de fondo) y lo que sale al acabar.
+  const [boxFor, setBoxFor] = useState<BoxTarget | null>(null)
+  const [clockOpen, setClockOpen] = useState(true)
+  const [boxDone, setBoxDone] = useState<TimeBox | null>(null)
+  const [planning, setPlanning] = useState(false)
+  const activeBox = data?.activeBox
+  useBoxAlarm(activeBox, () => setClockOpen(true))
+  useScreenOn(!!activeBox && activeBox.runningSince !== null)
+  const openBox = useCallback(
+    (target: BoxTarget) => {
+      if (activeBox) {
+        setClockOpen(true)
+        notify('Termina primero lo que tienes en marcha.')
+      } else setBoxFor(target)
+    },
+    [activeBox, notify],
+  )
+
   const restoring = eco.cloud.restoring && !hasMe
   if (!data || restoring) return <main className="app-shell"><div className="phone-frame"><div className="screen"><Loading text={restoring ? 'Recuperando tus datos…' : 'Cargando…'} /></div></div></main>
   if (!data.me) return <main className="app-shell"><div className="phone-frame"><Onboarding /></div></main>
 
   const openReview = (week: string) => setLayer({ kind: 'review', week })
   const content = {
-    today: <Today data={data} notify={notify} go={go} openReview={openReview} openNight={(date) => setLayer({ kind: 'night', date })} />,
+    today: <Today data={data} notify={notify} go={go} openReview={openReview} openNight={(date) => setLayer({ kind: 'night', date })} openBox={openBox} openPlan={() => setPlanning(true)} />,
     night: <NightScreen data={data} go={go} openNight={(date) => setLayer({ kind: 'night', date })} />,
     goals: <GoalsScreen data={data} notify={notify} go={go} openReview={openReview} />,
-    study: <StudyScreen data={data} notify={notify} go={go} />,
+    study: <StudyScreen data={data} notify={notify} go={go} openBox={openBox} />,
     me: <MeScreen data={data} notify={notify} openSettings={(view?: SettingsView) => setLayer({ kind: 'settings', view })} openReview={openReview} openPastReview={(week) => setLayer({ kind: 'pastReview', week })} />,
   }[route.tab === 'study' && !isStudent(data.me.occupation) ? 'today' : route.tab]
 
@@ -194,12 +217,51 @@ function MentaxApp() {
     overlay = review ? <Layer title={weekTitle(review.weekStart)} onClose={closeLayer}><PastReview review={review} /></Layer> : null
   }
 
+  let clock: React.ReactNode = null
+  if (boxDone) {
+    const rows = data.plan ? planRows(data.plan, data) : []
+    const next = rows.find((r) => !r.done && r.id !== boxDone.planId)
+    const again = data.study?.items.find((i) => i.id === boxDone.refId)
+    const close = () => setBoxDone(null)
+    clock = (
+      <BoxSummary
+        box={boxDone}
+        boxes={data.boxes}
+        planDone={!!boxDone.planId && !next}
+        next={next && { title: next.target.title, color: next.target.color, start: () => { close(); setBoxFor(next.target) } }}
+        onAgain={(minutes) => {
+          const { source, refId, title, group, planId, goal, mode } = boxDone
+          setClockOpen(true)
+          void startBox({ source, refId, title, group, planId, ...(again ? { color: colorOf(data.study, again.subject) } : {}) }, { minutes, mode, goal }).then(close)
+        }}
+        onClose={close}
+      />
+    )
+  } else if (data.activeBox && clockOpen) {
+    const study = data.study?.items.find((i) => i.id === data.activeBox?.refId)
+    const doneText = study?.kind === 'exam' ? 'Has repasado lo que querías' : study?.kind === 'project' ? 'El trabajo está acabado del todo' : study ? 'Los marco como hechos' : 'Lo marco en tu día'
+    clock = (
+      <BoxRunner
+        key={data.activeBox.id}
+        box={data.activeBox}
+        doneText={doneText}
+        onMinimize={() => setClockOpen(false)}
+        onFinish={(box) => {
+          setBoxDone(box)
+          void finishBox(box)
+        }}
+      />
+    )
+  }
+
   // En el ordenador, la barra lateral; el repaso de la semana, que pide calma, va a toda la ventana sin ella.
   const pick = (tab: Tab) => {
     setLayer(null)
     go(tab)
   }
   const tabs = tabsFor(isStudent(data.me.occupation))
+  /** Con algo a pantalla completa o a medias, las preguntas de Mentax esperan. */
+  const busyScreen = !!overlay || !!clock || !!boxFor || planning
 
   return (
     <>
@@ -222,10 +284,14 @@ function MentaxApp() {
       <div className="phone-frame">
         <OfflineNotice />
         {content}
+        {data.activeBox && !clock && <BoxBar box={data.activeBox} onOpen={() => setClockOpen(true)} />}
         <BottomNav active={route.tab} onPick={go} tabs={tabs} />
         {overlay}
-        {asking && !overlay && <StudyAsk study={data.study ?? { items: [] }} occupation={data.me.occupation} today={today} onClose={() => setAsking(false)} notify={notify} />}
-        {!asking && !overlay && checkin && <CheckinSheet key={checkin.id} objective={checkin} today={today} onClose={() => setCheckin(null)} notify={notify} />}
+        {planning && !clock && <PlanSheet data={data} onClose={() => setPlanning(false)} notify={notify} />}
+        {boxFor && !clock && <BoxSheet key={boxFor.refId} target={boxFor} boxes={data.boxes} onClose={() => setBoxFor(null)} onStarted={() => { setBoxFor(null); setClockOpen(true) }} />}
+        {clock}
+        {asking && !busyScreen && <StudyAsk study={data.study ?? { items: [] }} occupation={data.me.occupation} today={today} onClose={() => setAsking(false)} notify={notify} />}
+        {!asking && !busyScreen && checkin && <CheckinSheet key={checkin.id} objective={checkin} today={today} onClose={() => setCheckin(null)} notify={notify} />}
         {toast && <div className="toast" role="status">{toast}</div>}
       </div>
     </main>

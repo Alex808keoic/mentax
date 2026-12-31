@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { db } from './db'
 import { parseBackup } from './backup'
 import { exportAll, restoreBackup } from './legacy'
-import { sanitizeNight, sanitizeRows } from './sanitize'
+import { sanitizeActiveBox, sanitizeBusy, sanitizeNight, sanitizePlan, sanitizeRows } from './sanitize'
 
 const me = { key: 'me', value: { name: 'Ana', age: 16, wake: '07:30', sleep: '23:30', areas: ['health'], directness: 4, createdAt: 1, updatedAt: 1 } }
 const night = (date: string, text: unknown) => ({ date, text, minutes: 5, chat: [], createdAt: 1, updatedAt: 1 })
@@ -17,6 +17,27 @@ describe('datos rotos y copias (auditoría 2026-12, D-1 y U-1)', () => {
     assert.deepEqual([fixed?.text, fixed?.minutes, fixed?.chat, fixed?.reply], ['', 5, [], undefined])
     assert.equal(sanitizeRows('days', [{ date: '2026-12-10', total: -3, done: 99 }]).length, 1)
     assert.deepEqual(sanitizeRows<{ done: number; total: number }>('days', [{ date: '2026-12-10', total: 2, done: 99 }])[0], { date: '2026-12-10', total: 2, done: 2, proposed: false, updatedAt: 0 })
+  })
+
+  it('una caja, un plan o un horario rotos se arreglan o se descartan', () => {
+    const box = { id: 'b', date: '2027-01-11', source: 'study', refId: 'h', title: 'Mates', minutes: 25, spent: 30, result: 'done', mode: 'soft', goal: '', startedAt: 1, endedAt: 2 }
+    assert.equal(sanitizeRows('boxes', [box, { ...box, date: 'ayer' }, { ...box, refId: 3 }, null]).length, 1)
+    assert.deepEqual(sanitizeRows<{ spent: number; result: string }>('boxes', [{ ...box, spent: 'x', result: '?' }]).map((b) => [b.spent, b.result]), [[25, 'missing']])
+    assert.equal(sanitizeActiveBox({ ...box, elapsed: -4, runningSince: 'x' })?.elapsed, 0)
+    assert.equal(sanitizeActiveBox(undefined), null)
+    assert.equal(sanitizePlan({ date: '2027-01-11', from: 1020, to: 1200, items: [{ id: 'p', refId: 'h', start: 1020, minutes: 30 }, { id: 'q' }] })?.items.length, 1)
+    assert.equal(sanitizePlan({ date: '2027-01-11', items: [] }), null)
+    assert.equal(sanitizeBusy([{ id: 'b', title: 'Inglés', from: 1080, to: 1140, days: null }, { id: 'c', title: 'Al revés', from: 1200, to: 1100 }, 7]).length, 1)
+    assert.deepEqual(sanitizeBusy('x'), [])
+  })
+
+  it('una copia de antes de las cajas de tiempo se recupera igual, y la caja en marcha no viaja', async () => {
+    const parsed = parseBackup(file({ settings: [me, { key: 'activeBox', value: { id: 'x' } }] }))
+    if ('error' in parsed) throw new Error(parsed.error)
+    assert.deepEqual(parsed.tables.boxes, [])
+    assert.ok(!parsed.tables.settings.some((s) => (s as { key: string }).key === 'activeBox'))
+    await restoreBackup(parsed)
+    assert.equal(await db.boxes.count(), 0)
   })
 
   it('solo acepta copias del nuevo Mentax, con perfil', () => {

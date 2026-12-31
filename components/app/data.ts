@@ -2,13 +2,13 @@
 
 import { useLiveQuery } from 'dexie-react-hooks'
 import { dayKey } from '@/lib/dates'
-import { db } from '@/lib/store/db'
-import { sanitizeCookie, sanitizeRows, sanitizeSetting } from '@/lib/store/sanitize'
+import { ACTIVE_BOX_KEY, BUSY_KEY, DAY_PLAN_KEY, db } from '@/lib/store/db'
+import { sanitizeActiveBox, sanitizeBusy, sanitizeCookie, sanitizePlan, sanitizeRows, sanitizeSetting } from '@/lib/store/sanitize'
 import type { Links } from '@/lib/plan/links'
 import type { ScreenState } from '@/lib/plan/screen'
 import type { StudyState } from '@/lib/plan/study'
 import type { GoalIdeas, VisionRead } from '@/lib/plan/vision'
-import type { Completion, Cookie, DayLog, Insights, Me, Night, Objective, Task, WeekReview } from '@/lib/model'
+import type { ActiveBox, BusySlot, Completion, Cookie, DayLog, DayPlan, Insights, Me, Night, Objective, Task, TimeBox, WeekReview } from '@/lib/model'
 
 export interface AppData {
   today: string
@@ -31,6 +31,14 @@ export interface AppData {
   goalIdeas: GoalIdeas | null
   /** Lo que Mentax vio en la vida que quieres (lib/plan/vision.ts). */
   visionRead: VisionRead | null
+  /** Las cajas de tiempo terminadas (lib/plan/timebox.ts). */
+  boxes: TimeBox[]
+  /** La que está en marcha en este dispositivo. */
+  activeBox: ActiveBox | null
+  /** El plan de la tarde de hoy (lib/plan/dayplan.ts). */
+  plan: DayPlan | null
+  /** Lo que ya tienes a una hora: baloncesto, inglés… */
+  busy: BusySlot[]
 }
 
 /** Datos vivos de la base local; undefined mientras cargan. Las pantallas se actualizan solas al guardar. */
@@ -50,6 +58,11 @@ export function useAppData(today: string = dayKey()): AppData | undefined {
   const visionRead = useLiveQuery(async () => ((await db.settings.get('visionRead'))?.value as VisionRead | undefined) ?? null)
   const goalIdeas = useLiveQuery(async () => ((await db.settings.get('goalIdeas'))?.value as GoalIdeas | undefined) ?? null)
   const screen = useLiveQuery(async () => ((await db.settings.get('screen'))?.value as ScreenState | undefined) ?? null)
+  const boxes = useLiveQuery(async () => sanitizeRows<TimeBox>('boxes', await db.boxes.toArray()).sort((a, b) => a.startedAt - b.startedAt))
+  const activeBox = useLiveQuery(async () => sanitizeActiveBox((await db.settings.get(ACTIVE_BOX_KEY))?.value))
+  const savedPlan = useLiveQuery(async () => sanitizePlan((await db.settings.get(DAY_PLAN_KEY))?.value))
+  const busy = useLiveQuery(async () => sanitizeBusy((await db.settings.get(BUSY_KEY))?.value))
+  if (!boxes || activeBox === undefined || savedPlan === undefined || !busy) return undefined
   if (me === undefined || !tasks || !completions || !days || !nights || !objectives || !reviews || cookie === undefined || insights === undefined || links === undefined || screen === undefined || study === undefined || goalIdeas === undefined || visionRead === undefined) return undefined
-  return { today, me, tasks, completions, days, nights, objectives, reviews, cookie, insights, links, screen, study, goalIdeas, visionRead }
+  return { today, me, tasks, completions, days, nights, objectives, reviews, cookie, insights, links, screen, study, goalIdeas, visionRead, boxes, activeBox, plan: savedPlan?.date === today ? savedPlan : null, busy }
 }
