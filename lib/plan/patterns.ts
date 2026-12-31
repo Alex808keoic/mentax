@@ -11,6 +11,7 @@
  */
 import { addDays } from '../dates'
 import { AREA_LABEL, MOMENTS, type AreaId, type Completion, type DayKey, type DayLog, type Moment, type Night, type Task } from '../model'
+import { dayMood } from './journal'
 import { completionId, isOn } from './schedule'
 
 /** Hasta dónde mira: lo de hace medio año ya no eres tú. */
@@ -28,7 +29,7 @@ export interface PatternInput {
   tasks: readonly Task[]
   completions: readonly Completion[]
   logs: readonly DayLog[]
-  nights: readonly Pick<Night, 'date' | 'reply' | 'entries'>[]
+  nights: readonly Pick<Night, 'date' | 'mood' | 'reply' | 'entries'>[]
   /** Horas de móvil por día (lib/plan/screen.ts). */
   phone?: Readonly<Record<DayKey, number>>
 }
@@ -85,7 +86,7 @@ export function findPatterns(input: PatternInput): PatternReport {
   const logs = input.logs.filter((l) => inWindow(l.date) && l.total > 0)
   // Un día sin nada hecho seguramente ni se abrió Mentax: no dice qué cuesta.
   const lived = new Set(logs.filter((l) => l.done > 0).map((l) => l.date))
-  const mood = new Map(input.nights.filter((n) => inWindow(n.date) && typeof n.reply?.animo === 'number').map((n) => [n.date, n.reply!.animo as number]))
+  const mood = new Map<string, number>(input.nights.filter((n) => inWindow(n.date)).flatMap((n) => { const m = dayMood(n); return m ? [[n.date, m] as const] : [] }))
   const existed = (t: Task, d: DayKey) => t.createdAt <= new Date(`${d}T23:59:59`).getTime()
   const daysOf = (t: Task) => [...lived].filter((d) => isOn(t, d) && existed(t, d))
 

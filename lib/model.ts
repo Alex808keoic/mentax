@@ -118,16 +118,23 @@ export interface ChatLine {
   at: number
 }
 
-/** Tiempo que la persona quiere dedicar a la reflexión: 2 o 5 minutos, o 0 = sin prisa. */
+/**
+ * Tiempo que la persona quiere dedicar a la reflexión (preguntas iniciales): 2 o 5 minutos, o 0 = sin prisa. Decide
+ * cuántas preguntas guían la página. Las noches de antes del 2026-12-31 guardan el que se eligió cada vez.
+ */
 export type NightMinutes = 2 | 5 | 0
 
 /** Una entrada anterior del mismo día (journaling: se puede escribir más de una vez). Ya no se cambia. */
 export interface JournalEntry {
   id: string
-  /** La pregunta guía de la que partió, si eligió una. */
+  /** La pregunta con la que empezó, si no fue en blanco. */
   prompt: string | null
+  /** Las preguntas que fue abriendo después. */
+  guide?: string[]
   text: string
   minutes: NightMinutes
+  /** «Solo para mí»: nunca se envía a la IA. */
+  private?: boolean
   reply?: NightReply
   chat: ChatLine[]
   createdAt: number
@@ -142,8 +149,16 @@ export interface Night {
   date: DayKey
   text: string
   minutes: NightMinutes
-  /** La pregunta guía de la entrada actual, si eligió una. */
+  /** Cómo dice la persona que ha ido el día. Manda sobre lo que lea la IA: para usarlo, `dayMood` (lib/plan/journal.ts). */
+  mood?: Mood
+  /** Lo que ha sentido, con palabras de `FEELINGS` (lib/plan/journal.ts). */
+  feelings?: string[]
+  /** La pregunta con la que empezó la entrada actual, si no fue en blanco. */
   prompt?: string | null
+  /** Las preguntas que fue abriendo después. */
+  guide?: string[]
+  /** «Solo para mí»: la entrada actual nunca se envía a la IA. */
+  private?: boolean
   reply?: NightReply
   /** Si sigue hablando con Mentax después de su respuesta. */
   chat: ChatLine[]

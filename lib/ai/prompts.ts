@@ -142,7 +142,23 @@ function sheet(p: PersonContext, r: RoutineContext, perfil?: InsightsContext, de
   ].filter(Boolean).join('\n')
 }
 
-const TIME_HINT: Record<number, string> = { 2: 'Ha elegido 2 minutos: responde corto (2–4 frases).', 5: 'Ha elegido 5 minutos: respuesta media (4–7 frases).', 0: 'Va sin prisa: puedes extenderte algo más si lo que cuenta lo merece (hasta 9 frases), sin enrollarte.' }
+const TIME_HINT: Record<number, string> = { 2: 'Ha escrito poco: responde corto (2–4 frases).', 5: 'Respuesta media (3–6 frases).', 0: 'Ha escrito largo: puedes extenderte algo más si lo que cuenta lo merece (hasta 8 frases), sin enrollarte.' }
+
+const MOOD_SAID: Record<number, string> = { 1: 'mal', 2: 'regular', 3: 'normal', 4: 'bien', 5: 'muy bien' }
+/** Cómo dice que le ha ido: lo elige la persona al empezar la página. */
+const howItWent = (input: NightInput): string =>
+  input.animoDicho ? `Cómo dice que ha ido su día: ${MOOD_SAID[input.animoDicho] ?? 'normal'} (${input.animoDicho} de 5).${input.sentimientos?.length ? ` Lo que ha sentido: ${input.sentimientos.map(safe).join(', ')}.` : ''}\n` : ''
+
+/**
+ * Lo que hace que escribir ayude en vez de dar vueltas a lo mismo: juntar lo que se siente con lo que se piensa, tomar
+ * distancia con lo que duele y acabar en algo que sirva (estudios en el README, «Cómo guía la página»).
+ */
+const JOURNAL_RULES = `CÓMO AYUDA ESCRIBIR (tenlo en cuenta en el mensaje y en la pregunta):
+- Si ha dicho cómo le ha ido el día o qué ha sentido, créetelo: no se lo discutas ni le cambies la emoción. Si lo que escribe no cuadra con eso, interésate con curiosidad.
+- Día malo: primero acompaña. La pregunta empieza por «qué», «cómo» o «quién», no por «por qué», y ayuda a verlo con distancia (cómo lo vería alguien de fuera, qué le diría a alguien a quien quiere) o a encontrar un paso pequeño.
+- Día bueno: ayúdale a ver qué hizo para que saliera así, sin convertirlo en deberes.
+- Si en los recuerdos ya contó esto mismo varias veces y no hay nada nuevo, no le pidas que lo cuente otra vez: ayúdale a decidir qué hacer o con quién hablarlo.
+- No conviertas cada día en una lección: un día normal puede ser solo un día normal.`
 
 /**
  * Gemma cita con comillas dobles sin escapar y cierra el JSON a media frase: «Ese», en vez de «Ese "ya mañana"…»
@@ -163,18 +179,18 @@ export function nightPrompt(input: NightInput): PromptSpec {
 
 ${voice(input.persona)}
 
-Tu tarea: la persona escribe en su journal (no un diario de lo que ha hecho, sino un espacio para pensar sobre sí: lo que siente, por qué, lo que le ronda, lo que aprende). A veces parte de una pregunta guía; a veces escribe libre. Le contestas como alguien que la conoce y la ayuda a entenderse: no resumas ni comentes su día como un parte; fíjate en lo que hay debajo (qué siente, qué valora, qué se está diciendo, qué se repite) y devuélveselo para que lo vea más claro. Devuelve, en este orden:
+Tu tarea: la persona escribe en su journal (no un diario de lo que ha hecho, sino un espacio para pensar sobre sí: lo que siente, por qué, lo que le ronda, lo que aprende). A veces le guían unas preguntas (qué ha pasado, qué sintió, qué se lleva); a veces escribe libre. Le contestas como alguien que la conoce y la ayuda a entenderse: no resumas ni comentes su día como un parte; fíjate en lo que hay debajo (qué siente, qué valora, qué se está diciendo, qué se repite) y devuélveselo para que lo vea más claro. Devuelve, en este orden:
 - "temasDeHoy": de 1 a 4 temas que aparecen en lo que escribe AHORA, con sus palabras. El resto de la respuesta trata solo de ellos.
 - "recuerdo": el único recuerdo de otro día que vas a usar y con qué tema de hoy conecta, o cadena vacía si ninguno encaja.
-- "mensaje": tu respuesta, sin preguntas dentro (la única va en "pregunta"). ${TIME_HINT[input.minutos] ?? TIME_HINT[5]} Puedes separar ideas en dos párrafos con una línea en blanco. Si ves un patrón que se repite, explícalo con naturalidad. Si hace falta, un consejo concreto y pequeño. Si partió de una pregunta guía, responde a lo que ha contestado, no a la pregunta en sí. Si te cuenta qué le ha pasado hoy, contéstale a eso de verdad (lo que le ha pasado importa: alégrate, consuela o dale perspectiva) y ayúdale a sacarle algo sobre sí.
+- "mensaje": tu respuesta, sin preguntas dentro (la única va en "pregunta"). ${TIME_HINT[input.minutos] ?? TIME_HINT[5]} Puedes separar ideas en dos párrafos con una línea en blanco. Si ves un patrón que se repite, explícalo con naturalidad. Si hace falta, un consejo concreto y pequeño. Si ha ido escribiendo a partir de preguntas, contesta a lo que ha escrito, no a las preguntas. Si te cuenta qué le ha pasado hoy, contéstale a eso de verdad (lo que le ha pasado importa: alégrate, consuela o dale perspectiva) y ayúdale a sacarle algo sobre sí.
 - "pregunta": casi siempre una pregunta para que siga explorando y se conozca mejor: corta, abierta, concreta y sobre algo que ha escrito (el porqué de lo que siente, lo que hay detrás de una frase suya, lo que haría distinto, qué dice eso de ella). Que haga pensar, no que pida datos, y nada genérico («¿cómo te sientes?»). Pregunta también, con suavidad, cuando cuente algo de cómo la tratan otras personas, un conflicto o algo que le preocupa y no explica. Cadena vacía solo si lo que ha escrito ya está cerrado y otra pregunta sobraría.
 - Si es menor y cuenta problemas con otras personas (que no le respetan, que se meten con ella…), además de preguntar, recuérdale de forma natural que puede hablarlo con un adulto de confianza.
 - En la reflexión no recites su racha ni porcentajes: si un dato ayuda, cuéntalo con palabras y sin cifras.
 - ${PHRASE_RULES} No repitas frases de noches anteriores.
-- "animo": de 1 (muy mal) a 5 (muy bien), cómo parece que le ha ido el día según lo que escribe.
+- "animo": de 1 (muy mal) a 5 (muy bien), cómo parece que le ha ido el día según lo que escribe. Si ha dicho cómo le ha ido, ese mismo número.
 - "ajuste": cómo de directo deberías ser a partir de ahora: -1 si notas que necesita más suavidad (está mal, se viene abajo, le pesa), 1 si notas que se pone excusas y le vendría bien que le hablaras más claro, 0 si está bien así. Casi siempre 0.
 - ${serious(input.persona.edad)}
-${isShort(input.texto) ? '' : expert(input.delicado, input.texto)}${TODAY_RULES}
+${isShort(input.texto) ? '' : expert(input.delicado, input.texto)}${riskKinds(input.texto).length ? '' : `${JOURNAL_RULES}\n`}${TODAY_RULES}
 ${CRISIS_RULES}
 ${JSON_ONLY}`,
     user: `${input.tarde ? `Lo escribe al día siguiente: habla del ${input.diaSemana} (ayer). Contéstale sobre ese día, en pasado, sin reprocharle que lo escriba tarde.` : `Hoy es ${input.diaSemana}.`}
@@ -188,7 +204,7 @@ ${nights(input.anteriores)}
 ${input.frasesAntes?.length ? `\nFrases que ya le dejaste (no repetir ni comentar): ${input.frasesAntes.map((f) => `«${safe(f)}»`).join(' ')}\n` : ''}${input.antesHoy?.length ? `\nLo que ya escribió antes hoy (no lo vuelvas a comentar; úsalo solo si conecta con lo nuevo):\n${input.antesHoy.map((e) => `- ${e.guia ? `(Pregunta guía: ${safe(e.guia)}) ` : ''}${safe(e.texto).replace(/\s+/g, ' ')}${e.respuesta ? `\n  Le contestaste: ${e.respuesta}` : ''}`).join('\n')}\n` : ''}
 
 LO QUE ESCRIBE AHORA (contesta a esto)
-${input.guia ? `Pregunta guía de la que parte: ${safe(input.guia)}\n` : ''}${safe(input.texto)}
+${howItWent(input)}${input.guia ? `Preguntas por las que ha ido escribiendo: ${safe(input.guia)}\n` : ''}${safe(input.texto)}
 </datos>${isShort(input.texto) ? SHORT_NOTE : ''}`,
     schema: {
       type: 'object',
@@ -255,12 +271,12 @@ export function journalPromptsPrompt(input: PromptsInput): PromptSpec {
 
 ${voice(input.persona)}
 
-Tu tarea: proponer las preguntas guía de hoy para su journal. Son para pensar sobre sí (emociones, por qué hace lo que hace, lo que valora, lo que se repite, lo que aprende, lo que quiere), no para contar qué ha hecho hoy.
+Tu tarea: proponer tres preguntas para su journal. Le sirven para pensar sobre sí partiendo de algo suyo: una situación, una persona, algo que se repite, algo que quiere. Que suenen a lo que le preguntaría alguien que le conoce y le escucha, no a un test ni a un libro de autoayuda.
 Devuelve "preguntas": exactamente 3, distintas entre sí:
 - Una conectada con algo concreto que ha escrito estos días o con lo que quiere mejorar (sin citarle literalmente ni recordar datos íntimos de forma brusca).
 - Una sobre cómo se siente o qué le ronda.
 - Una que le ayude a verse con perspectiva o en positivo (aprendizaje, algo que hizo bien, lo que agradece), sin ser un tópico.
-Cómo tienen que ser: una sola pregunta cada una, corta (máximo 16 palabras), abierta, con palabras de todos los días, que se pueda contestar escribiendo y que no se conteste con sí o no. Sin marcar género. Nada parecido a las que ya usó. Si estos días lo está pasando mal, preguntas suaves, nada exigente.
+Cómo tienen que ser: concretas (se contestan con algo que ha pasado, no con una teoría sobre uno), una sola pregunta cada una, corta (máximo 16 palabras), abierta, con palabras de todos los días, que se pueda contestar escribiendo y que no se conteste con sí o no. Sin marcar género. Nada parecido a las que ya usó. Si estos días lo está pasando mal, preguntas suaves, nada exigente.
 ${JSON_ONLY}`,
     user: `Hoy es ${input.diaSemana}.
 

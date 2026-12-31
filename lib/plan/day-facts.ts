@@ -9,6 +9,7 @@ import { addDays } from '../dates'
 import type { AreaId, BusySlot, DayKey, Moment, Night, Task, TimeBox } from '../model'
 import { busyOn, toClock, toMinutes } from './dayplan'
 import { studyForDay } from './exam-boxes'
+import { dayMood } from './journal'
 import { linkedTasksOn, type Links } from './links'
 import type { Occupation } from './profile'
 import { isOn, weekdayIndex } from './schedule'
@@ -61,7 +62,7 @@ export function dayFacts(input: {
   study?: StudyState | null
   boxes?: readonly TimeBox[]
   busy?: readonly BusySlot[]
-  nights?: readonly Pick<Night, 'date' | 'reply' | 'entries'>[]
+  nights?: readonly Pick<Night, 'date' | 'mood' | 'reply' | 'entries'>[]
 }): DayFacts {
   const { date, me } = input
   const student = isStudent(me.occupation)
@@ -83,7 +84,7 @@ export function dayFacts(input: {
 
   const helped = (n: Pick<Night, 'reply' | 'entries'>) => !!n.reply?.ayuda || !!n.entries?.some((e) => e.reply?.ayuda)
   const nights = (input.nights ?? []).filter((n) => n.date < date)
-  const rough = nights.some((n) => n.date >= addDays(date, -7) && helped(n)) || nights.some((n) => n.date === addDays(date, -1) && (n.reply?.animo ?? 5) <= 2)
+  const rough = nights.some((n) => n.date >= addDays(date, -7) && helped(n)) || nights.some((n) => n.date === addDays(date, -1) && (dayMood(n) ?? 5) <= 2)
 
   return {
     date,

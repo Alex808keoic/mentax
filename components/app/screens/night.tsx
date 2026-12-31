@@ -3,29 +3,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { addDays } from '@/lib/dates'
 import { lateNightDate, reflectionDate } from '@/lib/plan/night-day'
-import type { JournalEntry, Night, NightMinutes } from '@/lib/model'
+import type { JournalEntry, Mood, Night } from '@/lib/model'
 import { riskKinds } from '@/lib/safety'
-import { askNight, askNightChat, AIUnavailableError, cachedPrompts, ensurePrompts, retryNightChat } from '@/lib/ai/client'
-import { DAY_PROMPT, dayEntries, dayText, LATE_DAY_PROMPT } from '@/lib/plan/journal'
-import { db, saveNightText } from '@/lib/store/db'
+import { askNight, askNightChat, AIUnavailableError, ensurePrompts, retryNightChat } from '@/lib/ai/client'
+import { dayEntries, dayPath, localPrompts, nextQuestion, pathOf, stepsFor, usedPrompts, youPath, type WritingPath } from '@/lib/plan/journal'
+import { db, saveNightMood, saveNightText, shareNight } from '@/lib/store/db'
 import type { AppData } from '../data'
-import { longDate, paragraphs, shortDate } from '../format'
-import { ArrowUp, PenLine, Plus, X } from 'lucide-react'
-import { AppHeader, Chevron, CrisisCard, HelpHint, HelpLink, MentaxHead, Notice, Section, type Tab } from '../ui'
-
-const MINUTE_OPTIONS: { value: NightMinutes; label: string }[] = [
-  { value: 2, label: '2 min' },
-  { value: 5, label: '5 min' },
-  { value: 0, label: 'Sin prisa' },
-]
-
-const PLACEHOLDER: Record<NightMinutes, string> = {
-  2: 'Unas líneas sobre lo que piensas o sientes ahora mismo.',
-  5: 'Lo que te ronda: qué sientes, por qué crees que es y qué te dice de ti.',
-  0: 'Sin prisa. Deja salir lo que tengas dentro, sin ordenarlo.',
-}
-
-const PROMPT_PLACEHOLDER = 'Contesta a tu manera, sin pensarlo demasiado.'
+import { longDate, paragraphs } from '../format'
+import { ArrowDown, ArrowUp, Lock, Plus } from 'lucide-react'
+import { HowItWent, MoodPicker, PastPages, PathSheet, PrivateTag, TomorrowCard } from '../journal'
+import { AppHeader, CrisisCard, HelpHint, HelpLink, MentaxHead, Notice, type Tab } from '../ui'
 
 export { reflectionDate } from '@/lib/plan/night-day'
 
@@ -37,9 +24,10 @@ export function requestLateNight(date: string): void {
   lateRequest = date
 }
 
-const MOOD_WORD: Record<number, string> = { 1: 'Día duro', 2: 'Regular', 3: 'Normal', 4: 'Buen día', 5: 'Gran día' }
-
 const words = (t: string) => t.trim().split(/\s+/).filter(Boolean).length
+
+/** Las preguntas con las que se escribió la entrada actual. */
+const askedOf = (n: Night | undefined): string[] => [n?.prompt ?? null, ...(n?.guide ?? [])].filter((q): q is string => !!q)
 
 /** El borrador de la entrada actual; el de una entrada nueva del mismo día va aparte. */
 const draftKey = (date: string) => `mentax.draft.${date}`
@@ -62,27 +50,10 @@ function writeDraft(key: string, text: string) {
   }
 }
 
-/** Cuenta atrás suave del tiempo elegido: no corta nada, solo avisa. Empieza al escribir. */
-function useWritingTimer(minutes: NightMinutes, started: boolean) {
-  const [left, setLeft] = useState<number | null>(null)
-  const startAt = useRef<number | null>(null)
-  useEffect(() => {
-    if (!started || minutes === 0) {
-      startAt.current = null
-      setLeft(null)
-      return
-    }
-    if (startAt.current === null) startAt.current = Date.now()
-    const total = minutes * 60_000
-    const tick = () => setLeft(Math.max(0, total - (Date.now() - (startAt.current ?? Date.now()))))
-    tick()
-    const id = window.setInterval(tick, 1000)
-    return () => window.clearInterval(id)
-  }, [minutes, started])
-  return left
-}
+/** Cuánto se espera a la IA para «Una pregunta para ti» antes de sacar una del banco local. */
+const QUESTION_WAIT = 6_000
 
-function MentaxReply({ night, minor, busyChat, chatError, onChat, onRetryChat }: { night: Night; minor: boolean; busyChat: boolean; chatError: string; onChat: (text: string) => void; onRetryChat: () => void }) {
+function MentaxReply({ night, minor, closed, busyChat, chatError, onChat, onRetryChat }: { night: Night; minor: boolean; /** Ahora es solo para la persona: se lee, pero no se sigue hablando. */ closed: boolean; busyChat: boolean; chatError: string; onChat: (text: string) => void; onRetryChat: () => void }) {
   const reply = night.reply!
   const [message, setMessage] = useState('')
   const kinds = riskKinds(night.text, ...night.chat.filter((l) => l.role === 'me').map((l) => l.text))
@@ -112,44 +83,23 @@ function MentaxReply({ night, minor, busyChat, chatError, onChat, onRetryChat }:
         {busyChat && <p className="chat-line mentax typing" aria-label="Mentax está escribiendo"><i /><i /><i /></p>}
         {chatError && <Notice text={chatError} action={waiting ? 'Reintentar' : undefined} onAction={onRetryChat} />}
         {chatError && <HelpHint />}
-        <div className="reply-input">
+        {!closed && <div className="reply-input">
           <input aria-label="Responder a Mentax" placeholder={reply.pregunta && night.chat.length === 0 ? 'Contéstale…' : 'Responder…'} value={message} onChange={(e) => setMessage(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && send()} maxLength={1500} disabled={busyChat} />
           <button type="button" onClick={send} disabled={!message.trim() || busyChat} aria-label="Enviar">
             <ArrowUp size={20} strokeWidth={2.2} aria-hidden />
           </button>
-        </div>
+        </div>}
       </article>
     </>
   )
 }
 
-/** Las preguntas guía del día: tocas una y escribes a partir de ella. */
-function PromptPicker({ dayPrompt, prompts, onPick }: { dayPrompt: string; prompts: string[] | null; onPick: (p: string) => void }) {
-  return (
-    <div className="prompts">
-      <p className="prompts-label">Elige por dónde empezar o escribe libre</p>
-      <button type="button" className="prompt-card day" onClick={() => onPick(dayPrompt)}>
-        <PenLine size={18} strokeWidth={2} aria-hidden />
-        <span>{dayPrompt}<small>Cuenta tu día, lo que quieras</small></span>
-      </button>
-      <p className="prompts-label">O piensa sobre ti</p>
-      {prompts
-        ? prompts.map((p) => (
-            <button key={p} type="button" className="prompt-card" onClick={() => onPick(p)}>
-              <PenLine size={18} strokeWidth={2} aria-hidden />
-              <span>{p}</span>
-            </button>
-          ))
-        : [0, 1, 2].map((i) => <span key={i} className="prompt-card skeleton" aria-hidden>·</span>)}
-    </div>
-  )
-}
-
 /** Una entrada anterior del mismo día: lo que escribiste y, plegado, lo que te dijo Mentax. */
-function EarlierEntry({ entry, minor }: { entry: Pick<JournalEntry, 'prompt' | 'text' | 'reply' | 'chat'>; minor: boolean }) {
+function EarlierEntry({ entry, minor }: { entry: Pick<JournalEntry, 'prompt' | 'text' | 'reply' | 'chat' | 'private'>; minor: boolean }) {
   const kinds = riskKinds(entry.text, ...entry.chat.filter((l) => l.role === 'me').map((l) => l.text))
   return (
     <article className="my-night">
+      {entry.private && <PrivateTag />}
       {entry.prompt && <p className="entry-prompt">{entry.prompt}</p>}
       {paragraphs(entry.text).map((p, i) => <p key={i} className="entry-text">{p}</p>)}
       {(kinds.length > 0 || entry.reply?.ayuda) && <CrisisCard minor={minor} message={entry.reply?.ayuda ?? null} kinds={kinds} />}
@@ -192,34 +142,29 @@ export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: 
   const night = nights.find((n) => n.date === date)
   const hasText = !!night?.text.trim()
   const [editing, setEditing] = useState(!hasText)
-  // Escribiendo otra entrada del mismo día (journaling): la actual pasa a «antes» al enviarla.
+  // Escribiendo otra entrada del mismo día: la actual pasa a «antes» al enviarla.
   const [adding, setAdding] = useState(false)
-  const [prompt, setPrompt] = useState<string | null>(night?.prompt ?? null)
-  const [prompts, setPrompts] = useState<string[] | null>(null)
-  useEffect(() => {
-    let live = true
-    setPrompts(cachedPrompts(date))
-    void ensurePrompts(date).then((list) => live && setPrompts(list))
-    return () => {
-      live = false
-    }
-  }, [date])
-  // Versión de la noche al empezar a editar: si cambia en otra pestaña o móvil mientras tanto, se avisa antes de pisarla.
-  const baseVersion = useRef(night?.updatedAt ?? 0)
+  // De qué escribe (null = página en blanco) y las preguntas que ya ha abierto, en orden: la última es la que se ve.
+  const opening = dayPath(date, null, [], late || date !== data.today).steps[0]
+  const [other, setOther] = useState<WritingPath | 'free' | null>(() => (hasText ? pathOf(night?.prompt) : null))
+  const [asked, setAsked] = useState<string[]>(() => (hasText ? askedOf(night) : [opening]))
+  const [picking, setPicking] = useState(false)
+  const [searching, setSearching] = useState(false)
+  // Lo que había escrito al empezar a editar: si cambia en otra pestaña o móvil mientras tanto, se avisa antes de pisarlo.
+  const baseText = useRef(night?.text.trim() ?? '')
   const submitting = useRef(false)
+  const paper = useRef<HTMLTextAreaElement>(null)
   const startEditing = () => {
-    baseVersion.current = night?.updatedAt ?? 0
+    baseText.current = night?.text.trim() ?? ''
     setError('')
     setEditing(true)
   }
   const [text, setText] = useState(() => night?.text || readDraft(draftKey(date)))
   const currentDraft = adding ? newDraftKey(date) : draftKey(date)
-  const [minutes, setMinutes] = useState<NightMinutes>(night?.minutes ?? me?.nightMinutes ?? 5)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
   const [busyChat, setBusyChat] = useState(false)
   const [chatError, setChatError] = useState('')
-  const left = useWritingTimer(minutes, editing && text.trim().length > 0)
   const minor = (me?.age ?? 18) < 18
   const kinds = riskKinds(text)
 
@@ -230,12 +175,14 @@ export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: 
     shownDate.current = date
     const n = nights.find((x) => x.date === date)
     setText(n?.text || readDraft(draftKey(date)))
-    setPrompt(n?.prompt ?? null)
+    setOther(n?.text.trim() ? pathOf(n.prompt) : null)
+    setAsked(n?.text.trim() ? askedOf(n) : [opening])
     setEditing(!n?.text.trim())
     setAdding(false)
+    setPicking(false)
     setError('')
-    baseVersion.current = n?.updatedAt ?? 0
-  }, [date, nights])
+    baseText.current = n?.text.trim() ?? ''
+  }, [date, nights, opening])
 
   const ask = async () => {
     setSending(true)
@@ -249,48 +196,85 @@ export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: 
     }
   }
 
-  const submit = async () => {
+  const submit = async (onlyMe: boolean) => {
     const clean = text.trim()
     if (!clean || sending || submitting.current) return
     submitting.current = true
     try {
-      const current = await db.nights.get(date)
-      if (current && current.updatedAt > baseVersion.current && current.text.trim() !== clean && current.text.trim()) {
-        baseVersion.current = current.updatedAt
-        setError('Esta noche se ha cambiado en otra pestaña o dispositivo. Si vuelves a enviar, se guardará lo que tienes aquí.')
+      const current = (await db.nights.get(date))?.text.trim() ?? ''
+      if (current && current !== baseText.current && current !== clean) {
+        baseText.current = current
+        setError('Esta página se ha cambiado en otra pestaña o dispositivo. Si vuelves a guardar, se quedará lo que tienes aquí.')
         return
       }
-      await submitText(clean)
+      const answered = !adding && clean === night?.text && (night?.prompt ?? null) === (asked[0] ?? null) && !!night?.reply
+      await saveNightText(date, clean, 0, { prompt: asked[0] ?? null, guide: asked.slice(1), newEntry: adding, private: onlyMe })
+      writeDraft(currentDraft, '')
+      setEditing(false)
+      setAdding(false)
+      if (!onlyMe && !answered) await ask()
     } finally {
       submitting.current = false
     }
   }
 
-  const submitText = async (clean: string) => {
-    const unchanged = !adding && clean === night?.text && minutes === night?.minutes && (night?.prompt ?? null) === prompt && !!night?.reply
-    await saveNightText(date, clean, minutes, { prompt, newEntry: adding })
-    writeDraft(currentDraft, '')
-    setEditing(false)
-    setAdding(false)
-    if (!unchanged) await ask()
-  }
-
   /** Otra entrada hoy: lo de antes queda guardado arriba y esta empieza en blanco. */
   const startNewEntry = () => {
-    baseVersion.current = night?.updatedAt ?? 0
+    baseText.current = night?.text.trim() ?? ''
     setError('')
     setChatError('')
     setText(readDraft(newDraftKey(date)))
-    setPrompt(null)
+    setOther('free')
+    setAsked([])
     setAdding(true)
     setEditing(true)
   }
 
   const cancelEditing = () => {
     setText(night?.text ?? '')
-    setPrompt(night?.prompt ?? null)
+    setOther(pathOf(night?.prompt))
+    setAsked(askedOf(night))
     setAdding(false)
     setEditing(false)
+  }
+
+  const toPaper = () => requestAnimationFrame(() => {
+    const el = paper.current
+    if (!el) return
+    el.focus()
+    el.setSelectionRange(el.value.length, el.value.length)
+  })
+
+  const pickPath = (path: WritingPath | 'free') => {
+    // Contar el día sigue cambiando con el ánimo: no se fija.
+    setOther(path !== 'free' && path.id === 'day' ? null : path)
+    setAsked(path === 'free' ? [] : [path.steps[0]])
+    setPicking(false)
+    toPaper()
+  }
+
+  /** Una pregunta de la IA para esta persona; si tarda o no hay, una del banco. */
+  const pickYou = async () => {
+    setSearching(true)
+    const local = localPrompts(date, me?.areas ?? [], usedPrompts(nights))
+    const list = await Promise.race([ensurePrompts(date).catch(() => local), new Promise<string[]>((ok) => setTimeout(() => ok(local), QUESTION_WAIT))])
+    const used = new Set([...(night ? [night.prompt, ...(night.entries ?? []).map((e) => e.prompt)] : []), asked[0]])
+    setSearching(false)
+    pickPath(youPath(list.find((q) => !used.has(q)) ?? local.find((q) => !used.has(q)) ?? local[0]))
+  }
+
+  /** La pregunta siguiente: el texto sigue en la misma página, en otro párrafo. */
+  const goOn = (question: string) => {
+    const next = `${text.trimEnd()}\n\n`
+    setAsked((list) => [...list, question])
+    setText(next)
+    writeDraft(currentDraft, next)
+    toPaper()
+  }
+
+  const share = async () => {
+    await shareNight(date)
+    await ask()
   }
 
   const chat = async (message: string) => {
@@ -317,26 +301,31 @@ export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: 
     }
   }
 
-  const past = nights.filter((n) => n.date !== date && n.text.trim()).slice(0, 14)
-  // Las preguntas que ya usaste hoy no se vuelven a proponer.
-  const usedToday = new Set(night ? [night.prompt, ...(night.entries ?? []).map((e) => e.prompt)].filter(Boolean) : [])
-  const freshPrompts = prompts?.filter((p) => !usedToday.has(p)) ?? null
   const earlier = night?.entries ?? []
-  const showEarlier = adding ? [...earlier, ...(night && hasText ? [{ prompt: night.prompt ?? null, text: night.text, reply: night.reply, chat: night.chat }] : [])] : earlier
-  const timerPct = left === null ? 0 : 100 - (left / (minutes * 60_000)) * 100
-  const timerText = left === null ? '' : left === 0 ? 'Se acabó tu tiempo: termina la idea y envíalo.' : `Te quedan ${Math.floor(left / 60_000)}:${String(Math.floor((left % 60_000) / 1000)).padStart(2, '0')}`
+  const showEarlier = adding ? [...earlier, ...(night && hasText ? [{ prompt: night.prompt ?? null, text: night.text, reply: night.reply, chat: night.chat, private: night.private }] : [])] : earlier
+  const mood = night?.mood ?? null
+  const feelings = night?.feelings ?? []
+  const day = dayPath(date, mood, feelings, late || date !== data.today)
+  const steps = other === 'free' ? [] : stepsFor(other ?? day, me?.nightMinutes === 2)
+  const question = asked[asked.length - 1]
+  // Con señales de riesgo no se sigue preguntando: lo primero es la ayuda.
+  const next = kinds.length === 0 && words(text) >= 3 ? nextQuestion(steps, asked) : null
+  const written = night?.text ?? ''
+  const serious = riskKinds(written).length > 0 || !!night?.reply?.ayuda
+  const hour = new Date().getHours()
+  const closing = !late && !serious && (hour >= 19 || hour < 7)
 
   return (
     <div className="screen night">
       <AppHeader />
       <div className="title-block">
         <p className="kicker">{date === data.today ? longDate(date) : late ? `${longDate(date)} · la de ayer` : `${longDate(date)} · anoche`}</p>
-        <h1>{adding ? 'Otra entrada' : hasText && !editing ? (date === data.today ? 'Tu página de hoy' : 'Tu página de ayer') : late ? '¿Qué te rondó ayer?' : '¿Qué te ronda hoy?'}</h1>
+        <h1>{adding ? 'Otra entrada' : hasText && !editing ? (date === data.today ? 'Tu página de hoy' : 'Tu página de ayer') : late ? '¿Cómo fue ayer?' : '¿Cómo ha ido el día?'}</h1>
         {late && (
           <button type="button" className="btn-link small" onClick={() => setLate(false)}>Volver a la de hoy</button>
         )}
         {!late && lateDate && editing && !text.trim() && (
-          <button type="button" className="btn-link small" onClick={() => setLate(true)}>¿Ayer no escribiste? Puedes hacerlo hasta el final de hoy</button>
+          <button type="button" className="btn-link small" onClick={() => setLate(true)}>Ayer no escribiste: aún puedes</button>
         )}
       </div>
 
@@ -348,52 +337,51 @@ export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: 
       )}
       {editing ? (
         <div className="write">
-          {!prompt && !text.trim() && <PromptPicker dayPrompt={late || date !== data.today ? LATE_DAY_PROMPT : DAY_PROMPT} prompts={freshPrompts} onPick={setPrompt} />}
-
-          <div className="seg" role="radiogroup" aria-label="Tiempo para escribir">
-            {MINUTE_OPTIONS.map((o) => (
-              <button key={o.value} type="button" role="radio" className={minutes === o.value ? 'on' : ''} aria-checked={minutes === o.value} onClick={() => setMinutes(o.value)}>{o.label}</button>
-            ))}
-          </div>
+          <MoodPicker mood={mood} feelings={feelings} label={late ? 'Cómo fue ayer' : 'Cómo ha ido el día'} onChange={(m: Mood | null, f) => void saveNightMood(date, m, f)} />
 
           <div className="write-paper">
-            {prompt && (
-              <p className="write-prompt">
-                <span>{prompt}</span>
-                <button type="button" onClick={() => setPrompt(null)} aria-label="Quitar la pregunta y escribir libre"><X size={18} strokeWidth={2} aria-hidden /></button>
-              </p>
-            )}
+            {question && <p className="write-prompt" key={question} aria-live="polite">{question}</p>}
             <textarea
+              ref={paper}
               className="night-text"
-              aria-label={prompt ? `Tu respuesta a: ${prompt}` : 'Lo que escribes'}
-              rows={minutes === 2 ? 6 : minutes === 5 ? 8 : 11}
+              aria-label={question ?? 'Lo que escribes'}
+              rows={6}
               value={text}
               onChange={(e) => {
                 setText(e.target.value)
                 writeDraft(currentDraft, e.target.value)
               }}
-              placeholder={prompt ? PROMPT_PLACEHOLDER : PLACEHOLDER[minutes]}
+              placeholder="Como te salga. Nadie lo va a corregir."
               maxLength={6000}
             />
-            <div className="write-meta" role="timer" aria-live="off">
-              <span>{timerText || (text.trim() ? `${words(text)} ${words(text) === 1 ? 'palabra' : 'palabras'}` : 'Se guarda solo mientras escribes')}</span>
-              {left !== null && <span className="timer-bar"><i style={{ width: `${timerPct}%` }} /></span>}
-            </div>
+            {next ? (
+              <button type="button" className="write-next" onClick={() => goOn(next)}>
+                <span><small>Para seguir, si quieres</small>{next}</span>
+                <ArrowDown size={18} strokeWidth={2.2} aria-hidden />
+              </button>
+            ) : (
+              <p className="write-meta">{text.trim() ? `${words(text)} ${words(text) === 1 ? 'palabra' : 'palabras'}` : 'Se guarda solo mientras escribes'}</p>
+            )}
           </div>
 
-          {kinds.length > 0 ? <CrisisCard minor={minor} kinds={kinds} /> : <HelpLink minor={minor} />}
-
+          {kinds.length > 0 && <CrisisCard minor={minor} kinds={kinds} />}
           {error && !sending && <Notice text={error} />}
-          {(text.trim() || hasText) && (
-            <div className="row-actions">
-              {hasText && (
-                <button type="button" className="btn-ghost" onClick={cancelEditing}>Cancelar</button>
-              )}
-              <button type="button" className="btn-primary" onClick={() => void submit()} disabled={!text.trim() || sending}>
-                {sending ? 'Mentax está leyendo…' : 'Enviar a Mentax'}
-              </button>
+          {text.trim() && (
+            <div className="write-save">
+              <div className="row-actions">
+                <button type="button" className="btn-ghost" onClick={() => void submit(true)} disabled={sending}><Lock size={15} strokeWidth={2.2} aria-hidden />Solo para mí</button>
+                <button type="button" className="btn-primary" onClick={() => void submit(false)} disabled={sending}>{sending ? 'Mentax está leyendo…' : 'Contárselo a Mentax'}</button>
+              </div>
+              <p className="fine">«Solo para mí» se guarda igual, pero la IA no lo lee.</p>
             </div>
           )}
+
+          <div className="write-links">
+            <button type="button" className="btn-link small" onClick={() => setPicking(true)}>Escribir de otra cosa</button>
+            {hasText && <button type="button" className="btn-link small quiet" onClick={cancelEditing}>Cancelar</button>}
+          </div>
+
+          {kinds.length === 0 && <HelpLink minor={minor} />}
         </div>
       ) : (
         night && (
@@ -403,8 +391,10 @@ export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: 
                 <span className="entry-label">{earlier.length ? 'Lo último que escribiste' : 'Lo que escribiste'}</span>
                 <button type="button" className="btn-link small" onClick={startEditing}>Cambiar</button>
               </div>
+              <HowItWent night={night} />
               {night.prompt && <p className="entry-prompt">{night.prompt}</p>}
               {paragraphs(night.text).map((p, i) => <p key={i} className="entry-text">{p}</p>)}
+              {night.private && <PrivateTag />}
             </article>
 
             {sending && (
@@ -414,16 +404,20 @@ export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: 
               </div>
             )}
 
-            {!sending && night.reply && <MentaxReply night={night} minor={minor} busyChat={busyChat} chatError={chatError} onChat={(t) => void chat(t)} onRetryChat={() => void retryChat()} />}
+            {!sending && night.reply && <MentaxReply night={night} minor={minor} closed={!!night.private} busyChat={busyChat} chatError={chatError} onChat={(t) => void chat(t)} onRetryChat={() => void retryChat()} />}
 
             {!sending && !night.reply && (
               <>
                 {riskKinds(night.text).length > 0 && <CrisisCard minor={minor} kinds={riskKinds(night.text)} />}
-                <Notice text={error || 'Guardado. Cuando quieras, Mentax te contesta.'} action={error ? 'Reintentar' : 'Pedir respuesta'} onAction={() => void ask()} />
+                {night.private
+                  ? <Notice text="Guardado solo para ti. Mentax no lo ha leído." action="Que lo lea" onAction={() => void share()} />
+                  : <Notice text={error || 'Guardado. Cuando quieras, Mentax te contesta.'} action={error ? 'Reintentar' : 'Pedir respuesta'} onAction={() => void ask()} />}
                 {/* Sin respuesta de Mentax, el 024 a mano aunque la red local no haya reconocido nada. */}
-                {riskKinds(night.text).length === 0 && <HelpHint />}
+                {riskKinds(night.text).length === 0 && (night.private ? <HelpLink minor={minor} /> : <HelpHint />)}
               </>
             )}
+
+            {!sending && closing && <TomorrowCard tasks={data.tasks} today={data.today} tomorrow={addDays(date, 1)} />}
 
             {!sending && !busyChat && (
               <button type="button" className="btn-secondary new-entry" onClick={startNewEntry}>
@@ -437,23 +431,9 @@ export function NightScreen({ data, go, openNight }: { data: AppData; go: (tab: 
 
       </div>
 
-      {past.length > 0 && (
-        <Section title="Días anteriores">
-          <div className="list">
-            {past.map((n) => (
-              <button key={n.date} type="button" className="row" onClick={() => openNight(n.date)}>
-                <span className="row-main">
-                  <span className="row-title">{shortDate(n.date)}</span>
-                  <span className="row-sub clamp">{dayText(n)}</span>
-                  {(n.entries?.length ?? 0) > 0 && <span className="entry-count">{(n.entries?.length ?? 0) + 1} entradas</span>}
-                </span>
-                {n.reply?.animo && <span className={`mood m${n.reply.animo}`} aria-label={`Ánimo: ${MOOD_WORD[n.reply.animo]}`}>{MOOD_WORD[n.reply.animo]}</span>}
-                <Chevron />
-              </button>
-            ))}
-          </div>
-        </Section>
-      )}
+      <PastPages nights={nights} date={date} onOpen={openNight} />
+
+      {picking && <PathSheet day={day} current={other === 'free' ? 'free' : other?.id ?? 'day'} busy={searching} onPick={(p) => pickPath(p)} onYou={() => void pickYou()} onFree={() => pickPath('free')} onClose={() => setPicking(false)} />}
     </div>
   )
 }
@@ -464,11 +444,13 @@ export function PastNight({ night, minor }: { night: Night; minor: boolean }) {
   return (
     <div className="past-night-view">
       <p className="kicker">{longDate(night.date)}</p>
+      <HowItWent night={night} />
       {earlier.map((e, i) => <EarlierEntry key={i} entry={e} minor={minor} />)}
       <article className="my-night">
         <div className="entry-head"><span className="entry-label">{earlier.length ? 'Lo último que escribiste' : 'Lo que escribiste'}</span></div>
         {night.prompt && <p className="entry-prompt">{night.prompt}</p>}
         {paragraphs(night.text).map((p, i) => <p key={i} className="entry-text">{p}</p>)}
+        {night.private && <PrivateTag />}
       </article>
       {night.reply ? (
         <>
@@ -482,7 +464,10 @@ export function PastNight({ night, minor }: { night: Night; minor: boolean }) {
           </article>
         </>
       ) : (
-        <p className="fine">Ese día Mentax no llegó a contestar.</p>
+        <>
+          {riskKinds(night.text).length > 0 && <CrisisCard minor={minor} kinds={riskKinds(night.text)} />}
+          {!night.private && <p className="fine">Ese día Mentax no llegó a contestar.</p>}
+        </>
       )}
     </div>
   )

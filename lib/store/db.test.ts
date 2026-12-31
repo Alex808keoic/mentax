@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { applyPlanTitles, getRejections, forgiveRejection, rejectProposal, swapProposal, addBusy, addStudyItem, clearAll, db, discardBox, editStudySubject, extendBox, finishBox, getStudy, pauseBox, saveNightReply, startBox, deleteTask, getMe, prepareDay, saveMe, saveNightText, saveObjective, saveTask, setDirectness, stepObjective, toggleDone } from './db'
+import { applyPlanTitles, getRejections, forgiveRejection, rejectProposal, swapProposal, addBusy, addStudyItem, clearAll, db, discardBox, editStudySubject, extendBox, finishBox, getStudy, pauseBox, saveNightReply, startBox, deleteTask, getMe, prepareDay, saveMe, saveNightMood, saveNightText, saveObjective, shareNight, saveTask, setDirectness, stepObjective, toggleDone } from './db'
 import { weekStats } from '../plan/week'
 import { closeBox } from '../plan/timebox'
 import type { ActiveBox, BoxTarget } from '../model'
@@ -68,6 +68,31 @@ describe('base local del nuevo Mentax', () => {
     // Cambiar la entrada actual no toca las anteriores.
     await saveNightText(SUNDAY, 'Por la noche, mejor', 5)
     assert.equal((await db.nights.get(SUNDAY))?.entries?.length, 1)
+  })
+
+  it('cómo ha ido el día se guarda aparte: no borra lo escrito ni la respuesta, y no cuenta como reflexión', async () => {
+    await me()
+    await saveNightMood(SUNDAY, 2, ['enfado'])
+    assert.deepEqual(await db.nights.get(SUNDAY).then((n) => [n?.mood, n?.feelings, n?.text]), [2, ['enfado'], ''])
+    await saveNightText(SUNDAY, 'Ha sido largo', 0, { prompt: '¿Qué te ha pasado hoy?', guide: ['¿Qué te molestó?'] })
+    await saveNightReply(SUNDAY, { mensaje: 'Te leo', pregunta: null, frase: 'Sigue', animo: 4, ayuda: null, createdAt: 1 })
+    await saveNightMood(SUNDAY, 3)
+    const n = await db.nights.get(SUNDAY)
+    assert.deepEqual([n?.mood, n?.feelings, n?.text, n?.guide, n?.reply?.mensaje], [3, undefined, 'Ha sido largo', ['¿Qué te molestó?'], 'Te leo'])
+    await saveNightMood(SUNDAY, null)
+    assert.equal((await db.nights.get(SUNDAY))?.mood, undefined)
+  })
+
+  it('solo para mí: se guarda, pasa a las anteriores tal cual, y se comparte solo si lo pide', async () => {
+    await me()
+    await saveNightText(SUNDAY, 'Esto es mío', 0, { private: true })
+    await saveNightText(SUNDAY, 'Y esto no', 0, { newEntry: true })
+    const n = await db.nights.get(SUNDAY)
+    assert.deepEqual([n?.private, n?.entries?.[0].private], [undefined, true])
+    await saveNightText(MONDAY, 'Mío', 0, { private: true })
+    await shareNight(MONDAY)
+    const shared = await db.nights.get(MONDAY)
+    assert.deepEqual([shared?.text, shared?.private], ['Mío', undefined])
   })
 
   it('una tarea sin nombre o sin días no se guarda', async () => {

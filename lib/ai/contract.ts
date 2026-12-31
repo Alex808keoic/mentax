@@ -74,8 +74,11 @@ export interface NightInput {
   /** Lo que escribe esta noche. */
   texto: string
   minutos: 2 | 5 | 0
-  /** La pregunta guía de la que parte esta entrada, si eligió una. */
+  /** Las preguntas por las que ha ido escribiendo, en orden («A → B»), si no fue en blanco. */
   guia?: string
+  /** Cómo dice que ha ido su día (1–5) y lo que ha sentido, elegido por la persona. */
+  animoDicho?: Mood
+  sentimientos?: string[]
   /** Lo que ya escribió antes hoy (journaling: varias entradas al día) y lo que le contestaste. */
   antesHoy?: { guia?: string; texto: string; respuesta?: string }[]
   /** La escribe al día siguiente (la de ayer, a destiempo). */

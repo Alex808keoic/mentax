@@ -49,6 +49,14 @@ describe('resúmenes semanales de Mentax para AXIS', () => {
     assert.deepEqual(week.metrics.mood_min, { value: 2 })
   })
 
+  it('manda el ánimo que dice la persona, y cuenta aunque ese día no escriba', () => {
+    const nights = [{ ...night('2026-10-26', 5), mood: 2 as const }, { ...night('2026-10-27', undefined, 0, ''), mood: 4 as const }]
+    const [week] = buildWeeklySnapshots(input({ nights }))
+    assert.deepEqual(week.metrics.mood_avg, { value: 3, n: 2 })
+    assert.deepEqual(week.metrics.entries_count, { value: 1 })
+    assert.deepEqual(week.moodDays, [{ date: '2026-10-26', mood: 2 }, { date: '2026-10-27', mood: 4 }])
+  })
+
   it('«sin prisa» se estima por lo escrito', () => {
     assert.equal(nightMinutes(night('2026-10-26', undefined, 0, 'hola')), 1)
     assert.equal(nightMinutes(night('2026-10-26', undefined, 0, 'a '.repeat(150))), 10)

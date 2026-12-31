@@ -549,7 +549,7 @@ export function Onboarding() {
         )}
 
         {question === 'night' && (
-          <Ask title="¿Cuánto tiempo quieres para tu reflexión de la noche?" sub="Escribes cómo te ha ido el día y Mentax te contesta. Cada noche puedes cambiarlo.">
+          <Ask title="¿Cuánto tiempo quieres para tu reflexión de la noche?" sub="Con 2 minutos, Mentax te hace menos preguntas. Después escribes lo que quieras.">
             <Choice options={NIGHT_OPTIONS.map((o) => ({ id: String(o.value), label: o.label, sub: o.sub }))} value={nightMinutes === undefined ? undefined : String(nightMinutes)} onPick={(v) => setNightMinutes(Number(v) as NightMinutes)} />
           </Ask>
         )}

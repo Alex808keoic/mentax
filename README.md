@@ -21,12 +21,27 @@ Next.js 16 (lee `AGENTS.md`: esta versión trae cambios; la documentación está
 `components/app/screens/`
 
 - **Hoy** (`today.tsx`): las tareas del día por momentos (mañana, tarde y noche), la racha, la galleta con la frase del día y la reflexión de la noche. Con «Ayer» se ve el día anterior. Las tareas y los deberes se pueden empezar con reloj, y «Organizar tu tarde» les pone hora (`lib/plan/dayplan.ts`).
-- **Reflexión** (`night.tsx`): escribir la noche con temporizador (2 o 5 minutos, o sin prisa), la respuesta de Mentax y una conversación corta. El borrador se guarda solo. Antes de las 7 de la mañana todavía es la noche anterior, y si no la escribiste, la de ayer se puede escribir hasta que acabe el día siguiente (`lib/plan/night-day.ts`).
+- **Reflexión** (`night.tsx`, piezas en `components/app/journal.tsx`): dices cómo ha ido el día, escribes en una página que te guía y eliges: contárselo a Mentax (contesta y puedes seguir hablando) o «Solo para mí». Al cerrar puedes apuntar algo para mañana. Debajo, «Tu diario»: todas tus páginas, con buscador. El borrador se guarda solo. Antes de las 7 de la mañana todavía es la noche anterior, y si no la escribiste, la de ayer se puede escribir hasta que acabe el día siguiente (`lib/plan/night-day.ts`).
 - **Objetivos** (`goals.tsx`): objetivos a corto, medio y largo plazo, con fecha o con cifra, y recomendaciones según «la vida que quieres» (`lib/plan/vision.ts`).
 - **Estudio** (`study.tsx`): deberes, exámenes y trabajos, solo para estudiantes (`lib/plan/study.ts`). Un examen se puede repartir en varios ratos (`lib/plan/exam-boxes.ts`); si un día falla, su rato pasa solo a otro.
 - **Tú** (`me.tsx`): lo que Mentax ve en ti, lo que has dicho que no te proponga, tu ritmo (lo que calculas frente a lo que tardas), tus valores y los repasos pasados.
 - **Repaso del domingo** (`review.tsx`): el domingo (o el lunes, si se pasó) se repasa la semana y se fijan los objetivos de la siguiente (`lib/plan/review.ts`).
 - **Ajustes** (`settings.tsx`): perfil, cuenta y nube, compartir con AXIS, ayuda, descargar los datos, recuperar una copia y borrarlo todo.
+
+### Cómo guía la página
+
+`lib/plan/journal.ts`. Una sola página y una pregunta cada vez, sin elegir nada antes de escribir. Empieza siempre por «¿Qué te ha pasado hoy?» y, si quieres, sigue con lo que sentiste y con lo que te llevas; esas dos cambian según el ánimo y lo que has sentido. «Escribir de otra cosa» abre otros temas. Con «2 minutos» en las preguntas iniciales, solo salen la primera y la última.
+
+Por qué así (el efecto de escribir es real, pero pequeño: r = 0,075 en 146 estudios, y g = 0,127 entre los 10 y los 18 años; no se promete más):
+
+- **Preguntas que guían**: con ellas funciona mejor que sin ellas (en salud psicológica, r = 0,094 frente a 0,011). [Frattaroli, 2006](https://pubmed.ncbi.nlm.nih.gov/17073523/); adolescentes: [Travagin y otros, 2015](https://pubmed.ncbi.nlm.nih.gov/25656314/).
+- **Sentir y pensar**: juntar lo que sientes con lo que entiendes ayuda más que solo desahogarse. [Ullrich y Lutgendorf, 2002](https://link.springer.com/article/10.1207/S15324796ABM2403_10).
+- **Distancia con lo malo**: en un día malo no se pregunta «por qué» y se propone verlo desde fuera, para no darle vueltas. [Ayduk y Kross, 2010](https://pmc.ncbi.nlm.nih.gov/articles/PMC2881638).
+- **Poner nombre a lo que sientes** ya calma algo. [Torre y Lieberman, 2018](https://journals.sagepub.com/doi/10.1177/1754073917742706).
+- **«Solo para mí»**: cuando nadie iba a leerlo, el efecto en salud psicológica fue mayor, aunque la diferencia es solo marginal (Frattaroli, 2006).
+- **«¿Algo para mañana?»**: escribir lo pendiente antes de dormir ayudó a dormirse antes (un estudio, 57 personas). [Scullin y otros, 2018](https://pmc.ncbi.nlm.nih.gov/articles/PMC5758411).
+
+Reglas: el ánimo que dice la persona (`mood`) manda sobre el que lee la IA (`dayMood`). Lo «Solo para mí» (`private`) no llega a la IA por ningún camino: lo que ella lee sale de `dayText` y `dayChat`, y hay una prueba que recorre todas las tareas (`lib/ai/night-recall.test.ts`). Con señales de riesgo no hay más preguntas ni «para mañana»: solo la ayuda.
 
 ### Lo que propone cada día
 

@@ -5,6 +5,7 @@
  */
 import type { ActiveBox, BusySlot, ChatLine, Completion, Cookie, DayLog, DayPlan, JournalEntry, Mood, Night, NightReply, Objective, PlanItem, Task, TimeBox, WeekReview } from '../model'
 import type { Rejection } from '../plan/feedback'
+import { FEELINGS, MAX_FEELINGS } from '../plan/journal'
 
 type Rec = Record<string, unknown>
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -28,6 +29,19 @@ function chat(v: unknown): ChatLine[] {
 
 const prompt = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null)
 
+/** Las preguntas que fue abriendo y si la entrada es solo para ti. */
+function pageExtras(v: Rec): Pick<JournalEntry, 'guide' | 'private'> {
+  const guide = Array.isArray(v.guide) ? v.guide.filter((q): q is string => typeof q === 'string' && !!q.trim()).slice(0, 5) : []
+  return { ...(guide.length ? { guide } : {}), ...(v.private === true ? { private: true } : {}) }
+}
+
+/** Cómo dice que ha ido el día y lo que ha sentido. */
+function howItWent(v: Rec): Pick<Night, 'mood' | 'feelings'> {
+  const mood = typeof v.mood === 'number' && v.mood >= 1 && v.mood <= 5 ? (Math.round(v.mood) as Mood) : null
+  const feelings = Array.isArray(v.feelings) ? FEELINGS.filter((f) => (v.feelings as unknown[]).includes(f)).slice(0, MAX_FEELINGS) : []
+  return { ...(mood ? { mood } : {}), ...(feelings.length ? { feelings } : {}) }
+}
+
 function entries(v: unknown): JournalEntry[] {
   if (!Array.isArray(v)) return []
   return v
@@ -35,7 +49,7 @@ function entries(v: unknown): JournalEntry[] {
     .filter((e) => typeof e.text === 'string' && e.text.trim())
     .map((e, i) => {
       const r = reply(e.reply)
-      return { id: str(e.id, `e${i}`), prompt: prompt(e.prompt), text: e.text as string, minutes: oneOf(e.minutes, [2, 5, 0] as const, 5), ...(r ? { reply: r } : {}), chat: chat(e.chat), createdAt: num(e.createdAt) }
+      return { id: str(e.id, `e${i}`), prompt: prompt(e.prompt), ...pageExtras(e), text: e.text as string, minutes: oneOf(e.minutes, [2, 5, 0] as const, 5), ...(r ? { reply: r } : {}), chat: chat(e.chat), createdAt: num(e.createdAt) }
     })
 }
 
@@ -44,7 +58,7 @@ export function sanitizeNight(v: unknown): Night | null {
   const r = reply(v.reply)
   const p = prompt(v.prompt)
   const list = entries(v.entries)
-  return { date: v.date, text: str(v.text), minutes: oneOf(v.minutes, [2, 5, 0] as const, 5), ...(p ? { prompt: p } : {}), ...(r ? { reply: r } : {}), chat: chat(v.chat), ...(list.length ? { entries: list } : {}), createdAt: num(v.createdAt), updatedAt: num(v.updatedAt) }
+  return { date: v.date, text: str(v.text), minutes: oneOf(v.minutes, [2, 5, 0] as const, 5), ...howItWent(v), ...(p ? { prompt: p } : {}), ...pageExtras(v), ...(r ? { reply: r } : {}), chat: chat(v.chat), ...(list.length ? { entries: list } : {}), createdAt: num(v.createdAt), updatedAt: num(v.updatedAt) }
 }
 
 export function sanitizeTask(v: unknown): Task | null {

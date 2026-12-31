@@ -15,11 +15,12 @@
  */
 import { addDays, weekStart } from '../dates'
 import type { DayKey, DayLog, Night, Objective } from '../model'
+import { dayMood } from '../plan/journal'
 import { weekStats } from '../plan/week'
 import { SNAPSHOT_SCHEMA, type MetricValue, type Snapshot, type SnapshotGoal } from './contract'
 import type { EcosystemSharing, MentaxMetric } from './sharing'
 
-export type SnapshotNight = Pick<Night, 'date' | 'text' | 'minutes'> & { reply?: Pick<NonNullable<Night['reply']>, 'animo'> }
+export type SnapshotNight = Pick<Night, 'date' | 'text' | 'minutes' | 'mood'> & { reply?: Pick<NonNullable<Night['reply']>, 'animo'> }
 
 export type SnapshotDayLog = Pick<DayLog, 'date' | 'done' | 'total'>
 
@@ -40,8 +41,10 @@ const dayOf = (ms: number): DayKey => {
 }
 
 const written = (n: SnapshotNight) => n.text.trim().length > 0
+/** El ánimo que dice la persona cuenta aunque ese día no escribiera; el que lee la IA, solo si hay texto. */
+const moodOf = (n: SnapshotNight) => (written(n) || n.mood ? dayMood(n) : null)
 
-/** Minutos de una noche: los elegidos; «sin prisa», a unas 15 palabras por minuto (mínimo 1). */
+/** Minutos de una noche: a unas 15 palabras por minuto (mínimo 1). Las antiguas guardan los que se eligieron. */
 export function nightMinutes(n: SnapshotNight): number {
   if (n.minutes === 2 || n.minutes === 5) return n.minutes
   const words = n.text.trim().split(/\s+/).filter(Boolean).length
@@ -58,7 +61,7 @@ function weekMetrics(week: DayKey, input: SnapshotInput): Partial<Record<MentaxM
   const end = addDays(week, 6)
   const routine = routineOf(week, input)
   const nights = input.nights.filter((n) => written(n) && n.date >= week && n.date <= end)
-  const moods = nights.map((n) => n.reply?.animo).filter((m): m is NonNullable<typeof m> => typeof m === 'number')
+  const moods = input.nights.filter((n) => n.date >= week && n.date <= end).map(moodOf).filter((m): m is NonNullable<typeof m> => m !== null)
   const createdBy = (o: Objective) => dayOf(o.createdAt) <= end
   const doneIn = (o: Objective) => o.status === 'done' && o.doneAt !== undefined && dayOf(o.doneAt) >= week && dayOf(o.doneAt) <= end
   const stillOpenAt = (o: Objective) => o.status !== 'done' || (o.doneAt !== undefined && dayOf(o.doneAt) > end)
@@ -85,9 +88,12 @@ function weekMetrics(week: DayKey, input: SnapshotInput): Partial<Record<MentaxM
 function moodDays(week: DayKey, input: SnapshotInput): { date: DayKey; mood: number }[] {
   const end = addDays(week, 6)
   return input.nights
-    .filter((n) => written(n) && n.date >= week && n.date <= end && typeof n.reply?.animo === 'number')
+    .filter((n) => n.date >= week && n.date <= end)
     .sort((a, b) => a.date.localeCompare(b.date))
-    .map((n) => ({ date: n.date, mood: n.reply!.animo as number }))
+    .flatMap((n) => {
+      const mood = moodOf(n)
+      return mood ? [{ date: n.date, mood }] : []
+    })
 }
 
 function progressOf(o: Objective): number {

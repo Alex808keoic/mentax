@@ -22,7 +22,7 @@ import { planProblem, type PlanCheck } from '../plan/plan-check'
 import { goalPressure, WEEK_TEMPLATE } from '../plan/proposals'
 import { sanitizeBusy } from '../store/sanitize'
 import { isLateNight } from '../plan/night-day'
-import { DAY_PROMPT, LATE_DAY_PROMPT, dayEntries, dayText, localPrompts, usedPrompts } from '../plan/journal'
+import { dayMood, dayText, isOwnQuestion, localPrompts, replyLength, sharedEntries, usedPrompts } from '../plan/journal'
 import { ideasDue, ideasKey, MAX_VISION, mergeIdeas, normalize, readFits, type GoalIdea, type VisionRead } from '../plan/vision'
 import { relatedPart, relatedTo, whenTold } from '../plan/recall'
 import { applyMemoryUpdate, EMPTY_MEMORY, memoryLines, type MemoryUpdate } from '../plan/memory'
@@ -144,8 +144,12 @@ async function routineOf(today: DayKey): Promise<RoutineContext> {
   }
 }
 
+/** Si ese día hay algo que la IA pueda leer: lo que es solo para la persona no sale nunca del dispositivo hacia la IA. */
+const readable = (n: Night) => !!dayText(n)
+
 function pastOf(n: Night, max = 420): PastNight {
-  return { fecha: n.date, texto: clip(dayText(n), max), ...(n.reply?.animo ? { animo: n.reply.animo } : {}), ...(n.reply?.frase ? { frase: n.reply.frase } : {}) }
+  const animo = dayMood(n)
+  return { fecha: n.date, texto: clip(dayText(n), max), ...(animo ? { animo } : {}), ...(n.reply?.frase ? { frase: n.reply.frase } : {}) }
 }
 
 /** Lo que sabe de cómo es: lo que ha visto la IA y, delante, lo que la app ha medido en sus días. */
@@ -166,10 +170,10 @@ const weekdayOf = (date: DayKey) => DAY_NAME[(new Date(`${date}T12:00:00`).getDa
  */
 async function recallFor(me: Me, date: DayKey, now: string) {
   const [persona, rutina, perfil, before] = await Promise.all([personNow(me, date), routineOf(date), insightsContext(), db.nights.where('date').below(date).reverse().toArray()])
-  const past = before.filter((n) => n.text.trim())
+  const past = before.filter(readable)
   const serious = past.find((n) => n.date >= addDays(date, -14) && (n.reply?.ayuda || n.entries?.some((e) => e.reply?.ayuda)))
   // Sin las preguntas guía: sus palabras no las escribió la persona.
-  const written = (n: Night) => dayEntries(n).map((e) => e.text).join('\n')
+  const written = (n: Night) => sharedEntries(n).map((e) => e.text).join('\n')
   const same = (list: readonly string[]) => relatedTo(now, list, (t) => t)
   const { sobre, memoria, ...core } = persona
   const about = same(sobre ?? [])
@@ -184,12 +188,10 @@ async function recallFor(me: Me, date: DayKey, now: string) {
       ...(rutina.movil && !same(['móvil']).length ? { movil: undefined } : {}),
     } satisfies RoutineContext,
     perfil: perfil && { virtudes: same(perfil.virtudes), mejorar: same(perfil.mejorar), patrones: same(perfil.patrones) },
-    anteriores: relatedTo(now, past, written, 4).map((n): PastNight => ({
-      fecha: n.date,
-      cuando: whenTold(n.date, date),
-      texto: clip(relatedPart(now, written(n)), 600),
-      ...(n.reply?.animo ? { animo: n.reply.animo } : {}),
-    })),
+    anteriores: relatedTo(now, past, written, 4).map((n): PastNight => {
+      const animo = dayMood(n)
+      return { fecha: n.date, cuando: whenTold(n.date, date), texto: clip(relatedPart(now, written(n)), 600), ...(animo ? { animo } : {}) }
+    }),
     frasesAntes: past.map((n) => n.reply?.frase).filter((f): f is string => !!f).slice(0, 6),
     ...(serious ? { delicado: whenTold(serious.date, date) } : {}),
   }
@@ -197,11 +199,17 @@ async function recallFor(me: Me, date: DayKey, now: string) {
 
 // ── La noche ────────────────────────────────────────────
 
+const PRIVATE_MESSAGE = 'Esta entrada es solo para ti: Mentax no la lee.'
+
 /** Pide a Mentax que conteste a la reflexión de una noche y la guarda. Ajusta lo directa que es si hace falta. */
 export async function askNight(date: DayKey): Promise<NightResult> {
   const [me, night] = await Promise.all([requireMe(), db.nights.get(date)])
   if (!night?.text.trim()) throw new AIUnavailableError('bad-request', 'Escribe algo primero.')
-  const guide = night.prompt && night.prompt !== DAY_PROMPT && night.prompt !== LATE_DAY_PROMPT ? night.prompt : ''
+  if (night.private) throw new AIUnavailableError('bad-request', PRIVATE_MESSAGE)
+  // Las preguntas de siempre no dicen de qué habla; la que eligió para ella, sí.
+  const guide = isOwnQuestion(night.prompt) ? night.prompt : ''
+  const asked = [night.prompt, ...(night.guide ?? [])].filter(Boolean).join(' → ')
+  const before = (night.entries ?? []).filter((e) => !e.private).slice(-3)
   const recall = await recallFor(me, date, `${guide} ${night.text}`)
   const result = await callAI<NightResult>({
     task: 'night',
@@ -209,9 +217,11 @@ export async function askNight(date: DayKey): Promise<NightResult> {
       ...recall,
       diaSemana: weekdayOf(date),
       texto: clip(night.text, 6000),
-      minutos: night.minutes,
-      ...(night.prompt ? { guia: clip(night.prompt, 200) } : {}),
-      ...((night.entries ?? []).length ? { antesHoy: (night.entries ?? []).slice(-3).map((e) => ({ ...(e.prompt ? { guia: clip(e.prompt, 200) } : {}), texto: clip(e.text, 1200), ...(e.reply ? { respuesta: clip([e.reply.mensaje, e.reply.pregunta].filter(Boolean).join(' '), 600) } : {}) })) } : {}),
+      minutos: replyLength(night.text),
+      ...(asked ? { guia: clip(asked, 400) } : {}),
+      ...(night.mood ? { animoDicho: night.mood } : {}),
+      ...(night.feelings?.length ? { sentimientos: night.feelings } : {}),
+      ...(before.length ? { antesHoy: before.map((e) => ({ ...(e.prompt ? { guia: clip(e.prompt, 200) } : {}), texto: clip(e.text, 1200), ...(e.reply ? { respuesta: clip([e.reply.mensaje, e.reply.pregunta].filter(Boolean).join(' '), 600) } : {}) })) } : {}),
       ...(isLateNight(date) ? { tarde: true } : {}),
     },
   })
@@ -225,6 +235,7 @@ export async function askNight(date: DayKey): Promise<NightResult> {
 export async function askNightChat(date: DayKey, message: string): Promise<ChatResult> {
   const clean = message.trim()
   if (!clean) throw new AIUnavailableError('bad-request', 'Escribe algo primero.')
+  if ((await db.nights.get(date))?.private) throw new AIUnavailableError('bad-request', PRIVATE_MESSAGE)
   await addNightChat(date, { role: 'me', text: clean })
   const [me, night] = await Promise.all([requireMe(), db.nights.get(date)])
   if (!night?.reply) throw new AIUnavailableError('bad-request')
@@ -291,7 +302,7 @@ export function ensurePrompts(date: DayKey): Promise<string[]> {
     const fallback = localPrompts(date, me?.areas ?? [], used)
     if (!me) return fallback
     try {
-      const previous = nightsAll.filter((n) => n.date < date && n.text.trim()).sort((x, y) => (x.date < y.date ? 1 : -1)).slice(0, 5)
+      const previous = nightsAll.filter((n) => n.date < date && readable(n)).sort((x, y) => (x.date < y.date ? 1 : -1)).slice(0, 5)
       const result = await callAI<{ preguntas: string[] }>(
         { task: 'prompts', input: { persona: await personNow(me), diaSemana: weekdayOf(date), rutina: await routineOf(date), anteriores: previous.map((n) => pastOf(n, 300)), usadas: used.slice(0, 20).map((u) => clip(u, 160)), perfil: await insightsContext() } },
         20_000,
@@ -350,7 +361,8 @@ function scheduleMemory(date: DayKey, delayMs: number): void {
 export async function rememberNight(date: DayKey): Promise<void> {
   try {
     const [me, night, memory] = await Promise.all([getMe(), db.nights.get(date), getMemory()])
-    if (!me || !night?.text.trim()) return
+    // Si mientras tanto pasó a ser solo para la persona, no se apunta nada.
+    if (!me || !night?.text.trim() || night.private) return
     const current = memory ?? EMPTY_MEMORY
     const update = await callAI<MemoryUpdate>({
       task: 'memory',
@@ -395,7 +407,7 @@ export function ensureCookie(today: DayKey = dayKey()): Promise<void> {
             diaSemana: weekdayOf(today),
             tareasHoy: tasksOn(tasks, today).map((t) => t.title).slice(0, 10),
             objetivos: objectives.map((o) => clip(o.title, 80)).slice(0, 6),
-            ...(lastNight?.text.trim() ? { anoche: { resumen: clip(dayText(lastNight), 300), ...(lastNight.reply?.animo ? { animo: lastNight.reply.animo } : {}) } } : {}),
+            ...(lastNight && readable(lastNight) ? { anoche: { resumen: clip(dayText(lastNight), 300), ...(dayMood(lastNight) ? { animo: dayMood(lastNight)! } : {}) } } : {}),
             frasesRecientes: recent.map((c) => c.phrase),
             tema: cookieTheme(today, me.name),
           },
@@ -432,7 +444,7 @@ const weekLabel = (start: DayKey) => `del ${start} al ${addDays(start, 6)}`
 export async function askWeek(start: DayKey, selfText: string, stats: WeekStats): Promise<WeekResult> {
   const me = await requireMe()
   const days = weekDays(start)
-  const nights = (await db.nights.where('date').between(days[0], days[6], true, true).reverse().toArray()).filter((n) => n.text.trim())
+  const nights = (await db.nights.where('date').between(days[0], days[6], true, true).reverse().toArray()).filter(readable)
   const calculado = await measuredPatterns()
   return callAI<WeekResult>({ task: 'week', input: { persona: await personNow(me), semana: weekLabel(start), loQuePiensa: clip(selfText, 3000), datos: statsContext(stats), noches: nights.map((n) => pastOf(n, 300)), ...(calculado.length ? { calculado } : {}) } })
 }
@@ -549,7 +561,7 @@ export async function refreshInsights(today: DayKey = dayKey()): Promise<Insight
   const me = await requireMe()
   const [allNights, logs, tasks, completions, previous] = await Promise.all([db.nights.orderBy('date').reverse().toArray(), db.days.toArray(), db.tasks.toArray(), db.completions.toArray(), insightsContext(false)])
   const calculado = await measuredPatterns(today)
-  const written = allNights.filter((n) => n.text.trim())
+  const written = allNights.filter(readable)
   if (written.length < INSIGHTS_MIN_NIGHTS) throw new AIUnavailableError('bad-request', `Escribe al menos ${INSIGHTS_MIN_NIGHTS} noches para que Mentax pueda conocerte.`)
   const since = addDays(today, -28)
   const recentLogs = logs.filter((l) => l.date >= since && l.date <= today)
@@ -643,7 +655,7 @@ export function refinePlan(today: DayKey = dayKey()): Promise<void> {
             semanaObjetivos: rutina.semanaObjetivos,
             propuestas,
             antes,
-            noches: nightsAll.filter((n) => n.text.trim() && n.date < today).slice(0, 4).map((n) => pastOf(n, 300)),
+            noches: nightsAll.filter((n) => readable(n) && n.date < today).slice(0, 4).map((n) => pastOf(n, 300)),
             ...(perfil ? { perfil } : {}),
             hoy: signals.map(({ id, texto }) => ({ id, texto })),
             yaTiene,

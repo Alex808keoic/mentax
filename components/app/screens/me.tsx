@@ -14,6 +14,7 @@ import { rhythms, rhythmText } from '@/lib/plan/timebox'
 import { hasAbout, MOTIVATORS, STRENGTHS, STRUGGLES, type Option, type Profile } from '@/lib/plan/profile'
 import { AIUnavailableError, INSIGHTS_MIN_NIGHTS, insightsDue, refreshInsights } from '@/lib/ai/client'
 import type { DayLog, Night, WeekReview } from '@/lib/model'
+import { dayMood, dayText } from '@/lib/plan/journal'
 import type { AppData } from '../data'
 import { weekTitle } from '../format'
 import { AppHeader, Chevron, Notice, Section } from '../ui'
@@ -32,11 +33,11 @@ function reviewLine(r: WeekReview): string {
 
 const MOOD_AVG_WORD = (v: number) => (v >= 4.3 ? 'muy bien' : v >= 3.6 ? 'bien' : v >= 2.8 ? 'normal' : v >= 2 ? 'regular' : 'difícil')
 
-/** Tu ánimo de las últimas noches (lo que Mentax leyó en cada una, de 1 a 5), como una línea suave. */
+/** Tu ánimo de las últimas noches, de 1 a 5 (el que dijiste; si no, el que leyó Mentax), como una línea suave. */
 function MoodChart({ nights }: { nights: Night[] }) {
-  const points = nights.filter((n) => n.reply?.animo).slice(0, 21).reverse()
+  const points = nights.filter((n) => dayMood(n)).slice(0, 21).reverse()
   if (points.length < 3) return null
-  const values = points.map((n) => n.reply!.animo as number)
+  const values = points.map((n) => dayMood(n) as number)
   const avg = values.reduce((a, b) => a + b, 0) / values.length
   const W = 300
   const H = 92
@@ -105,7 +106,8 @@ function DaysMap({ days, today }: { days: DayLog[]; today: string }) {
 
 export function MeScreen({ data, notify, openSettings, openReview, openPastReview }: { data: AppData; notify: (m: string) => void; openSettings: (view?: 'about') => void; openReview: (week: string) => void; openPastReview: (week: string) => void }) {
   const { me, nights, insights, reviews, days, today } = data
-  const written = nights.filter((n) => n.text.trim()).length
+  // Las que Mentax puede leer: lo que es solo para ti no cuenta.
+  const written = nights.filter((n) => dayText(n)).length
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const tried = useRef(false)
@@ -179,7 +181,7 @@ export function MeScreen({ data, notify, openSettings, openReview, openPastRevie
         </div>
       )}
 
-      {(nights.filter((n) => n.reply?.animo).length >= 3 || days.filter((d) => d.total > 0).length >= 5) && (
+      {(nights.filter((n) => dayMood(n)).length >= 3 || days.filter((d) => d.total > 0).length >= 5) && (
         <Section title="Cómo vas">
           <MoodChart nights={nights} />
           <DaysMap days={days} today={today} />
@@ -215,7 +217,7 @@ export function MeScreen({ data, notify, openSettings, openReview, openPastRevie
           <b>Mentax todavía te está conociendo</b>
           <p className="card-text">
             {written < INSIGHTS_MIN_NIGHTS
-              ? `Escribe tu reflexión unas noches (llevas ${written} de ${INSIGHTS_MIN_NIGHTS}) y aquí verás tus virtudes, lo que puedes mejorar y tus patrones.`
+              ? `Cuéntale a Mentax unas noches (llevas ${written} de ${INSIGHTS_MIN_NIGHTS}) y aquí verás tus virtudes, lo que puedes mejorar y tus patrones.`
               : 'Ya hay suficiente para empezar. Mentax lo prepara en cuanto haya conexión.'}
           </p>
           {written >= INSIGHTS_MIN_NIGHTS && !busy && <button type="button" className="btn-secondary" onClick={() => void refresh()}>Preparar ahora</button>}

@@ -310,8 +310,6 @@ button.cookie:active:not(:disabled) { background: var(--fill); }
 .write-paper:focus-within { border-color: color-mix(in srgb, var(--brand) 55%, transparent); }
 .night-text { width: 100%; min-height: 180px; border: 0; background: transparent; padding: 0; font-size: 17px; line-height: 1.6; outline: none; resize: none; color: var(--ink); }
 .write-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 18px; font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
-.timer-bar { flex: 1; max-width: 120px; height: 3px; border-radius: 9px; background: var(--fill); overflow: hidden; }
-.timer-bar i { display: block; height: 100%; background: var(--brand); transition: width 1s linear; }
 
 .entry-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .entry-label { font-size: 13px; font-weight: 500; color: var(--text-2); }
@@ -320,21 +318,7 @@ button.cookie:active:not(:disabled) { background: var(--fill); }
 .my-night { padding: 14px 16px 16px; background: var(--surface); border: 1px solid var(--hair); border-radius: var(--r-surface); }
 
 /* Journaling: preguntas guía y varias entradas al día */
-.prompts { display: flex; flex-direction: column; gap: 8px; }
-.prompts-label { margin: 0; font-size: 13px; font-weight: 500; color: var(--text-2); }
-.prompt-card { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 12px 14px; border: 1px solid var(--hair); border-radius: var(--r-surface); background: var(--surface); color: var(--ink); font-size: 15px; font-weight: 500; line-height: 1.4; text-align: left; transition: background-color 150ms ease, border-color 150ms ease, transform 120ms var(--ease-out); }
-.prompt-card:active { transform: scale(.98); }
-@media (hover: hover) { .prompt-card:hover { border-color: color-mix(in srgb, var(--brand) 45%, transparent); } }
-.prompt-card svg { flex: none; color: var(--brand-strong); }
-.prompt-card.day { background: var(--brand-soft); border-color: transparent; }
-.prompt-card.day span { display: flex; flex-direction: column; gap: 2px; }
-.prompt-card small { font-size: 13px; font-weight: 400; color: var(--text-2); }
-.prompts-label + .prompt-card.day + .prompts-label { margin-top: 6px; }
-.prompt-card.skeleton { color: transparent; background: var(--fill); border-color: transparent; animation: pulse 1.2s ease-in-out infinite alternate; }
 @keyframes pulse { from { opacity: .55; } to { opacity: 1; } }
-.write-prompt { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin: 0; padding-bottom: 10px; border-bottom: 1px solid var(--hair); font-size: 16px; font-weight: 600; line-height: 1.4; color: var(--ink); }
-.write-prompt button { flex: none; width: 28px; height: 28px; margin: -3px -6px 0 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-3); display: grid; place-items: center; }
-.entry-prompt { margin: 0 0 8px; font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--ink); }
 .entry-count { font-size: 12px; color: var(--text-3); }
 .earlier { display: flex; flex-direction: column; gap: 10px; }
 .earlier-reply summary { cursor: pointer; margin-top: 10px; font-size: 13px; font-weight: 500; color: var(--brand-strong); list-style: none; }
@@ -1036,13 +1020,10 @@ html[data-nav='left']::view-transition-new(mentax-screen) { animation-name: tab-
   .screen.night > .app-header, .screen.night > .title-block { grid-column: 1 / -1; }
   .screen.night:not(:has(> .section)) > .title-block, .screen.night:not(:has(> .section)) > .desk-col { grid-column: 1 / -1; width: min(100%, 720px); margin-inline: auto; }
   .write { gap: 16px; }
-  .write > .seg { width: 320px; }
   .write-paper { padding: 24px 26px 16px; }
   .night-text { min-height: clamp(200px, calc(100dvh - 580px), 420px); font-size: 17px; line-height: 1.7; }
   .write .help-link { margin-top: 0; }
   .review .night-text { min-height: 180px; }
-  .write .row-actions { justify-content: flex-end; }
-  .write .row-actions > * { flex: none; width: auto; min-width: 180px; }
   .my-night { padding: 20px 24px 24px; }
   .entry-text { font-size: 15px; line-height: 1.7; }
   .reply > p { font-size: 16px; line-height: 1.7; }

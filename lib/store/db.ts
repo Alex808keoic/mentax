@@ -24,7 +24,7 @@ import { dismissIdea, MAX_VISION, type GoalIdea, type GoalIdeas, type VisionRead
 import { isScreenTitle, logScreenHours, screenStateFor, screenTaskTitle, type ScreenState } from '../plan/screen'
 import { boxCounts, extend, pause, resume } from '../plan/timebox'
 import { sanitizeActiveBox, sanitizeBusy, sanitizeRejections } from './sanitize'
-import type { ActiveBox, AreaId, BoxMode, BoxTarget, BusySlot, ChatLine, Completion, Horizon, Cookie, DayKey, DayLog, DayPlan, GoalCheck, Insights, Me, Moment, Night, NightMinutes, NightReply, Objective, Task, TimeBox, WeekReview } from '../model'
+import type { ActiveBox, AreaId, BoxMode, BoxTarget, BusySlot, ChatLine, Completion, Horizon, Cookie, DayKey, DayLog, DayPlan, GoalCheck, Insights, Me, Moment, Mood, Night, NightMinutes, NightReply, Objective, Task, TimeBox, WeekReview } from '../model'
 
 export interface SettingRow {
   key: string
@@ -525,7 +525,7 @@ export async function toggleDone(taskId: string, date: DayKey): Promise<boolean>
  * Guarda la entrada actual de la página del día. Con `newEntry`, la que había pasa a «entradas anteriores»
  * (con su respuesta y su conversación) y esta empieza de cero: journaling, se puede escribir más de una vez.
  */
-export async function saveNightText(date: DayKey, text: string, minutes: NightMinutes, options: { prompt?: string | null; newEntry?: boolean } = {}): Promise<void> {
+export async function saveNightText(date: DayKey, text: string, minutes: NightMinutes, options: { prompt?: string | null; guide?: readonly string[]; newEntry?: boolean; private?: boolean } = {}): Promise<void> {
   const now = Date.now()
   await db.transaction('rw', db.nights, async () => {
     const existing = await db.nights.get(date)
@@ -533,14 +533,18 @@ export async function saveNightText(date: DayKey, text: string, minutes: NightMi
     const prompt = options.prompt?.trim() || null
     const archive = !!options.newEntry && !!existing?.text.trim()
     const entries = archive && existing
-      ? [...(existing.entries ?? []), { id: `e${existing.updatedAt}`, prompt: existing.prompt ?? null, text: existing.text, minutes: existing.minutes, ...(existing.reply ? { reply: existing.reply } : {}), chat: existing.chat, createdAt: existing.updatedAt }]
+      ? [...(existing.entries ?? []), { id: `e${existing.updatedAt}`, prompt: existing.prompt ?? null, ...(existing.guide ? { guide: existing.guide } : {}), ...(existing.private ? { private: true } : {}), text: existing.text, minutes: existing.minutes, ...(existing.reply ? { reply: existing.reply } : {}), chat: existing.chat, createdAt: existing.updatedAt }]
       : existing?.entries
     const changed = archive || existing?.text !== clean || (existing?.prompt ?? null) !== prompt
     await db.nights.put({
       date,
       text: clean,
       minutes,
+      ...(existing?.mood ? { mood: existing.mood } : {}),
+      ...(existing?.feelings ? { feelings: existing.feelings } : {}),
       ...(prompt ? { prompt } : {}),
+      ...(options.guide?.length ? { guide: [...options.guide] } : {}),
+      ...(options.private ? { private: true } : {}),
       // Si cambia lo escrito, lo que contestó Mentax ya no corresponde.
       ...(existing && !changed && existing.reply ? { reply: existing.reply } : {}),
       chat: existing && !changed ? existing.chat : [],
@@ -550,6 +554,20 @@ export async function saveNightText(date: DayKey, text: string, minutes: NightMi
     })
   })
   await refreshDay(date)
+}
+
+/** Cómo ha ido el día, con sus palabras. Se guarda al tocarlo, aunque ese día no escriba nada. */
+export async function saveNightMood(date: DayKey, mood: Mood | null, feelings: readonly string[] = []): Promise<void> {
+  const now = Date.now()
+  await db.transaction('rw', db.nights, async () => {
+    const { mood: _mood, feelings: _feelings, ...rest } = (await db.nights.get(date)) ?? ({ date, text: '', minutes: 0, chat: [], createdAt: now, updatedAt: now } satisfies Night)
+    await db.nights.put({ ...rest, ...(mood ? { mood } : {}), ...(mood && feelings.length ? { feelings: [...feelings] } : {}), updatedAt: now })
+  })
+}
+
+/** Lo que era «solo para mí» pasa a poder leerlo Mentax. Solo si la persona lo pide. */
+export async function shareNight(date: DayKey): Promise<void> {
+  await db.nights.update(date, { private: undefined, updatedAt: Date.now() })
 }
 
 export async function saveNightReply(date: DayKey, reply: NightReply): Promise<void> {
