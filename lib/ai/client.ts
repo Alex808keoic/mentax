@@ -11,16 +11,23 @@ import { currentWeekGoals, paceOf, PACE_TEXT, timeLeft } from '../plan/review'
 import { weekdayAverages } from '../plan/week'
 import { cookieTheme, localPhrase } from '../plan/phrases'
 import { formatHours, type ScreenState } from '../plan/screen'
-import { doneToday, studyTitle, whenText, type StudyState } from '../plan/study'
+import { doneToday, isStudent, studyTitle, whenText, type StudyState } from '../plan/study'
 import { studyForDay } from '../plan/exam-boxes'
 import { profileLines } from '../plan/profile'
+import { habitRates, pastPromises, weekAgenda } from '../plan/agenda'
+import { signalsOf } from '../plan/day-facts'
+import { busyOn, nowMinutes, toClock } from '../plan/dayplan'
+import { daysBetween } from '../plan/feedback'
+import { planProblem, type PlanCheck } from '../plan/plan-check'
+import { goalPressure, WEEK_TEMPLATE } from '../plan/proposals'
+import { sanitizeBusy } from '../store/sanitize'
 import { isLateNight } from '../plan/night-day'
 import { DAY_PROMPT, LATE_DAY_PROMPT, dayEntries, dayText, localPrompts, usedPrompts } from '../plan/journal'
 import { ideasDue, ideasKey, MAX_VISION, mergeIdeas, normalize, readFits, type GoalIdea, type VisionRead } from '../plan/vision'
 import { relatedPart, relatedTo, whenTold } from '../plan/recall'
 import { applyMemoryUpdate, EMPTY_MEMORY, memoryLines, type MemoryUpdate } from '../plan/memory'
 import { extraFor, linkedTasksOn, withoutCovered, type Links } from '../plan/links'
-import { addNightChat, applyPlanTitles, db, saveWeekGoalCheck, getGoalIdeas, getMe, getVisionRead, saveGoalIdeas, saveVisionRead, getMemory, saveMemory, saveCookie, saveInsights, saveNightReply, setDirectness } from '../store/db'
+import { factsFor, getRejections, BUSY_KEY, addNightChat, applyPlanTitles, db, saveWeekGoalCheck, getGoalIdeas, getMe, getVisionRead, saveGoalIdeas, saveVisionRead, getMemory, saveMemory, saveCookie, saveInsights, saveNightReply, setDirectness } from '../store/db'
 import { ecosystemToken } from '../ecosystem/client'
 import type { AIErrorCode, AIRequestBody, AIResponse, ChatResult, GoalCheckResult, PlanProposal, PlanResult, InsightsContext, NightResult, PastNight, PersonContext, RoutineContext, WeekGoalsResult, WeekResult, WeekStatsContext } from './contract'
 
@@ -428,7 +435,10 @@ export async function askWeek(start: DayKey, selfText: string, stats: WeekStats)
 
 export async function askWeekGoals(start: DayKey, text: string, stats: WeekStats, comment?: string): Promise<WeekGoalsResult> {
   const me = await requireMe()
-  return callAI<WeekGoalsResult>({ task: 'weekGoals', input: { persona: await personNow(me), semana: weekLabel(start), datos: statsContext(stats), ...(comment ? { comentarioSemana: clip(comment, 800) } : {}), texto: clip(text, 1500) } })
+  const [studyRow, busyRow, reviews] = await Promise.all([db.settings.get('study'), db.settings.get(BUSY_KEY), db.reviews.toArray()])
+  const agenda = weekAgenda(addDays(start, 7), studyRow?.value as StudyState | undefined, sanitizeBusy(busyRow?.value))
+  const historial = pastPromises(reviews, start)
+  return callAI<WeekGoalsResult>({ task: 'weekGoals', input: { persona: await personNow(me), semana: weekLabel(start), datos: statsContext(stats), ...(agenda.length ? { agenda } : {}), ...(historial.de ? { historial } : {}), ...(comment ? { comentarioSemana: clip(comment, 800) } : {}), texto: clip(text, 1500) } })
 }
 
 // ── ¿Lo he cumplido? ────────────────────────────────────
@@ -500,6 +510,8 @@ export function refreshGoalIdeas(force = false): Promise<void> {
     if (!me || !vision) return
     const [objectives, prev] = await Promise.all([db.objectives.toArray(), getGoalIdeas()])
     if (!force && !ideasDue(prev, vision, objectives, Date.now())) return
+    const [tasks, completions, perfil] = await Promise.all([db.tasks.toArray(), db.completions.toArray(), insightsContext()])
+    const haciendo = habitRates(tasks, completions, dayKey())
     const result = await callAI<{ ideas: { titulo: string; plazo: GoalIdea['horizon']; porque: string }[] }>(
       {
         task: 'goalIdeas',
@@ -507,6 +519,8 @@ export function refreshGoalIdeas(force = false): Promise<void> {
           persona: await personNow(me),
           objetivos: objectives.slice(0, 15).map((o) => ({ titulo: clip(o.title, 100), plazo: `plazo ${HORIZON_LABEL[o.horizon].toLowerCase()}`, conseguido: o.status === 'done' })),
           descartados: (prev?.dismissed ?? []).slice(-15),
+          ...(haciendo.length ? { haciendo } : {}),
+          ...(perfil ? { perfil } : {}),
         },
       },
       30_000,
@@ -534,16 +548,7 @@ export async function refreshInsights(today: DayKey = dayKey()): Promise<Insight
   if (written.length < INSIGHTS_MIN_NIGHTS) throw new AIUnavailableError('bad-request', `Escribe al menos ${INSIGHTS_MIN_NIGHTS} noches para que Mentax pueda conocerte.`)
   const since = addDays(today, -28)
   const recentLogs = logs.filter((l) => l.date >= since && l.date <= today)
-  const done = new Set(completions.map((c) => c.id))
-  const window = Array.from({ length: 28 }, (_, i) => addDays(today, -i))
-  const taskStats = tasks
-    .filter((t) => !t.once)
-    .map((t) => {
-      const on = window.filter((d) => tasksOn([t], d).length > 0 && t.createdAt <= new Date(`${d}T23:59:59`).getTime())
-      return { tarea: clip(t.title, 80), hechas: on.filter((d) => done.has(completionId(t.id, d))).length, de: on.length }
-    })
-    .filter((s) => s.de >= 3)
-    .slice(0, 15)
+  const taskStats = habitRates(tasks, completions, today)
   let best = 0
   for (const l of [...logs].sort((a, b) => (a.date < b.date ? -1 : 1))) best = Math.max(best, streak(logs, l.date))
   const result = await callAI<{ virtudes: Insights['virtudes']; mejorar: Insights['mejorar']; patrones: string[]; directo: number }>({
@@ -572,8 +577,9 @@ const PLAN_KEY = 'planAI'
 const planRequests = new Map<DayKey, Promise<void>>()
 
 /**
- * Afina las propuestas de hoy con la IA: pasos concretos para cada objetivo y tareas de área que encajen con lo
- * que cuenta la persona, sin repetirse. Una vez por día; si no hay conexión, se quedan las de siempre y se vuelve
+ * Afina las propuestas de hoy con la IA: pasos concretos para cada objetivo y tareas de área que encajen con su día
+ * (lib/plan/day-facts.ts) y con lo que cuenta. Lo que devuelve se comprueba (lib/plan/plan-check.ts): si algo no pega,
+ * se queda la propuesta de siempre. Una vez por día; si no hay conexión, se quedan las de siempre y se vuelve
  * a intentar la próxima vez que se abra la app. Nunca toca una tarea ya hecha.
  */
 export function refinePlan(today: DayKey = dayKey()): Promise<void> {
@@ -588,12 +594,15 @@ export function refinePlan(today: DayKey = dayKey()): Promise<void> {
     const done = new Set(completions.map((c) => c.id))
     const todays = tasks.filter((t) => t.once === today && (t.origin === 'mentax' || t.origin === 'goal') && !done.has(completionId(t.id, today)))
     if (!todays.length) return
+    const [facts, rejected, busyRow, linksRow, studyRow, boxes] = await Promise.all([factsFor(today), getRejections(), db.settings.get(BUSY_KEY), db.settings.get('links'), db.settings.get('study'), db.boxes.toArray()])
+    const student = isStudent(me.occupation)
+    const tope = facts.heavy || facts.rough || me.dailyMinutes === '10' ? 10 : 30
     const byId = new Map(objectives.map((o) => [o.id, o]))
     const propuestas: PlanProposal[] = todays.slice(0, 8).map((t) => ({
       id: t.id,
       actual: t.title,
-      tipo: t.origin === 'goal' ? 'objetivo' : 'area',
-      para: t.origin === 'goal' ? clip(byId.get(t.objectiveId ?? '')?.title ?? t.title, 90) : t.area ? AREA_LABEL[t.area] : 'general',
+      tipo: t.origin === 'goal' ? 'objetivo' : t.templateId === WEEK_TEMPLATE ? 'semana' : 'area',
+      para: t.origin === 'goal' ? clip(byId.get(t.objectiveId ?? '')?.title ?? t.title, 90) : t.templateId === WEEK_TEMPLATE ? clip(t.title, 90) : t.area ? AREA_LABEL[t.area] : 'general',
       momento: MOMENT_LABEL[t.moment].toLowerCase(),
       facil: t.level === 'easy',
     }))
@@ -605,6 +614,18 @@ export function refinePlan(today: DayKey = dayKey()): Promise<void> {
       .map((t) => ({ fecha: t.once!, tarea: clip(t.title, 80), hecha: done.has(completionId(t.id, t.once!)) }))
     const rutina = await routineOf(today)
     const persona = await personNow(me)
+    const goals = objectives.filter((o) => todays.some((t) => t.objectiveId === o.id)).flatMap((o) => {
+      const pressure = goalPressure(o, today)
+      return pressure ? [{ id: o.id, title: o.title, text: pressure.text }] : []
+    })
+    const signals = signalsOf(facts, { slots: busyOn(sanitizeBusy(busyRow?.value), today), goals, student })
+    const study = studyForDay(studyRow?.value as StudyState | undefined, today, boxes).map((i) => studyTitle(i, today))
+    const linked = linkedTasksOn(linksRow?.value as Links | undefined, today).map((t) => t.title)
+    const yaTiene = [...facts.already, ...study, ...linked].map((t) => clip(t, 80)).slice(0, 25)
+    const areaRates = me.areas.map((area) => {
+      const past = tasks.filter((t) => t.origin === 'mentax' && t.area === area && t.once && t.once < today && t.once >= addDays(today, -30))
+      return { area: AREA_LABEL[area], hechas: past.filter((t) => done.has(completionId(t.id, t.once!))).length, de: past.length + rejected.filter((r) => r.area === area && daysBetween(r.date, today) <= 30).length }
+    }).filter((a) => a.de >= 3)
     let result: PlanResult
     const ask = () =>
       callAI<PlanResult>(
@@ -619,6 +640,12 @@ export function refinePlan(today: DayKey = dayKey()): Promise<void> {
             antes,
             noches: nightsAll.filter((n) => n.text.trim() && n.date < today).slice(0, 4).map((n) => pastOf(n, 300)),
             ...(perfil ? { perfil } : {}),
+            hoy: signals.map(({ id, texto }) => ({ id, texto })),
+            yaTiene,
+            rechazadas: rejected.filter((r) => r.kind === 'never' || daysBetween(r.date, today) <= 30).slice(-30).map((r) => ({ tarea: clip(r.title, 80), siempre: r.kind === 'never' })),
+            ...(areaRates.length ? { porArea: areaRates } : {}),
+            tope,
+            hora: toClock(nowMinutes()),
           },
         },
         30_000,
@@ -631,7 +658,18 @@ export function refinePlan(today: DayKey = dayKey()): Promise<void> {
       if (error instanceof AIUnavailableError && error.code === 'not-configured') await db.settings.put({ key: PLAN_KEY, value: { date: today } })
       return
     }
-    await applyPlanTitles(today, result.tareas)
+    // Lo que no pega no se usa. Las demás propuestas cuentan como ya puestas: así tampoco se repiten entre ellas.
+    const titles = new Map(todays.map((t) => [t.id, t.title]))
+    const check: Omit<PlanCheck, 'taken'> = { facts, date: today, student, recent: antes, rejected, maxMinutes: tope }
+    const good = result.tareas.flatMap(({ id, titulo, motivo }) => {
+      const task = todays.find((t) => t.id === id)
+      if (!task || planProblem(titulo, { ...check, taken: [...yaTiene, ...[...titles].filter(([other]) => other !== id).map(([, title]) => title)] }, task.origin === 'goal' || task.templateId === WEEK_TEMPLATE)) return []
+      titles.set(id, titulo)
+      // El motivo que se enseña lo escribe la app, y solo si tiene que ver con esa tarea.
+      const why = signals.find((s) => s.id === motivo && (s.goal ? s.goal === task.objectiveId : !!task.area && s.areas.includes(task.area)))
+      return [{ id, titulo, ...(why && task.level !== 'easy' ? { nota: why.nota } : {}) }]
+    })
+    await applyPlanTitles(today, good)
     await db.settings.put({ key: PLAN_KEY, value: { date: today } })
   })().finally(() => planRequests.delete(today))
   planRequests.set(today, run)

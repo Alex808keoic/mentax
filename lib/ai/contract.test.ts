@@ -51,5 +51,7 @@ describe('IA: lo que entra y lo que sale', () => {
     const r = cleanPlan({ tareas: [{ id: 'a', titulo: 'hacer un test de 30 preguntas.' }, { id: 'zz', titulo: 'Inventada' }, { id: 'a', titulo: 'Repetida' }, { id: 'b', titulo: 'x' }] }, ['a', 'b'])
     assert.deepEqual(r, { tareas: [{ id: 'a', titulo: 'Hacer un test de 30 preguntas' }] })
     assert.equal(cleanPlan({ tareas: [] }, ['a']), null)
+    // El motivo tiene que ser el id de un hecho de hoy; si es una frase, no se usa.
+    assert.deepEqual(cleanPlan({ claves: ['x'], tareas: [{ id: 'a', titulo: 'Repasar el tema 4', motivo: 'h2' }, { id: 'b', titulo: 'Leer 10 minutos', motivo: 'porque sí' }] }, ['a', 'b'])?.tareas, [{ id: 'a', titulo: 'Repasar el tema 4', motivo: 'h2' }, { id: 'b', titulo: 'Leer 10 minutos' }])
   })
 })

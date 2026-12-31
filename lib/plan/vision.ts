@@ -4,6 +4,7 @@
  * Aquí, la parte pura: cuándo pedir ideas nuevas y cuáles enseñar. Funciones puras.
  */
 import type { Horizon, Objective } from '../model'
+import { sameIdea } from './feedback'
 
 export const MAX_VISION = 1000
 
@@ -58,7 +59,8 @@ export function ideasDue(state: GoalIdeas | null, vision: string | undefined, ob
 export function visibleIdeas(state: GoalIdeas | null, objectives: readonly Objective[]): GoalIdea[] {
   if (!state) return []
   const taken = new Set([...objectives.map((o) => normalize(o.title)), ...state.dismissed.map(normalize)])
-  return state.items.filter((i) => !taken.has(normalize(i.title)))
+  const alive = [...objectives.filter((o) => o.status === 'active').map((o) => o.title), ...state.dismissed]
+  return state.items.filter((i) => !taken.has(normalize(i.title)) && !alive.some((t) => sameIdea(t, i.title)))
 }
 
 /** Lo nuevo que llega de la IA, sin repetir descartadas ni objetivos que ya tiene; como mucho 3. */

@@ -69,6 +69,8 @@ export interface Task {
   objectiveId?: string
   /** Lo que se ve debajo del nombre en las propuestas («Versión fácil: estos días ha costado»). */
   note?: string
+  /** Propuestas: el nombre lo puso la IA (lib/ai/client.ts, `refinePlan`). */
+  ai?: boolean
   createdAt: number
   updatedAt: number
 }

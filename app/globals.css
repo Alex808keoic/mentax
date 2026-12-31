@@ -845,6 +845,12 @@ html[data-nav='left']::view-transition-new(mentax-screen) { animation-name: tab-
 .card.memory li:first-child { border-top: 0; }
 .card.memory li .icon-btn { flex: none; width: 36px; height: 36px; color: var(--text-2); }
 .card.memory > .btn-link { align-self: flex-start; padding: 0; min-height: 32px; color: var(--text-2); }
+/* «¿No te encaja?», en una propuesta de Mentax */
+.answer-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.answer-row button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 64px; padding: 8px 4px; border: 0; border-radius: var(--r-ctl); background: var(--fill); color: var(--ink); font-size: 13px; font-weight: 600; line-height: 1.2; }
+.answer-row button svg { color: var(--brand-strong); }
+.answer-row button:active { background: var(--fill-press); }
+.answer-row button:disabled { opacity: .5; }
 .memory-sure { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 13px; }
 .memory-sure .btn-link { padding: 0; min-height: 32px; }
 .memory-sure .danger { color: var(--danger); }

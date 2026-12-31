@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { addBusy, addStudyItem, clearAll, db, discardBox, editStudySubject, extendBox, finishBox, getStudy, pauseBox, saveNightReply, startBox, deleteTask, getMe, prepareDay, saveMe, saveNightText, saveObjective, saveTask, setDirectness, stepObjective, toggleDone } from './db'
+import { applyPlanTitles, getRejections, forgiveRejection, rejectProposal, swapProposal, addBusy, addStudyItem, clearAll, db, discardBox, editStudySubject, extendBox, finishBox, getStudy, pauseBox, saveNightReply, startBox, deleteTask, getMe, prepareDay, saveMe, saveNightText, saveObjective, saveTask, setDirectness, stepObjective, toggleDone } from './db'
 import { weekStats } from '../plan/week'
 import { closeBox } from '../plan/timebox'
 import type { ActiveBox, BoxTarget } from '../model'
@@ -166,5 +166,67 @@ describe('base local del nuevo Mentax', () => {
     assert.equal(stats.best?.done, 3)
     assert.equal(stats.goalsDone, 1)
     assert.equal(stats.days.length, 7)
+  })
+})
+
+describe('decirle a Mentax que algo no te encaja', () => {
+  // Domingo a las 9: aún cabe todo.
+  const NINE = new Date(2026, 11, 6, 9, 0)
+  const NEXT = new Date(2026, 11, 7, 9, 0)
+  beforeEach(async () => {
+    await clearAll()
+    await me()
+    await prepareDay(SUNDAY, NINE)
+  })
+
+  it('«no más» la quita, se acuerda y no vuelve; se puede recuperar', async () => {
+    const [task] = await db.tasks.toArray()
+    await rejectProposal(task.id, 'never', SUNDAY)
+    assert.equal(await db.tasks.get(task.id), undefined)
+    const [r] = await getRejections()
+    assert.deepEqual([r.kind, r.title, r.templateId, r.area], ['never', task.title, task.templateId, task.area])
+    await prepareDay(MONDAY, NEXT)
+    assert.ok((await db.tasks.where('once').equals(MONDAY).toArray()).every((t) => t.templateId !== task.templateId))
+    await forgiveRejection(r.id)
+    assert.deepEqual(await getRejections(), [])
+  })
+
+  it('«dame otra» pone una distinta en su lugar', async () => {
+    const before = await db.tasks.toArray()
+    const title = await swapProposal(before[0].id, SUNDAY, NINE)
+    const after = await db.tasks.toArray()
+    assert.ok(title && title !== before[0].title)
+    assert.equal(after.length, before.length)
+    assert.ok(after.some((t) => t.title === title))
+    assert.equal(new Set(after.map((t) => t.templateId)).size, after.length)
+  })
+
+  it('pulsar «dame otra» muchas veces acaba, sin repetir ninguna', async () => {
+    const seen = new Set((await db.tasks.toArray()).map((t) => t.title))
+    let [task] = await db.tasks.toArray()
+    for (let i = 0; i < 60; i++) {
+      const title = await swapProposal(task.id, SUNDAY, NINE)
+      if (!title) break
+      assert.ok(!seen.has(title), title)
+      seen.add(title)
+      task = (await db.tasks.toArray()).find((t) => t.title === title)!
+    }
+    assert.ok(seen.size < 60)
+  })
+
+  it('tus tareas no se rechazan: solo las de Mentax', async () => {
+    const id = await saveTask({ title: 'Mi tarea', desc: '', moment: 'afternoon', days: all }, SUNDAY)
+    await rejectProposal(id, 'never', SUNDAY)
+    assert.ok(await db.tasks.get(id))
+    assert.deepEqual(await getRejections(), [])
+  })
+
+  it('si el nombre lo puso la IA, el «no» es a ese nombre, no a la plantilla', async () => {
+    const [task] = await db.tasks.toArray()
+    await applyPlanTitles(SUNDAY, [{ id: task.id, titulo: 'Colocar la mochila de deporte', nota: 'Hoy entrenas' }])
+    const changed = await db.tasks.get(task.id)
+    assert.deepEqual([changed?.title, changed?.note, changed?.ai], ['Colocar la mochila de deporte', 'Hoy entrenas', true])
+    await rejectProposal(task.id, 'never', SUNDAY)
+    assert.equal((await getRejections())[0].templateId, undefined)
   })
 })

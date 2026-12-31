@@ -7,7 +7,11 @@
  */
 import Dexie, { type Table } from 'dexie'
 import { ALL_DAYS, completionId, dayProgress } from '../plan/schedule'
-import { areaNote, firstTaskFor, proposeDay, type ProposalHistory } from '../plan/proposals'
+import { areaNote, firstTaskFor, proposeDay, TEMPLATES, WEEK_TEMPLATE, type ProposalDraft, type ProposalHistory, type ProposeInput } from '../plan/proposals'
+import { dayFacts, type DayFacts } from '../plan/day-facts'
+import { nowMinutes } from '../plan/dayplan'
+import { addRejection, forgive, sameIdea, type Rejection } from '../plan/feedback'
+import { currentWeekGoals } from '../plan/review'
 import { extraFor, withoutCovered, type Links } from '../plan/links'
 import { areaProposalsFor, DIRECTNESS_FOR, firstTasksFor, type Profile } from '../plan/profile'
 import { easyAreas, keepAreas, preferredByArea, preferredTemplates, SCREEN_TEMPLATE, screenGoalHours } from '../plan/area-questions'
@@ -18,7 +22,7 @@ import { addDays, dayKey } from '../dates'
 import { dismissIdea, MAX_VISION, type GoalIdea, type GoalIdeas, type VisionRead } from '../plan/vision'
 import { isScreenTitle, logScreenHours, screenStateFor, screenTaskTitle, type ScreenState } from '../plan/screen'
 import { boxCounts, extend, pause, resume } from '../plan/timebox'
-import { sanitizeActiveBox, sanitizeBusy } from './sanitize'
+import { sanitizeActiveBox, sanitizeBusy, sanitizeRejections } from './sanitize'
 import type { ActiveBox, AreaId, BoxMode, BoxTarget, BusySlot, ChatLine, Completion, Horizon, Cookie, DayKey, DayLog, DayPlan, GoalCheck, Insights, Me, Moment, Night, NightMinutes, NightReply, Objective, Task, TimeBox, WeekReview } from '../model'
 
 export interface SettingRow {
@@ -249,6 +253,16 @@ async function changeStudy(change: (s: StudyState) => StudyState, date: DayKey =
 /** Apunta deberes, un examen o un trabajo (y cuenta como respondida la pregunta de hoy). */
 export async function addStudyItem(item: Omit<StudyItem, 'id' | 'createdAt'>, today: DayKey = dayKey()): Promise<void> {
   await changeStudy((s) => ({ ...s, askedOn: today, items: [...s.items, { ...item, id: newId(), createdAt: Date.now() }] }), today)
+  await dropGeneralStudy(today)
+}
+
+/** Con algo concreto de clase para hoy, sobra la propuesta de «estudiar» en general que siga sin hacer y sin tocar. */
+async function dropGeneralStudy(today: DayKey): Promise<void> {
+  if (!(await factsFor(today)).studying) return
+  const general = new Set(TEMPLATES.filter((t) => t.study === 'general').map((t) => t.id))
+  const spare = (await db.tasks.where('once').equals(today).toArray()).filter((t) => t.origin === 'mentax' && general.has(t.templateId ?? '') && t.updatedAt === t.createdAt)
+  for (const task of spare) if (!(await db.completions.get(completionId(task.id, today)))) await db.tasks.delete(task.id)
+  if (spare.length) await refreshDay(today)
 }
 
 export async function updateStudyItem(id: string, patch: Partial<Omit<StudyItem, 'id' | 'createdAt'>>): Promise<void> {
@@ -317,7 +331,7 @@ export async function refreshDay(date: DayKey): Promise<void> {
 async function proposalHistory(): Promise<ProposalHistory[]> {
   const [proposals, completions] = await Promise.all([db.tasks.where('origin').anyOf('mentax', 'goal').toArray(), db.completions.toArray()])
   const done = new Set(completions.map((c) => c.id))
-  return proposals.filter((t) => t.once).map((t) => ({ date: t.once!, templateId: t.templateId, area: t.area, objectiveId: t.objectiveId, done: done.has(completionId(t.id, t.once!)) }))
+  return proposals.filter((t) => t.once).map((t) => ({ date: t.once!, templateId: t.templateId, area: t.area, objectiveId: t.objectiveId, done: done.has(completionId(t.id, t.once!)), ...(t.ai ? { ai: true } : {}) }))
 }
 
 const PUSHUPS_KEY = 'pushups'
@@ -335,25 +349,95 @@ async function addPushups(date: DayKey): Promise<void> {
   }
 }
 
+// ── Lo que Mentax sabe de hoy y lo que no quieres ───────
+
+const REJECTED_KEY = 'planFeedback'
+
+export async function getRejections(): Promise<Rejection[]> {
+  return sanitizeRejections(await getSetting(REJECTED_KEY))
+}
+
+/** Vuelve a dejar que Mentax lo proponga (desde «Tú»). */
+export async function forgiveRejection(id: string): Promise<void> {
+  await putSetting(REJECTED_KEY, forgive(await getRejections(), id))
+}
+
+/** Los hechos de un día (lib/plan/day-facts.ts). La hora solo cuenta si es hoy. */
+export async function factsFor(date: DayKey, now: Date = new Date()): Promise<DayFacts> {
+  const [me, tasks, links, study, busy, boxes, nights] = await Promise.all([getMe(), db.tasks.toArray(), getSetting<Links>('links'), getStudy(), getSetting(BUSY_KEY), db.boxes.toArray(), db.nights.where('date').between(addDays(date, -7), date, true, false).toArray()])
+  return dayFacts({ date, now: dayKey(now) === date ? nowMinutes(now) : null, me: me ?? {}, tasks, links, study, busy: sanitizeBusy(busy), boxes, nights })
+}
+
+/** Todo lo que hace falta para proponer un día. */
+async function proposeInput(me: Me, date: DayKey, now: Date): Promise<ProposeInput> {
+  const [objectives, history, facts, rejected, reviews, tasks, pushups] = await Promise.all([db.objectives.toArray(), proposalHistory(), factsFor(date, now), getRejections(), db.reviews.toArray(), db.tasks.toArray(), getSetting<boolean>(PUSHUPS_KEY)])
+  const fixed = tasks.filter((t) => !t.once && t.templateId).map((t) => t.templateId!)
+  return {
+    date,
+    areas: me.areas,
+    objectives,
+    history,
+    exclude: pushups ? [...fixed, PUSHUPS_COVERS] : fixed,
+    maxAreas: areaProposalsFor(me),
+    prefer: preferredByArea(me.areaAnswers),
+    startEasy: easyAreas(me.areaAnswers),
+    facts,
+    rejected,
+    weekGoals: currentWeekGoals(date, reviews).filter((g) => !g.done).map((g) => g.text),
+  }
+}
+
+const taskFrom = (d: ProposalDraft, date: DayKey, at: number): Task => ({ id: newId(), title: d.title, desc: '', moment: d.moment, days: [...ALL_DAYS].map(() => false), once: date, origin: d.origin, templateId: d.templateId, level: d.level, note: d.note, ...(d.area ? { area: d.area } : {}), ...(d.objectiveId ? { objectiveId: d.objectiveId } : {}), createdAt: at, updatedAt: at })
+
+/** «Hoy no» o «No me la propongas más»: la quita y se acuerda. */
+export async function rejectProposal(id: string, kind: Rejection['kind'], today: DayKey): Promise<void> {
+  const task = await db.tasks.get(id)
+  if (!task || task.origin === 'mine') return
+  const template = !task.ai && task.templateId && task.templateId !== WEEK_TEMPLATE ? { templateId: task.templateId } : {}
+  const next: Rejection = { id: newId(), title: task.title, kind, date: today, ...template, ...(task.area ? { area: task.area } : {}), ...(task.objectiveId ? { objectiveId: task.objectiveId } : {}) }
+  await db.transaction('rw', db.settings, async () => {
+    await putSetting(REJECTED_KEY, addRejection(await getRejections(), next))
+  })
+  await deleteTask(id, today)
+}
+
+/** «Dame otra»: quita esta por hoy y pone otra que también tenga sentido. Devuelve su nombre, o null si no queda ninguna. */
+export async function swapProposal(id: string, today: DayKey, now: Date = new Date()): Promise<string | null> {
+  const [task, me] = await Promise.all([db.tasks.get(id), getMe()])
+  if (!task || !me || task.origin === 'mine') return null
+  await rejectProposal(id, 'today', today)
+  const input = await proposeInput(me, today, now)
+  const others = (await db.tasks.where('once').equals(today).toArray()).filter((t) => t.origin !== 'mine')
+  // Las áreas que hoy ya tienen una, al final; la misma que ha rechazado, la última.
+  const taken = new Set(others.map((t) => t.area))
+  const fresh = me.areas.filter((a) => a !== task.area && !taken.has(a))
+  const rest = me.areas.filter((a) => a !== task.area && taken.has(a))
+  for (const area of [...fresh, ...rest, ...(task.area ? [task.area] : [])]) {
+    const [draft] = proposeDay({ ...input, areas: [area], objectives: [], weekGoals: [], maxAreas: 1, exclude: [...(input.exclude ?? []), ...others.map((t) => t.templateId ?? '')] })
+    if (!draft || others.some((t) => sameIdea(t.title, draft.title)) || sameIdea(draft.title, task.title)) continue
+    await db.tasks.add(taskFrom(draft, today, Date.now()))
+    await refreshDay(today)
+    return draft.title
+  }
+  return null
+}
+
 /**
  * Prepara el día: la primera vez que se abre, Mentax propone sus tareas (según las áreas y los objetivos).
  * Si la persona borra alguna, no vuelve a salir ese día.
  */
-export async function prepareDay(date: DayKey): Promise<void> {
-  const pushups = !!(await getSetting<boolean>(PUSHUPS_KEY))
-  if (pushups) await addPushups(date)
+export async function prepareDay(date: DayKey, clock: Date = new Date()): Promise<void> {
+  if (await getSetting<boolean>(PUSHUPS_KEY)) await addPushups(date)
   const log = await db.days.get(date)
   if (!log?.proposed) {
     const me = await getMe()
     if (me) {
-      const [objectives, history] = await Promise.all([db.objectives.toArray(), proposalHistory()])
-      const fixed = (await db.tasks.toArray()).filter((t) => !t.once && t.templateId).map((t) => t.templateId!)
-      const drafts = proposeDay({ date, areas: me.areas, objectives, history, exclude: pushups ? [...fixed, PUSHUPS_COVERS] : fixed, maxAreas: areaProposalsFor(me), prefer: preferredByArea(me.areaAnswers), startEasy: easyAreas(me.areaAnswers) })
+      const drafts = proposeDay(await proposeInput(me, date, clock))
       const now = Date.now()
       await db.transaction('rw', db.tasks, db.days, async () => {
         const again = await db.days.get(date)
         if (again?.proposed) return
-        await db.tasks.bulkAdd(drafts.map((d, i) => ({ id: newId(), title: d.title, desc: '', moment: d.moment, days: [...ALL_DAYS].map(() => false), once: date, origin: d.origin, templateId: d.templateId, level: d.level, note: d.note, ...(d.area ? { area: d.area } : {}), ...(d.objectiveId ? { objectiveId: d.objectiveId } : {}), createdAt: now + i, updatedAt: now + i })))
+        await db.tasks.bulkAdd(drafts.map((d, i) => taskFrom(d, date, now + i)))
         await db.days.put({ date, done: again?.done ?? 0, total: again?.total ?? 0, proposed: true, updatedAt: now })
       })
     }
@@ -362,13 +446,13 @@ export async function prepareDay(date: DayKey): Promise<void> {
 }
 
 /** Pone los nombres que ha afinado la IA a las propuestas de hoy que siguen sin hacer y sin tocar. */
-export async function applyPlanTitles(date: DayKey, titles: readonly { id: string; titulo: string }[]): Promise<void> {
+export async function applyPlanTitles(date: DayKey, titles: readonly { id: string; titulo: string; nota?: string }[]): Promise<void> {
   await db.transaction('rw', db.tasks, db.completions, async () => {
-    for (const { id, titulo } of titles) {
+    for (const { id, titulo, nota } of titles) {
       const task = await db.tasks.get(id)
       if (!task || task.once !== date || task.origin === 'mine' || task.updatedAt !== task.createdAt) continue
       if (await db.completions.get(completionId(id, date))) continue
-      await db.tasks.update(id, { title: titulo })
+      await db.tasks.update(id, { title: titulo, ...(titulo !== task.title ? { ai: true } : {}), ...(nota ? { note: nota } : {}) })
     }
   })
 }

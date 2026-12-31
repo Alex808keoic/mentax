@@ -152,6 +152,10 @@ export interface WeekGoalsInput {
   datos: WeekStatsContext
   comentarioSemana?: string
   texto: string
+  /** Lo que ya sabe que tiene la semana que viene: exámenes, entregas, entrenos. */
+  agenda?: string[]
+  /** Cómo le ha ido con los objetivos de otras semanas. */
+  historial?: { hechos: number; de: number; sinHacer: string[] }
 }
 
 export interface InsightsInput {
@@ -169,7 +173,7 @@ export interface PlanProposal {
   id: string
   /** Lo que propone ahora (la plantilla). */
   actual: string
-  tipo: 'objetivo' | 'area'
+  tipo: 'objetivo' | 'area' | 'semana'
   /** El objetivo (si es para un objetivo) o el área que trabaja. */
   para: string
   momento: string
@@ -187,6 +191,18 @@ export interface PlanInput {
   antes: { fecha: DayKey; tarea: string; hecha: boolean }[]
   noches: PastNight[]
   perfil?: InsightsContext
+  /** Los hechos de hoy (lib/plan/day-facts.ts): cada tarea puede decir en cuál se basa. */
+  hoy?: { id: string; texto: string }[]
+  /** Lo que ya tiene hoy: no repetirlo. */
+  yaTiene?: string[]
+  /** Lo que ha quitado: `siempre`, no lo quiere nunca. */
+  rechazadas?: { tarea: string; siempre: boolean }[]
+  /** Qué parte hace de lo que se le propone de cada área. */
+  porArea?: { area: string; hechas: number; de: number }[]
+  /** Minutos como mucho por tarea. */
+  tope?: number
+  /** «17:05» */
+  hora?: string
 }
 
 export type AIRequestBody =
@@ -236,6 +252,9 @@ export interface GoalIdeasInput {
   objetivos: { titulo: string; plazo: string; conseguido: boolean }[]
   /** Ideas que ya descartó: no volver a proponerlas. */
   descartados: string[]
+  /** Lo que ya hace en su rutina y cuánto lo cumple. */
+  haciendo?: { tarea: string; hechas: number; de: number }[]
+  perfil?: InsightsContext
 }
 
 export interface GoalIdeasResult {
@@ -296,7 +315,8 @@ export interface InsightsResult {
 }
 
 export interface PlanResult {
-  tareas: { id: string; titulo: string }[]
+  /** `motivo`: el id del hecho de hoy en que se basa, si se basa en alguno. */
+  tareas: { id: string; titulo: string; motivo?: string }[]
 }
 
 // ── Validación de la petición ───────────────────────────
@@ -517,7 +537,8 @@ export function cleanPlan(raw: unknown, ids: readonly string[]): PlanResult | nu
     const titulo = unquote(text(t.titulo, 80)).replace(/[.;]+$/, '')
     if (titulo.length < 4 || titulo.length > 75) continue
     seen.add(t.id)
-    tareas.push({ id: t.id, titulo: titulo.charAt(0).toUpperCase() + titulo.slice(1) })
+    const motivo = typeof t.motivo === 'string' && /^h\d+$/.test(t.motivo.trim()) ? t.motivo.trim() : ''
+    tareas.push({ id: t.id, titulo: titulo.charAt(0).toUpperCase() + titulo.slice(1), ...(motivo ? { motivo } : {}) })
   }
   return tareas.length ? { tareas } : null
 }

@@ -12,7 +12,7 @@ export const LEGAL_APP: LegalApp = {
     'Una copia de tus datos de Mentax, para tenerlos en otro dispositivo. Puedes borrarla desde Ajustes («Borrar la copia de la nube»).',
     'Si lo activas en Ajustes, un resumen semanal para la app AXIS (tu rutina, tu racha y el porcentaje de cada día). Nunca lo que escribes. «Dejar de compartir» lo borra.',
   ],
-  ai: 'Cuando AXIS lee tu noche, habla contigo, resume tu semana o te propone objetivos, la IA recibe lo que has escrito para esa tarea y el contexto mínimo que necesita. Lo procesa Cloudflare Workers AI y, si falla, Groq.',
+  ai: 'Cuando AXIS lee tu noche, habla contigo, resume tu semana, te prepara el plan del día o te propone objetivos, la IA recibe lo que has escrito para esa tarea y el contexto mínimo que necesita (por ejemplo, tus tareas, tus exámenes, lo que tienes a una hora y las propuestas que has quitado). Lo procesa Cloudflare Workers AI y, si falla, Groq.',
   aiProviders: ['Cloudflare: la IA principal.', 'Groq: la IA de reserva, solo si la principal falla.'],
   extras: [
     'Se cuentan las visitas de forma anónima (Vercel Web Analytics, sin cookies), para saber cuánto se usa la app. No sirve para identificarte.',

@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowUp, Check as CheckIcon, Settings, X } from 'lucide-react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { MEMORY_KIND_LABEL, MEMORY_KINDS, type Memory } from '@/lib/plan/memory'
-import { db, forgetMemory } from '@/lib/store/db'
+import { db, forgetMemory, forgiveRejection } from '@/lib/store/db'
+import { sanitizeRejections } from '@/lib/store/sanitize'
 import { addDays } from '@/lib/dates'
 import { localPatterns, reviewWeekFor, weeksSince } from '@/lib/plan/review'
 import { rhythms, rhythmText } from '@/lib/plan/timebox'
@@ -219,6 +220,7 @@ export function MeScreen({ data, notify, openSettings, openReview, openPastRevie
       {!insights && hasAbout(me) && <ToldMe me={me} onEdit={() => openSettings('about')} />}
 
       <Remembers />
+      <NotWanted />
 
       {busy && <p className="fine center" role="status">Mentax está repasando tus noches…</p>}
       {error && !busy && <Notice text={error} action={written >= INSIGHTS_MIN_NIGHTS ? 'Reintentar' : undefined} onAction={() => void refresh()} />}
@@ -301,6 +303,26 @@ function Remembers() {
         ) : (
           <button type="button" className="btn-link" onClick={() => setSure(true)}>Olvidar todo</button>
         )}
+      </div>
+    </Section>
+  )
+}
+
+/** Las propuestas que has dicho que no quieres: Mentax no las repite. Se pueden recuperar. */
+function NotWanted() {
+  const list = useLiveQuery(async () => sanitizeRejections((await db.settings.get('planFeedback'))?.value).filter((r) => r.kind === 'never'))
+  if (!list?.length) return null
+  return (
+    <Section title="Lo que no te propongo" foot="Porque me dijiste que no lo querías. Toca la × si quieres que vuelva a salir.">
+      <div className="card memory">
+        <ul>
+          {[...list].reverse().map((r) => (
+            <li key={r.id}>
+              <span>{r.title}</span>
+              <button type="button" className="icon-btn" aria-label={`Volver a proponer «${r.title}»`} onClick={() => void forgiveRejection(r.id)}><X size={16} strokeWidth={2.2} /></button>
+            </li>
+          ))}
+        </ul>
       </div>
     </Section>
   )

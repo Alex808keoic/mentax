@@ -8,7 +8,7 @@
 
 export const LEGAL_OWNER = 'Alex Gisbert Salminen'
 export const LEGAL_EMAIL = 'alexgisbertsalminen@gmail.com'
-export const LEGAL_UPDATED = '20 de diciembre de 2026'
+export const LEGAL_UPDATED = '31 de diciembre de 2026'
 /** Días para pedir el reembolso completo desde el primer pago de una suscripción. */
 export const REFUND_DAYS = 14
 

@@ -4,6 +4,7 @@
  * pantalla. Funciones puras: lo que devuelven es seguro para la app; `null` = descartar.
  */
 import type { ActiveBox, BusySlot, ChatLine, Completion, Cookie, DayLog, DayPlan, JournalEntry, Mood, Night, NightReply, Objective, PlanItem, Task, TimeBox, WeekReview } from '../model'
+import type { Rejection } from '../plan/feedback'
 
 type Rec = Record<string, unknown>
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -129,6 +130,15 @@ export function sanitizeBusy(v: unknown): BusySlot[] {
     if (from === null || to === null || to <= from || typeof s.id !== 'string' || !str(s.title).trim()) return []
     const days = Array.isArray(s.days) && s.days.length === 7 ? s.days.map(Boolean) : [false, false, false, false, false, false, false]
     return [{ id: s.id, title: str(s.title), from, to, days, ...(isDayKey(s.once) ? { once: s.once } : {}) }]
+  })
+}
+
+/** Lo que ha dicho que no quiere que le proponga (lib/plan/feedback.ts). */
+export function sanitizeRejections(v: unknown): Rejection[] {
+  if (!Array.isArray(v)) return []
+  return v.filter(isRec).flatMap((r): Rejection[] => {
+    if (typeof r.id !== 'string' || !str(r.title).trim() || !isDayKey(r.date)) return []
+    return [{ id: r.id, title: str(r.title), kind: r.kind === 'never' ? 'never' : 'today', date: r.date, ...(typeof r.templateId === 'string' ? { templateId: r.templateId } : {}), ...(typeof r.area === 'string' ? { area: r.area as Rejection['area'] } : {}), ...(typeof r.objectiveId === 'string' ? { objectiveId: r.objectiveId } : {}) }]
   })
 }
 

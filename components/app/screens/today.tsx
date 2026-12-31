@@ -29,10 +29,11 @@ import { reflectionDate, requestLateNight } from './night'
 import { lateNightDate } from '@/lib/plan/night-day'
 import { AppHeader, AvatarButton, Check, Chevron, Flame, Ring, Section, tick, type Tab } from '../ui'
 
-/** Debajo del nombre, solo lo que aporta: tu descripción o el objetivo al que te acerca. */
+/** Debajo del nombre, solo lo que aporta: tu descripción, el objetivo al que te acerca o por qué te lo propone hoy. */
 function subOf(task: Task): string {
   if (task.origin === 'goal') return task.note ?? ''
-  return task.desc ?? ''
+  // «Para tu salud» no dice nada nuevo; «Mañana tienes examen de Historia», sí.
+  return task.desc || (task.origin === 'mentax' && task.note && !task.note.startsWith('Para ') ? task.note : '')
 }
 
 /** Una frase corta bajo el saludo: lo que queda, sin repetir el porcentaje. */

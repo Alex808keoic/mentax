@@ -1,10 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import { X } from 'lucide-react'
+import { Ban, CalendarX, RefreshCw, X } from 'lucide-react'
 import { MOMENTS, MOMENT_LABEL, type Moment, type Task } from '@/lib/model'
 import { ALL_DAYS, DAY_NAME, daysText, nextDayOn, NO_DAYS, weekdayIndex } from '@/lib/plan/schedule'
-import { deleteTask, saveTask } from '@/lib/store/db'
+import { deleteTask, rejectProposal, saveTask, swapProposal } from '@/lib/store/db'
 import { useBackLayer } from '@/lib/navigation/use-back'
 import { Sheet } from './ui'
 
@@ -58,14 +58,31 @@ export function TaskSheet({ task, today, defaultMoment = 'afternoon', onClose, n
     }
   }
 
+  /** Una propuesta de Mentax para hoy: se puede cambiar por otra o decirle que no, y aprende de ello. */
+  const proposal = !!task && task.origin !== 'mine' && !!task.once
+  const answer = async (what: 'swap' | 'today' | 'never') => {
+    if (!task || busy) return
+    setBusy(true)
+    if (what === 'swap') {
+      const next = await swapProposal(task.id, today)
+      notify(next ? `Cambiada: «${next}»` : 'Hoy no se me ocurre otra que te encaje. La quito.')
+    } else {
+      await rejectProposal(task.id, what, today)
+      notify(what === 'never' ? 'Apuntado: no te la vuelvo a proponer.' : 'Quitada por hoy. Tardará unos días en volver.')
+    }
+    onClose()
+  }
+
   const remove = async () => {
     if (!task) return
     if (!confirmDelete) {
       setConfirmDelete(true)
       return
     }
-    await deleteTask(task.id, today)
-    notify('Tarea eliminada')
+    // Una de Mentax que quitas de tu rutina tampoco vuelve como propuesta suelta (se puede deshacer en «Tú»).
+    if (task.origin === 'mentax') await rejectProposal(task.id, 'never', today)
+    else await deleteTask(task.id, today)
+    notify(task.origin === 'mentax' ? 'Eliminada. No te la vuelvo a proponer.' : 'Tarea eliminada')
     onClose()
   }
 
@@ -78,6 +95,17 @@ export function TaskSheet({ task, today, defaultMoment = 'afternoon', onClose, n
         </div>
         <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar"><X size={22} strokeWidth={2} /></button>
       </div>
+
+      {proposal && (
+        <div className="field">
+          <span>¿No te encaja?</span>
+          <div className="answer-row">
+            <button type="button" onClick={() => void answer('swap')} disabled={busy}><RefreshCw size={18} strokeWidth={2} aria-hidden />Dame otra</button>
+            <button type="button" onClick={() => void answer('today')} disabled={busy}><CalendarX size={18} strokeWidth={2} aria-hidden />Hoy no</button>
+            <button type="button" onClick={() => void answer('never')} disabled={busy}><Ban size={18} strokeWidth={2} aria-hidden />Nunca</button>
+          </div>
+        </div>
+      )}
 
       <label className="field">
         <span>Nombre</span>
@@ -115,7 +143,7 @@ export function TaskSheet({ task, today, defaultMoment = 'afternoon', onClose, n
       </div>
 
       <button type="button" className="btn-primary" onClick={save} disabled={!canSave}>{editing ? 'Guardar cambios' : 'Crear tarea'}</button>
-      {editing && (
+      {editing && !proposal && (
         <button type="button" className={`btn-danger ${confirmDelete ? 'confirm' : ''}`} onClick={remove}>
           {confirmDelete ? '¿Seguro? Toca otra vez para eliminarla' : 'Eliminar tarea'}
         </button>

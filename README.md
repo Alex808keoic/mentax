@@ -24,9 +24,18 @@ Next.js 16 (lee `AGENTS.md`: esta versión trae cambios; la documentación está
 - **Reflexión** (`night.tsx`): escribir la noche con temporizador (2 o 5 minutos, o sin prisa), la respuesta de Mentax y una conversación corta. El borrador se guarda solo. Antes de las 7 de la mañana todavía es la noche anterior, y si no la escribiste, la de ayer se puede escribir hasta que acabe el día siguiente (`lib/plan/night-day.ts`).
 - **Objetivos** (`goals.tsx`): objetivos a corto, medio y largo plazo, con fecha o con cifra, y recomendaciones según «la vida que quieres» (`lib/plan/vision.ts`).
 - **Estudio** (`study.tsx`): deberes, exámenes y trabajos, solo para estudiantes (`lib/plan/study.ts`). Un examen se puede repartir en varios ratos (`lib/plan/exam-boxes.ts`); si un día falla, su rato pasa solo a otro.
-- **Tú** (`me.tsx`): lo que Mentax ve en ti, tu ritmo (lo que calculas frente a lo que tardas), tus valores y los repasos pasados.
+- **Tú** (`me.tsx`): lo que Mentax ve en ti, lo que has dicho que no te proponga, tu ritmo (lo que calculas frente a lo que tardas), tus valores y los repasos pasados.
 - **Repaso del domingo** (`review.tsx`): el domingo (o el lunes, si se pasó) se repasa la semana y se fijan los objetivos de la siguiente (`lib/plan/review.ts`).
 - **Ajustes** (`settings.tsx`): perfil, cuenta y nube, compartir con AXIS, ayuda, descargar los datos, recuperar una copia y borrarlo todo.
+
+### Lo que propone cada día
+
+1. **Los hechos de hoy** (`lib/plan/day-facts.ts`): si hay clase, si ya entrena, el examen más cercano, lo que ya tiene, la hora y cómo está.
+2. **Las propuestas** (`lib/plan/proposals.ts`): del banco de tareas se quita lo que hoy no pega y se ordena por lo que hace más que no sale y lo que suele hacer. En un día cargado, menos y más cortas. Si nada encaja, no rellena.
+3. **La IA** las concreta con esos mismos hechos, y lo que devuelve se comprueba (`lib/plan/plan-check.ts`): lo vago, repetido, rechazado o que no pega se descarta y se queda la propuesta de siempre. El motivo que se ve debajo lo escribe la app, no la IA.
+4. **Lo que no quieres** (`lib/plan/feedback.ts`, ajuste `planFeedback`): «Hoy no» descansa 5, 21 y 90 días; «Nunca» no vuelve hasta que se recupera en «Tú».
+
+`scripts/eval/plan.ts` prueba el plan con la IA real (con personas inventadas).
 
 ### Cajas de tiempo
 
