@@ -154,7 +154,7 @@ export function tick() {
 }
 
 /** Capa a pantalla completa (repaso, ajustes, una noche pasada…), con «atrás» arriba a la izquierda. */
-export function Layer({ title, onClose, children, className = '', bare = false, foot }: { title?: string; onClose: () => void; children: ReactNode; className?: string; bare?: boolean; foot?: ReactNode }) {
+export function Layer({ title, onClose, children, className = '', bare = false, foot, right }: { title?: string; onClose: () => void; children: ReactNode; className?: string; bare?: boolean; foot?: ReactNode; right?: ReactNode }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
@@ -168,7 +168,7 @@ export function Layer({ title, onClose, children, className = '', bare = false, 
         <header className="layer-head">
           <BackButton onClick={onClose} />
           {title ? <h2>{title}</h2> : <span />}
-          <span />
+          {right ?? <span />}
         </header>
       )}
       <div className="layer-body">{children}</div>

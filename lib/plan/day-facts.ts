@@ -128,7 +128,7 @@ export function signalsOf(facts: DayFacts, input: { slots?: readonly BusySlot[];
   const { exam, training } = facts
   if (exam) out.push({ texto: `Tiene examen de ${exam.subject} ${exam.when}.`, nota: exam.days === 0 ? `Hoy tienes examen de ${exam.subject}` : `Tienes examen de ${exam.subject} ${exam.when}`, areas: exam.days === 0 ? ['mind'] : exam.days === 1 ? ['study', 'sleep', 'mind'] : ['study', 'mind'] })
   if (training) out.push({ texto: `Hoy ya hace deporte: ${training.title}. No le propongas más ejercicio.`, nota: 'Hoy entrenas', areas: ['health', 'sleep'] })
-  for (const s of (input.slots ?? []).filter((x) => !isSport(x.title))) out.push({ texto: `Tiene ${slotLine(s)}.`, nota: `Hoy tienes ${clean(s.title)}`, areas: [] })
+  for (const s of (input.slots ?? []).filter((x) => !isSport(x.title)).slice(0, 8)) out.push({ texto: `Tiene ${slotLine(s)}.`, nota: `Hoy tienes ${clean(s.title)}`, areas: [] })
   if (input.student && !facts.school) out.push({ texto: 'Hoy no hay clase: nada de «lo de clase de hoy».', nota: 'Hoy no hay clase', areas: ['home', 'people', 'sport', 'health', 'mind', 'habits', 'money'] })
   if (facts.heavy) out.push({ texto: 'Hoy va con mucho encima: solo cosas de 5 a 10 minutos.', nota: 'Hoy vas con mucho: algo corto', areas: ['health', 'sleep', 'mind', 'home', 'people', 'habits', 'money', 'sport', 'study'] })
   if (facts.rough) out.push({ texto: 'Estos días lo está pasando mal: algo suave que cuide, nada exigente.', nota: 'Algo suave para hoy', areas: ['mind', 'people', 'sleep', 'health', 'home', 'habits'] })

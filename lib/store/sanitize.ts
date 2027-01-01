@@ -143,7 +143,9 @@ export function sanitizeBusy(v: unknown): BusySlot[] {
     const to = clockOf(s.to)
     if (from === null || to === null || to <= from || typeof s.id !== 'string' || !str(s.title).trim()) return []
     const days = Array.isArray(s.days) && s.days.length === 7 ? s.days.map(Boolean) : [false, false, false, false, false, false, false]
-    return [{ id: s.id, title: str(s.title), from, to, days, ...(isDayKey(s.once) ? { once: s.once } : {}) }]
+    const color = typeof s.color === 'string' && /^#[0-9a-f]{6}$/i.test(s.color) ? s.color : undefined
+    const skip = Array.isArray(s.skip) ? s.skip.filter(isDayKey) : []
+    return [{ id: s.id, title: str(s.title), from, to, days, ...(isDayKey(s.once) ? { once: s.once } : {}), ...(color ? { color } : {}), ...(skip.length ? { skip } : {}) }]
   })
 }
 

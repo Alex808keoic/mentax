@@ -1,4 +1,4 @@
-/* Cajas de tiempo: empezar algo con reloj, el reloj, el plan de la tarde y el examen repartido. */
+/* Cajas de tiempo: empezar algo con reloj, el reloj, y el examen repartido. */
 
 /* «Empezar», a la derecha de una tarea */
 .task-play { flex: none; width: 52px; padding: 0; border: 0; background: transparent; color: var(--brand-strong); display: grid; place-items: center; }
@@ -67,41 +67,19 @@
 .box-bar.ended { background: var(--warn); }
 .phone-frame:has(.sheet-backdrop) .box-bar, .phone-frame:has(.layer) .box-bar { display: none; }
 
-/* El plan de la tarde */
+/* El horario en Hoy y las horas de la ficha (el calendario, en calendar.css) */
 .plan-edit { min-height: 24px; margin: -4px 0; }
 .plan-row { gap: 12px; }
 .plan-row .row-main { padding: 12px 0; }
 .plan-row:has(.task-play) { padding-right: 0; }
-.plan-time { flex: none; width: 42px; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-2); }
-.plan-list { --sep-inset: 68px; }
-.plan-check { flex: none; width: 24px; height: 24px; margin-right: 0; border-radius: 50%; display: grid; place-items: center; background: var(--brand-fill); }
-.plan-busy { background: color-mix(in srgb, var(--fill) 55%, transparent); }
-.plan-busy .row-title { color: var(--text-2); }
 .plan-late .row-title { color: var(--warn); font-weight: 600; }
 .plan-late .study-studied { background: var(--brand-soft); color: var(--brand-strong); }
 .plan-window { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .plan-window label { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 13px; font-weight: 500; color: var(--text-2); }
 .plan-window input { width: 100%; min-width: 0; min-height: 48px; padding: 0 12px; border: 1px solid transparent; border-radius: var(--r-ctl); background: var(--surface); color: var(--ink); font-family: inherit; font-weight: 600; font-size: 16px; font-variant-numeric: tabular-nums; outline: none; }
-.card-window input { border-color: var(--hair); }
 .plan-window input:focus { border-color: var(--brand); }
-.busy-form .subj-editor-name { padding-left: 14px; }
-.busy-form .seg { background: var(--fill-press); }
-.plan-add { align-self: flex-start; min-height: 40px; }
-.plan-drop { align-self: center; color: var(--text-2); }
-.plan-pick { flex-wrap: wrap; }
-.plan-minutes { flex: none; display: flex; align-items: center; gap: 2px; padding-right: 8px; }
-.plan-minutes button { width: 36px; height: 44px; padding: 0; border: 0; border-radius: 12px; background: transparent; color: var(--brand-strong); display: grid; place-items: center; }
-.plan-minutes button:active { background: var(--fill); }
-.plan-minutes b { min-width: 32px; display: flex; flex-direction: column; align-items: center; font-size: 15px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.plan-minutes small { font-size: 10px; font-weight: 500; color: var(--text-2); }
 
-/* En el móvil, los minutos van debajo: el nombre necesita todo el ancho */
 @media (max-width: 1023px) {
-  .plan-minutes { width: 100%; gap: 4px; padding: 0 0 10px 62px; margin-top: -4px; }
-  .plan-minutes button { width: 44px; height: 36px; border-radius: 999px; background: var(--fill); }
-  .plan-minutes button:active { background: var(--fill-press); }
-  .plan-minutes b { min-width: 68px; flex-direction: row; align-items: baseline; justify-content: center; gap: 4px; }
-  .plan-minutes small { font-size: 13px; }
   .plan-window input::-webkit-calendar-picker-indicator { display: none; }
 }
 

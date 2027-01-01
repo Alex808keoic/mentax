@@ -20,7 +20,7 @@ Next.js 16 (lee `AGENTS.md`: esta versión trae cambios; la documentación está
 
 `components/app/screens/`
 
-- **Hoy** (`today.tsx`): las tareas del día por momentos (mañana, tarde y noche), la racha, la galleta con la frase del día y la reflexión de la noche. Con «Ayer» se ve el día anterior. Las tareas y los deberes se pueden empezar con reloj, y «Organizar tu tarde» les pone hora (`lib/plan/dayplan.ts`).
+- **Hoy** (`today.tsx`): las tareas del día por momentos (mañana, tarde y noche), la racha, la galleta con la frase del día y la reflexión de la noche. Con «Ayer» se ve el día anterior. Las tareas y los deberes se pueden empezar con reloj, y «Organizar tu día» abre el calendario para ponerles hora.
 - **Reflexión** (`night.tsx`, piezas en `components/app/journal.tsx`): dices cómo ha ido el día, escribes en una página que te guía y eliges: contárselo a Mentax (contesta y puedes seguir hablando) o «Solo para mí». Al cerrar puedes apuntar algo para mañana. Debajo, «Tu diario»: todas tus páginas, con buscador. El borrador se guarda solo. Antes de las 7 de la mañana todavía es la noche anterior, y si no la escribiste, la de ayer se puede escribir hasta que acabe el día siguiente (`lib/plan/night-day.ts`).
 - **Objetivos** (`goals.tsx`): objetivos a corto, medio y largo plazo, con fecha o con cifra, y recomendaciones según «la vida que quieres» (`lib/plan/vision.ts`).
 - **Estudio** (`study.tsx`): deberes, exámenes y trabajos, solo para estudiantes (`lib/plan/study.ts`). Un examen se puede repartir en varios ratos (`lib/plan/exam-boxes.ts`); si un día falla, su rato pasa solo a otro.
@@ -58,9 +58,19 @@ Reglas: el ánimo que dice la persona (`mood`) manda sobre el que lee la IA (`da
 - **Patrones** (`lib/plan/patterns.ts`): los calcula la app, sin IA: qué va con tus días mejores, un hábito que se cae, el móvil, el día después de uno malo y a qué hora te salen las cosas. Piden al menos 8 días de cada lado y una diferencia difícil de explicar por azar; hay una prueba con días inventados al azar. Dicen que dos cosas van juntas, nunca que una cause la otra, y callan si hace menos de 14 días se recomendó ayuda. Salen en «Tú» y se pasan a la IA como hechos.
 - **Fichas** (`lib/ai/knowledge.ts`): 30 temas (estudiar, dormir, enfado, amigos, casa, vergüenza…) con lo que se sabe de cada uno. Van dos como mucho, según lo que escribes ahora. No van con señales de riesgo, si hace poco contaste algo serio ni con un texto muy corto. Una ficha nueva necesita su ejemplo en `knowledge.test.ts`.
 
+### El calendario del día
+
+«Organizar tu día» es un calendario a cuadros, de hoy y los 6 días siguientes (`day-plan.tsx`, `day-grid.tsx` y `block-sheet.tsx` en `components/app/`; cuentas en `lib/plan/day-grid.ts` y `lib/plan/dayplan.ts`; estilos en `app/calendar.css`).
+
+- Hay dos tipos de bloque: lo que pones tú a mano (estudiar, baloncesto…; ajuste `busy`, con color y un día suelto o cada semana) y las tareas y deberes de hoy con hora (ajuste `dayPlan`, solo del día).
+- Tocar una hora crea y tocar un bloque lo cambia. Con el ratón se arrastra directamente; con el dedo hay que mantener pulsado, para que deslizar el día no mueva nada. Todo cae en cuartos de hora; la hora exacta se pone en la ficha.
+- Mover algo que se repite solo cambia ese día: la serie lo salta (`skip`) y queda una copia suelta. «Todas las semanas» está en su ficha.
+- «Que lo coloque Mentax» pone las 3 cosas más urgentes en los huecos, con descansos. Si vas tarde, «Recolocar» mueve solo lo que ya no llega a su hora.
+- En Hoy se ven las próximas 6 horas como mucho.
+
 ### Cajas de tiempo
 
-Una caja es un rato con límite para una sola cosa (`lib/plan/timebox.ts`; pantallas en `components/app/box-*.tsx`, `day-plan.tsx` y `exam-sheet.tsx`; estilos en `app/timebox.css`).
+Una caja es un rato con límite para una sola cosa (`lib/plan/timebox.ts`; pantallas en `components/app/box-*.tsx` y `exam-sheet.tsx`; estilos en `app/timebox.css`).
 
 - El reloj sale de la hora de empezar, no de contar segundos: aguanta recargas y el móvil bloqueado. El aviso solo suena con la app abierta.
 - Solo hay una en marcha, y no viaja a la nube ni a las copias (`activeBox`). Las terminadas se guardan en `boxes`.

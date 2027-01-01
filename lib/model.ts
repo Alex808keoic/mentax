@@ -339,6 +339,10 @@ export interface BusySlot {
   /** De lunes (0) a domingo (6). Sin efecto si hay `once`. */
   days: boolean[]
   once?: DayKey
+  /** Su color en el calendario del día. */
+  color?: string
+  /** Los días que se salta, si se repite (lo has quitado o movido solo ese día). */
+  skip?: DayKey[]
 }
 
 export interface PlanItem {
@@ -350,7 +354,7 @@ export interface PlanItem {
   start: number
 }
 
-/** El plan de la tarde de un día. */
+/** El plan de un día: qué tareas y deberes tienen hora. `to`: tu hora de acabar. */
 export interface DayPlan {
   date: DayKey
   from: number

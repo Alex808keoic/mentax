@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import type { BusySlot, DayPlan, Task, TimeBox } from '../model'
-import { busyOn, defaultWindow, endOf, isHeavyDay, lateBy, layout, planCandidates, planRows, replan, toClock, toMinutes } from './dayplan'
+import { busyOn, defaultWindow, endOf, isHeavyDay, lateBy, layout, planCandidates, planRows, replan, takenBy, toClock, toMinutes, unplaced, withItems, withoutItem } from './dayplan'
 import type { StudyItem, StudyState } from './study'
 
 const WED = '2027-01-13'
@@ -81,5 +81,39 @@ describe('el plan de la tarde', () => {
     assert.deepEqual(planRows(next.plan, c).map((r) => toClock(r.start)), ['17:45', '18:20'])
     const late = replan(plan, rows, at('19:22'), [])
     assert.deepEqual([late.out.map((r) => r.id), planRows(late.plan, c).map((r) => r.id)], [['p2'], ['p1']])
+  })
+
+  it('al recolocar, lo que aún llega a su hora no se mueve', () => {
+    const c = ctx({ tasks: [task('Ordenar')], study: study(hw('a', THU)) })
+    const night: DayPlan = { ...plan, to: at('21:30'), items: [plan.items[0], { ...plan.items[1], start: at('21:00') }] }
+    assert.deepEqual(planRows(replan(night, planRows(night, c), at('17:42'), []).plan, c).map((r) => toClock(r.start)), ['17:45', '21:00'])
+  })
+
+  it('un bloque largo no alarga el reloj', () => {
+    const long: DayPlan = { ...plan, items: [{ ...plan.items[1], minutes: 180 }] }
+    const [row] = planRows(long, ctx({ tasks: [task('Ordenar')] }))
+    assert.deepEqual([row.minutes, row.target.minutes], [180, 120])
+  })
+
+  it('pone, cambia y quita cosas del plan', () => {
+    const first = withItems(null, [{ id: 'x', source: 'task', refId: 'Ordenar', minutes: 30, start: at('18:00') }], WED, at('20:30'), 7)
+    assert.deepEqual([toClock(first.from), toClock(first.to), first.createdAt], ['18:00', '20:30', 7])
+    const later = withItems(first, [{ ...first.items[0], start: at('21:00') }], WED, 0)
+    assert.deepEqual([later.items.length, toClock(later.from), toClock(later.to)], [1, '21:00', '21:30'])
+    assert.equal(withoutItem(later, 'x'), null)
+    assert.equal(withoutItem(plan, 'p1')?.items.length, 2)
+  })
+
+  it('lo que ya tiene hora no sale como pendiente; un examen con dos ratos, una vez por rato', () => {
+    const exam: StudyItem = { id: 'e', kind: 'exam', subject: 'Historia', due: '2027-01-18', createdAt: 1, boxes: { minutes: 30, days: [WED, WED] } }
+    const c = ctx({ tasks: [task('Ordenar')], study: study(exam) })
+    const all = planCandidates(c)
+    const placed = withItems(null, [{ id: 'x', source: 'study', refId: 'e', minutes: 30, start: at('17:00') }], WED, at('20:00'))
+    assert.deepEqual([all.length, unplaced(all, planRows(placed, c)).map((u) => u.target.refId)], [3, ['e', 'Ordenar']])
+  })
+
+  it('un hueco nuevo respeta lo que ya hay y su descanso', () => {
+    const taken = takenBy([{ start: at('17:00'), minutes: 45 }], [basket])
+    assert.deepEqual(layout([{ minutes: 5 }, { minutes: 30 }], at('17:00'), at('21:00'), taken).placed.map((p) => toClock(p.start)), ['17:55', '20:15'])
   })
 })

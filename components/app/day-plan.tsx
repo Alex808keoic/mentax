@@ -1,33 +1,41 @@
 'use client'
 
 import { useMemo, useState, type CSSProperties } from 'react'
-import { Minus, Plus, X } from 'lucide-react'
-import type { BoxTarget, BusySlot, DayPlan } from '@/lib/model'
-import { breakAfter, busyOn, defaultWindow, endOf, lateBy, layout, nowMinutes, PLAN_MAX, PLAN_PICKED, planCandidates, planRows, replan, toClock, toMinutes, type Candidate, type PlanRow } from '@/lib/plan/dayplan'
+import { Plus, Sparkles } from 'lucide-react'
+import { addDays, parseDayKey } from '@/lib/dates'
+import type { BoxTarget } from '@/lib/model'
+import { dayBlocks, nextFree, peek, type GridBlock } from '@/lib/plan/day-grid'
+import { busyOn, defaultWindow, endOf, lateBy, layout, nowMinutes, PLAN_PICKED, planCandidates, planRows, replan, takenBy, toClock, unplaced, type Candidate } from '@/lib/plan/dayplan'
 import { DAY_NAME, weekdayIndex } from '@/lib/plan/schedule'
-import { minutesText, stepMinutes } from '@/lib/plan/timebox'
-import { addBusy, clearDayPlan, newId, removeBusy, saveDayPlan } from '@/lib/store/db'
+import { isStudent } from '@/lib/plan/study'
+import { minutesText } from '@/lib/plan/timebox'
+import { newId, placeInPlan, saveDayPlan, updateBusy } from '@/lib/store/db'
 import { useBackLayer } from '@/lib/navigation/use-back'
 import type { AppData } from './data'
+import { NewBlockSheet, PlanItemSheet, SlotSheet } from './block-sheet'
 import { PlayButton } from './box-sheet'
 import { useNow } from './box-alarm'
-import { Check, Chevron, Layer, Section } from './ui'
+import { DayGrid, DayPeek, type Range } from './day-grid'
+import { Chevron, Layer, Section } from './ui'
 
 const Dot = ({ color }: { color?: string }) => (color ? <span className="subj-dot" style={{ '--c': color } as CSSProperties} aria-hidden /> : null)
-/** «tu tarde», «tu mañana»: según la hora a la que empieza. */
-const dayPart = (from: number) => (from < 13 * 60 ? 'tu día' : 'tu tarde')
 
-/** En Hoy, si aún no hay plan y quedan cosas: la entrada para organizarse. Si ya no queda tarde, nada. */
+/** Si ya no cabe nada antes de dormir: lo que toca es mirar mañana. */
+const tooLate = (data: AppData, now: number) => !defaultWindow(now, data.me?.sleep ?? '23:30')
+
+const blocksOf = (data: AppData, date: string): GridBlock[] => dayBlocks(date === data.today && data.plan ? planRows(data.plan, data) : [], data.busy, date)
+
+/** En Hoy, si el día aún no tiene nada con hora: la entrada al calendario. De noche, para mañana. */
 export function PlanEntry({ data, onOpen }: { data: AppData; onOpen: () => void }) {
   const now = nowMinutes(new Date(useNow(true, 60_000)))
-  const count = useMemo(() => planCandidates(data).length, [data])
-  if (data.plan || data.activeBox || count < 2 || !data.me || !defaultWindow(now, data.me.sleep)) return null
+  const late = tooLate(data, now)
+  if (blocksOf(data, data.today).some((b) => b.to > now || (b.kind === 'plan' && !late))) return null
   return (
     <div className="list">
       <button type="button" className="row accent" onClick={onOpen}>
         <span className="row-main">
-          <span className="row-title">Organizar {dayPart(now)}</span>
-          <span className="row-sub">Te digo cuándo hacer cada cosa y a qué hora acabas</span>
+          <span className="row-title">{late ? 'Organizar mañana' : 'Organizar tu día'}</span>
+          <span className="row-sub">Pon cada cosa a su hora, como en un calendario</span>
         </span>
         <Chevron />
       </button>
@@ -35,242 +43,191 @@ export function PlanEntry({ data, onOpen }: { data: AppData; onOpen: () => void 
   )
 }
 
-/** El plan en Hoy: cada cosa con su hora, lo que tienes en medio y a qué hora acabas. */
+/** El calendario en Hoy: lo que viene ahora, a cuadros, y a qué hora acabas. */
 export function PlanSection({ data, onStart, onEdit, notify }: { data: AppData; onStart: (target: BoxTarget) => void; onEdit: () => void; notify: (m: string) => void }) {
   const now = nowMinutes(new Date(useNow(true, 30_000)))
-  const { plan } = data
-  if (!plan) return null
-  const rows = planRows(plan, data)
-  if (!rows.length) return null
+  const { plan, today } = data
+  const rows = plan ? planRows(plan, data) : []
+  const blocks = blocksOf(data, today)
+  const view = peek(blocks, now)
   const left = rows.filter((r) => !r.done)
-  const busy = busyOn(data.busy, data.today).filter((b) => b.to > plan.from && b.from < plan.to)
   const late = data.activeBox ? 0 : lateBy(rows, now)
+  if (!view && !late) return null
   const end = endOf(left)
-  const lines = [...rows.map((r) => ({ at: r.start, row: r, slot: null })), ...busy.map((b) => ({ at: b.from, row: null, slot: b }))].sort((a, b) => a.at - b.at)
+  const next = left[0]
 
   const move = async () => {
-    const result = replan(plan, rows, now, busy)
+    if (!plan) return
+    const result = replan(plan, rows, now, busyOn(data.busy, today))
     if (result.out.length === left.length) {
-      notify('Hoy ya no cabe nada más antes de tu hora. Cambia el plan o déjalo para mañana.')
+      notify('Hoy ya no cabe nada más antes de tu hora. Cámbialo en el calendario o déjalo para mañana.')
       return
     }
     await saveDayPlan(result.plan)
-    notify(result.out.length ? `Recolocado. No cabe «${result.out[0].target.title}»${result.out.length > 1 ? ` y ${result.out.length - 1} más` : ''}: lo quito del plan.` : 'Recolocado desde ahora.')
+    notify(result.out.length ? `Recolocado. No cabe «${result.out[0].target.title}»${result.out.length > 1 ? ` y ${result.out.length - 1} más` : ''}: le quito la hora.` : 'Recolocado desde ahora.')
   }
 
+  const foot = [
+    view?.later ? `Y ${view.later} ${view.later === 1 ? 'cosa' : 'cosas'} más a partir de las ${toClock(view.to)}.` : '',
+    rows.length && !left.length ? 'Lo que tenías que hacer, hecho.' : end !== null && end > now ? `Acabas lo tuyo a las ${toClock(end)}.` : '',
+  ].filter(Boolean).join(' ')
+
   return (
-    <Section
-      title={<>Plan de {dayPart(plan.from)}</>}
-      meta={<button type="button" className="btn-link small plan-edit" onClick={onEdit}>Cambiar</button>}
-      label="El plan de hoy"
-      foot={left.length === 0 ? 'Plan hecho. El resto del día es tuyo.' : end !== null ? `Acabas a las ${toClock(end)}.` : undefined}
-    >
-      <div className="list plan-list">
+    <Section title="Tu horario" meta={<button type="button" className="btn-link small plan-edit" onClick={onEdit}>Organizar</button>} label="Tu horario de hoy" foot={foot || undefined}>
+      <div className="list cal-card">
         {late > 0 && (
           <div className="row plan-late">
             <span className="row-main"><span className="row-title">Vas {minutesText(late)} tarde</span></span>
             <button type="button" className="study-studied" onClick={() => void move()}>Recolocar</button>
           </div>
         )}
-        {lines.map(({ at, row, slot }) =>
-          row ? (
-            <div key={row.id} className={`row plan-row ${row.done ? 'is-done' : ''}`}>
-              <span className="plan-time">{toClock(at)}</span>
-              <span className="row-main">
-                <span className="row-title"><Dot color={row.target.color} />{row.target.title}</span>
-                <span className="row-sub">{minutesText(row.minutes)}</span>
-              </span>
-              {row.done ? <span className="plan-check" aria-label="Hecho"><Check size={13} /></span> : <PlayButton title={row.target.title} onClick={() => onStart(row.target)} />}
-            </div>
-          ) : (
-            <div key={slot!.id} className="row plan-row plan-busy">
-              <span className="plan-time">{toClock(at)}</span>
-              <span className="row-main"><span className="row-title">{slot!.title}</span><span className="row-sub">Hasta las {toClock(slot!.to)}</span></span>
-            </div>
-          ),
+        {next && (
+          <div className="row plan-row">
+            <span className="row-main">
+              <span className="row-title"><Dot color={next.target.color} />{next.target.title}</span>
+              <span className="row-sub">{next.start <= now ? 'Ahora' : `A las ${toClock(next.start)}`} · {minutesText(next.minutes)}</span>
+            </span>
+            {data.activeBox?.refId !== next.refId && <PlayButton title={next.target.title} onClick={() => onStart(next.target)} />}
+          </div>
         )}
+        {view && <DayPeek blocks={blocks} from={view.from} to={view.to} now={now} onOpen={onEdit} />}
       </div>
     </Section>
   )
 }
 
-/** Apuntar algo que ya tienes a una hora. Si se repite, no hay que volver a decirlo. */
-function BusyForm({ today, onDone }: { today: string; onDone: () => void }) {
-  const [title, setTitle] = useState('')
-  const [from, setFrom] = useState('18:00')
-  const [to, setTo] = useState('19:00')
-  const [weekly, setWeekly] = useState(false)
-  const day = weekdayIndex(today)
-  const wrong = toMinutes(to) <= toMinutes(from)
-  const save = async () => {
-    if (!title.trim() || wrong) return
-    await addBusy({ title, from: toMinutes(from), to: toMinutes(to), days: Array.from({ length: 7 }, (_, i) => weekly && i === day), ...(weekly ? {} : { once: today }) }, today)
-    onDone()
-  }
+/** Hoy y los 6 días que vienen. Un punto, si ya hay algo puesto. */
+function DayStrip({ data, date, onPick }: { data: AppData; date: string; onPick: (date: string) => void }) {
   return (
-    <div className="subj-editor busy-form">
-      <div className="subj-editor-name">
-        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Qué tienes: baloncesto, inglés…" maxLength={40} aria-label="Qué tienes" autoFocus />
-      </div>
-      <div className="plan-window">
-        <label><span>Desde</span><input type="time" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
-        <label><span>Hasta</span><input type="time" value={to} onChange={(e) => e.target.value && setTo(e.target.value)} /></label>
-      </div>
-      <div className="seg" role="radiogroup" aria-label="Cuándo">
-        <button type="button" role="radio" className={weekly ? '' : 'on'} aria-checked={!weekly} onClick={() => setWeekly(false)}>Solo hoy</button>
-        <button type="button" role="radio" className={weekly ? 'on' : ''} aria-checked={weekly} onClick={() => setWeekly(true)}>Cada {DAY_NAME[day]}</button>
-      </div>
-      {wrong && <span className="field-hint">Tiene que acabar después de empezar.</span>}
-      <div className="subj-editor-actions">
-        <button type="button" className="btn-secondary" onClick={() => void save()} disabled={!title.trim() || wrong}>Añadir</button>
-        <button type="button" className="btn-link" onClick={onDone}>Cancelar</button>
-      </div>
+    <div className="cal-days" role="radiogroup" aria-label="Qué día organizar">
+      {Array.from({ length: 7 }, (_, i) => addDays(data.today, i)).map((d, i) => {
+        const day = weekdayIndex(d)
+        const name = i === 0 ? 'Hoy' : i === 1 ? 'Mañana' : DAY_NAME[day]
+        const has = blocksOf(data, d).length > 0
+        return (
+          <button key={d} type="button" role="radio" aria-checked={d === date} aria-label={`${name}, día ${parseDayKey(d).getDate()}${has ? ', con cosas puestas' : ''}`} className={d === date ? 'on' : ''} onClick={() => onPick(d)}>
+            <span>{i === 0 ? 'Hoy' : DAY_NAME[day].slice(0, 3)}</span>
+            <b>{parseDayKey(d).getDate()}</b>
+            <i className={has ? 'has' : ''} aria-hidden />
+          </button>
+        )
+      })}
     </div>
   )
 }
 
-/** Lo del plan que ya hay (lo que queda) o, si no lo hay, lo más urgente. */
-function firstPicks(all: readonly Candidate[], rows: readonly PlanRow[]): Record<string, number> {
-  const picks: Record<string, number> = {}
-  if (rows.length) {
-    for (const r of rows.filter((x) => !x.done)) {
-      const c = all.find((x) => x.target.source === r.source && x.target.refId === r.refId && !(x.key in picks))
-      if (c) picks[c.key] = r.minutes
-    }
-    return picks
-  }
-  for (const c of all.filter((x) => x.rank < 10).slice(0, PLAN_PICKED)) picks[c.key] = c.minutes
-  return picks
-}
+type Open = { kind: 'new'; range: Range } | { kind: 'block'; key: string } | null
 
-/** Organizar la tarde: horas, lo que tienes en medio, qué quieres hacer y cómo queda. */
-export function PlanSheet({ data, onClose, notify }: { data: AppData; onClose: () => void; notify: (m: string) => void }) {
-  const { today, me, plan } = data
+/** Organizar el día, a cuadros: tocas una hora y pones algo, lo arrastras, lo estiras, o lo coloca Mentax. */
+export function DayCalendar({ data, onClose, onStart, notify }: { data: AppData; onClose: () => void; onStart: (target: BoxTarget) => void; notify: (m: string) => void }) {
+  const { today, me } = data
   useBackLayer(true, onClose)
-  const [openedAt] = useState(() => nowMinutes())
-  const [free] = useState(() => defaultWindow(openedAt, me?.sleep ?? '23:30') ?? { from: openedAt, to: Math.min(openedAt + 60, 1435) })
-  const rows = useMemo(() => (plan ? planRows(plan, data) : []), [plan, data])
-  const all = useMemo(() => planCandidates(data), [data])
-  const [from, setFrom] = useState(toClock(free.from))
-  const [to, setTo] = useState(toClock(plan && plan.to > free.from ? plan.to : free.to))
-  const [picks, setPicks] = useState<Record<string, number>>(() => firstPicks(all, rows))
-  const [adding, setAdding] = useState(false)
-  const busy = busyOn(data.busy, today)
+  const now = nowMinutes(new Date(useNow(true, 30_000)))
+  const [date, setDate] = useState(() => (tooLate(data, now) && !blocksOf(data, today).some((b) => b.to > now) ? addDays(today, 1) : today))
+  const [open, setOpen] = useState<Open>(null)
+  const [selected, setSelected] = useState<string | null>(null)
 
-  const chosen = all.filter((c) => c.key in picks).map((c) => ({ ...c, minutes: picks[c.key] }))
-  const wrong = toMinutes(to) <= toMinutes(from)
-  const { placed, out } = layout(chosen, toMinutes(from), toMinutes(to), busy)
-  const end = endOf(placed)
-  const lines = [...placed.map((p) => ({ at: p.start, end: p.start + p.minutes, title: p.target.title, color: p.target.color, busy: false })), ...busy.filter((b) => b.to > toMinutes(from) && b.from < toMinutes(to)).map((b) => ({ at: b.from, end: b.to, title: b.title, color: undefined, busy: true }))].sort((a, b) => a.at - b.at)
+  const isToday = date === today
+  const rows = useMemo(() => (data.plan ? planRows(data.plan, data) : []), [data])
+  const blocks = useMemo(() => blocksOf(data, date), [data, date])
+  const pending = useMemo(() => (isToday ? unplaced(planCandidates(data), rows) : []), [data, rows, isToday])
+  const free = defaultWindow(now, me?.sleep ?? '23:30')
+  /** La hora de acabar de un plan nuevo; si pones algo más tarde, se alarga. */
+  const until = free?.to ?? 0
+  const taken = takenBy(rows, busyOn(data.busy, today))
 
-  const toggle = (c: Candidate) =>
-    setPicks((p) => {
-      if (c.key in p) {
-        const { [c.key]: _, ...rest } = p
-        void _
-        return rest
-      }
-      if (Object.keys(p).length >= PLAN_MAX) return p
-      return { ...p, [c.key]: c.minutes }
-    })
+  const put = async (list: readonly (Candidate & { start: number })[]) => {
+    const items = list.map((c) => ({ id: newId(), source: c.target.source, refId: c.target.refId, minutes: c.minutes, start: c.start }))
+    await placeInPlan(items, today, until)
+    setSelected(`plan:${items[0].id}`)
+  }
+  /** Tocar algo pendiente: al primer hueco desde ahora. */
+  const placeOne = async (c: Candidate) => {
+    const { placed } = layout([c], now, 23 * 60 + 55, taken)
+    if (!placed.length) return notify('Hoy ya no cabe. Dale menos tiempo o déjalo para mañana.')
+    await put(placed)
+    const many = rows.filter((r) => !r.done).length >= PLAN_PICKED
+    notify(`A las ${toClock(placed[0].start)}.${many ? ' Con más de 3 cosas es fácil que no salga todo.' : ' Arrástralo si quieres otra hora.'}`)
+  }
+  /** Que lo coloque Mentax: lo más urgente, con descansos y acabando a una hora razonable. */
+  const urgent = pending.filter((c) => c.rank < 10).slice(0, PLAN_PICKED)
+  const placeAll = async () => {
+    const { placed, out } = free ? layout(urgent, free.from, free.to, taken) : { placed: [], out: urgent }
+    if (!placed.length) return notify(free ? 'No queda hueco hasta tu hora de acabar. Mueve algo y prueba otra vez.' : 'Por hoy ya es tarde. Mejor mañana.')
+    await put(placed)
+    notify(out.length ? `Colocado. No cabe «${out[0].target.title}»${out.length > 1 ? ` y ${out.length - 1} más` : ''}.` : `Colocado, con descansos. Acabas a las ${toClock(endOf(placed)!)}.`)
+  }
 
-  const save = async () => {
-    const kept = plan ? plan.items.filter((i) => rows.find((r) => r.id === i.id)?.done) : []
-    const next: DayPlan = {
-      date: today,
-      from: kept.length && plan ? plan.from : toMinutes(from),
-      to: toMinutes(to),
-      items: [...kept, ...placed.map((p) => ({ id: newId(), source: p.target.source, refId: p.target.refId, minutes: p.minutes, start: p.start }))],
-      createdAt: Date.now(),
+  const change = async (block: GridBlock, range: Range) => {
+    if (block.kind === 'plan') {
+      const row = rows.find((r) => r.id === block.id)
+      if (row) await placeInPlan([{ id: row.id, source: row.source, refId: row.refId, minutes: range.to - range.from, start: range.from }], today, until)
+      return
     }
-    await saveDayPlan(next)
-    notify(end !== null ? `Listo. Acabas a las ${toClock(end)}.` : 'Listo.')
-    onClose()
+    const id = await updateBusy(block.id, range, date, 'day')
+    setSelected(`slot:${id}`)
+    if (block.repeats) notify('Cambiado solo este día. Para cambiarlo siempre, tócalo.')
   }
 
-  const drop = async () => {
-    await clearDayPlan()
-    notify('Plan quitado. Tus tareas siguen en Hoy.')
-    onClose()
+  const close = () => setOpen(null)
+  const saved = (key: string) => {
+    setSelected(key)
+    close()
   }
+  const block = open?.kind === 'block' ? blocks.find((b) => b.key === open.key) : undefined
+  const row = block?.kind === 'plan' ? rows.find((r) => r.id === block.id) : undefined
+  const slot = block?.kind === 'slot' ? data.busy.find((s) => s.id === block.id) : undefined
 
   return (
     <Layer
-      title={`Organizar ${dayPart(toMinutes(from))}`}
-      onClose={onClose}
-      className="plan-layer"
-      foot={
-        <>
-          <button type="button" className="btn-primary" onClick={() => void save()} disabled={wrong || placed.length === 0}>{end !== null && !wrong ? `Usar este plan · acabas a las ${toClock(end)}` : 'Usar este plan'}</button>
-          {plan && <button type="button" className="btn-link plan-drop" onClick={() => void drop()}>Quitar el plan</button>}
-        </>
-      }
+      title="Organizar tu día"
+      onClose={open ? close : onClose}
+      className="cal-layer"
+      right={<button type="button" className="icon-btn brand" onClick={() => setOpen({ kind: 'new', range: nextFree(isToday ? now : null, blocks) })} aria-label="Añadir algo"><Plus size={24} strokeWidth={2.2} aria-hidden /></button>}
     >
-      <Section title="¿Cuándo puedes?">
-        <div className="plan-window card-window">
-          <label><span>Desde</span><input type="time" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
-          <label><span>Hasta</span><input type="time" value={to} onChange={(e) => e.target.value && setTo(e.target.value)} /></label>
-        </div>
-        {wrong && <p className="form-error">Tiene que acabar después de empezar.</p>}
-      </Section>
+      <div className="cal-main">
+        <DayStrip data={data} date={date} onPick={(d) => { setDate(d); setSelected(null) }} />
+        <DayGrid
+          date={date}
+          blocks={blocks}
+          now={isToday ? now : null}
+          selected={selected}
+          draft={open?.kind === 'new' ? open.range : null}
+          onSelect={setSelected}
+          onOpen={(b) => setOpen({ kind: 'block', key: b.key })}
+          onCreate={(range) => setOpen({ kind: 'new', range })}
+          onChange={change}
+        />
+      </div>
 
-      <Section title="¿Tienes algo en medio?" foot={busy.length || adding ? undefined : 'Baloncesto, inglés, la cena… Si se repite cada semana, solo lo dices una vez.'}>
-        {busy.length > 0 && (
-          <div className="list">
-            {busy.map((b: BusySlot) => (
-              <div key={b.id} className="row">
-                <span className="row-main"><span className="row-title">{b.title}</span><span className="row-sub">{toClock(b.from)}–{toClock(b.to)}{b.once ? '' : ` · cada ${DAY_NAME[weekdayIndex(today)]}`}</span></span>
-                <button type="button" className="remove-btn" onClick={() => void removeBusy(b.id)} aria-label={`Quitar «${b.title}»`}><X size={18} strokeWidth={2} aria-hidden /></button>
-              </div>
-            ))}
-          </div>
+      <aside className="cal-tray" aria-label="Lo que aún no tiene hora">
+        {pending.length > 0 && (
+          <>
+            <div className="cal-tray-head">
+              <h3>Sin hora</h3>
+              {urgent.length > 1 && <button type="button" className="btn-link small" onClick={() => void placeAll()}><Sparkles size={15} strokeWidth={2.2} aria-hidden />Que lo coloque Mentax</button>}
+            </div>
+            <div className="cal-todos">
+              {pending.map((c) => (
+                <button key={c.key} type="button" className="cal-todo" style={{ '--c': c.target.color ?? 'var(--brand)' } as CSSProperties} onClick={() => void placeOne(c)} aria-label={`Poner «${c.target.title}» en el calendario`}>
+                  <b>{c.target.title}</b>
+                  <span>{c.why} · {minutesText(c.minutes)}</span>
+                </button>
+              ))}
+            </div>
+          </>
         )}
-        {adding ? <BusyForm today={today} onDone={() => setAdding(false)} /> : <button type="button" className="btn-link plan-add" onClick={() => setAdding(true)}><Plus size={17} strokeWidth={2.2} aria-hidden />Añadir</button>}
-      </Section>
-
-      <Section title="¿Qué quieres hacer?" foot={chosen.length > PLAN_PICKED ? 'Con más de 3 es fácil que no salga todo. Mejor pocas y acabadas.' : undefined}>
-        {all.length === 0 ? (
-          <div className="empty"><p>No te queda nada pendiente. Apunta deberes o añade una tarea en Hoy.</p></div>
-        ) : (
-          <div className="list with-lead">
-            {all.map((c) => {
-              const on = c.key in picks
-              return (
-                <div key={c.key} className="row task plan-pick">
-                  <button type="button" className="task-check" aria-pressed={on} aria-label={on ? `Quitar «${c.target.title}» del plan` : `Poner «${c.target.title}» en el plan`} onClick={() => toggle(c)}>
-                    <span className={`box ${on ? 'on' : ''}`}>{on && <Check />}</span>
-                  </button>
-                  <button type="button" className="task-body" onClick={() => toggle(c)} tabIndex={-1}>
-                    <span className="row-main"><span className="row-title"><Dot color={c.target.color} />{c.target.title}</span><span className="row-sub">{c.why}</span></span>
-                  </button>
-                  {on && (
-                    <div className="plan-minutes">
-                      <button type="button" onClick={() => setPicks((p) => ({ ...p, [c.key]: stepMinutes(p[c.key], -1) }))} aria-label={`5 minutos menos para «${c.target.title}»`}><Minus size={16} strokeWidth={2.4} /></button>
-                      <b>{picks[c.key]}<small>min</small></b>
-                      <button type="button" onClick={() => setPicks((p) => ({ ...p, [c.key]: stepMinutes(p[c.key], 1) }))} aria-label={`5 minutos más para «${c.target.title}»`}><Plus size={16} strokeWidth={2.4} /></button>
-                    </div>
-                  )}
-                </div>
-              )
-            })}
-          </div>
+        {(blocks.length < 2 || !pending.length) && (
+          <p className="cal-hint">
+            <span className="on-touch">Toca una hora para poner algo. Mantén pulsado un bloque para moverlo.</span>
+            <span className="on-mouse">Pulsa una hora, o arrastra, para poner algo. Los bloques se mueven arrastrando y se alargan por abajo.</span>
+          </p>
         )}
-      </Section>
+      </aside>
 
-      {!wrong && lines.length > 0 && chosen.length > 0 && (
-        <Section title="Así queda" foot={placed.length > 1 ? `Con descansos de ${placed.some((p) => breakAfter(p.minutes) === 10) ? '5 o 10' : '5'} minutos entre una y otra.` : undefined}>
-          <div className="list plan-list">
-            {lines.map((l, i) => (
-              <div key={i} className={`row plan-row ${l.busy ? 'plan-busy' : ''}`}>
-                <span className="plan-time">{toClock(l.at)}</span>
-                <span className="row-main"><span className="row-title"><Dot color={l.color} />{l.title}</span></span>
-                <span className="row-trail num">{minutesText(l.end - l.at)}</span>
-              </div>
-            ))}
-          </div>
-          {out.length > 0 && <p className="form-error">No cabe: {out.map((o) => o.target.title).join(', ')}. Dale menos minutos o más tarde.</p>}
-        </Section>
-      )}
+      {open?.kind === 'new' && <NewBlockSheet range={open.range} date={date} today={today} pending={pending} study={data.study} student={isStudent(me?.occupation)} until={until} onClose={close} onSaved={saved} notify={notify} />}
+      {block && row && <PlanItemSheet key={block.key} row={row} block={block} date={date} onClose={close} onStart={onStart} notify={notify} />}
+      {block && slot && <SlotSheet key={block.key} slot={slot} date={date} today={today} onClose={close} onSaved={setSelected} notify={notify} />}
     </Layer>
   )
 }

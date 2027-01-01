@@ -32,7 +32,7 @@ import { planRows } from '@/lib/plan/dayplan'
 import { useBoxAlarm, useScreenOn } from '@/components/app/box-alarm'
 import { BoxBar, BoxRunner, BoxSummary } from '@/components/app/box-runner'
 import { BoxSheet } from '@/components/app/box-sheet'
-import { PlanSheet } from '@/components/app/day-plan'
+import { DayCalendar } from '@/components/app/day-plan'
 import { hasPushups } from '@/lib/plan/pushups'
 import { refinePlan } from '@/lib/ai/client'
 
@@ -287,7 +287,7 @@ function MentaxApp() {
         {data.activeBox && !clock && <BoxBar box={data.activeBox} onOpen={() => setClockOpen(true)} />}
         <BottomNav active={route.tab} onPick={go} tabs={tabs} />
         {overlay}
-        {planning && !clock && <PlanSheet data={data} onClose={() => setPlanning(false)} notify={notify} />}
+        {planning && !clock && <DayCalendar data={data} onClose={() => setPlanning(false)} onStart={(target) => { setPlanning(false); openBox(target) }} notify={notify} />}
         {boxFor && !clock && <BoxSheet key={boxFor.refId} target={boxFor} boxes={data.boxes} onClose={() => setBoxFor(null)} onStarted={() => { setBoxFor(null); setClockOpen(true) }} />}
         {clock}
         {asking && !busyScreen && <StudyAsk study={data.study ?? { items: [] }} occupation={data.me.occupation} today={today} onClose={() => setAsking(false)} notify={notify} />}

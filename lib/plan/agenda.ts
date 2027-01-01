@@ -6,6 +6,7 @@
 import { addDays, weekDays } from '../dates'
 import type { BusySlot, Completion, DayKey, Task, WeekReview } from '../model'
 import { slotLine } from './day-facts'
+import { slotOn } from './dayplan'
 import { completionId, DAY_NAME, isOn, weekdayIndex } from './schedule'
 import type { StudyState } from './study'
 
@@ -19,7 +20,7 @@ export function weekAgenda(start: DayKey, study: StudyState | null | undefined, 
     .slice(0, 10)
     .map((i) => `${KIND[i.kind]} de ${i.subject}, el ${DAY_NAME[weekdayIndex(i.due)]}`)
   const slots = busy
-    .map((s) => ({ s, on: days.filter((d) => (s.once ? s.once === d : s.days[weekdayIndex(d)])) }))
+    .map((s) => ({ s, on: days.filter((d) => slotOn(s, d)) }))
     .filter((x) => x.on.length)
     .slice(0, 8)
     .map(({ s, on }) => `${slotLine(s)}: ${on.map((d) => DAY_NAME[weekdayIndex(d)]).join(', ')}`)

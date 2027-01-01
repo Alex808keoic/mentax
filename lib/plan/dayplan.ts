@@ -1,18 +1,18 @@
 /**
- * El plan de la tarde: de qué hora a qué hora estás libre, lo que tienes en medio (baloncesto, clases…) y las cosas
- * que quieres hacer. Mentax las coloca en cajas, con descansos, y te dice a qué hora acabas. Si vas tarde, las
- * recoloca desde ahora: una hora torcida no tira el resto. Funciones puras; las horas van en minutos desde las 00:00.
+ * El plan del día: lo que tienes a una hora (baloncesto, clases, un rato de estudio que te has puesto) y las tareas y
+ * deberes que quieres hacer. Las colocas tú en el calendario (lib/plan/day-grid.ts) o las coloca Mentax en los huecos,
+ * con descansos, y te dice a qué hora acabas. Si vas tarde, las recoloca desde ahora: una hora torcida no tira el
+ * resto. Funciones puras; las horas van en minutos desde las 00:00.
  */
 import type { BoxTarget, BusySlot, Completion, DayKey, DayPlan, PlanItem, Task, TimeBox } from '../model'
 import { completionId, weekdayIndex } from './schedule'
 import { daysUntil, doneToday, whenText, type StudyState } from './study'
 import { examNow, studyForDay } from './exam-boxes'
-import { boxCounts, studyTarget, suggestMinutes, taskTarget } from './timebox'
+import { boxCounts, MAX_BOX, studyTarget, suggestMinutes, taskTarget } from './timebox'
 
 const DAY_END = 23 * 60 + 55
-/** Las que salen ya elegidas; más de 3 en una tarde casi nunca salen. */
+/** Las que coloca Mentax si se lo pides; más de 3 en una tarde casi nunca salen. */
 export const PLAN_PICKED = 3
-export const PLAN_MAX = 6
 /** Hasta aquí no se avisa de que vas tarde. */
 const LATE_AFTER = 10
 
@@ -45,9 +45,12 @@ export function defaultWindow(now: number, sleep: string): { from: number; to: n
   return to >= from + 15 ? { from, to } : null
 }
 
+/** Si eso toca ese día: lo de un día suelto, el suyo; lo que se repite, sus días menos los que se salta. */
+export const slotOn = (s: BusySlot, date: DayKey): boolean => (s.once ? s.once === date : s.days[weekdayIndex(date)] && !s.skip?.includes(date))
+
 /** Lo que ya tienes ese día: lo de solo hoy y lo que se repite. */
 export function busyOn(slots: readonly BusySlot[], date: DayKey): BusySlot[] {
-  return slots.filter((s) => (s.once ? s.once === date : s.days[weekdayIndex(date)])).sort((a, b) => a.from - b.from)
+  return slots.filter((s) => slotOn(s, date)).sort((a, b) => a.from - b.from)
 }
 
 /** Dos horas o más ocupadas: mejor no poner ese día un repaso. */
@@ -56,8 +59,8 @@ export const isHeavyDay = (slots: readonly BusySlot[], date: DayKey) => busyOn(s
 /** El descanso de después: 10 minutos tras un rato largo, 5 tras uno corto. */
 export const breakAfter = (minutes: number) => (minutes >= 40 ? 10 : 5)
 
-/** Coloca cada cosa, por orden, en el primer hueco donde cabe entera. */
-export function layout<T extends { minutes: number }>(items: readonly T[], from: number, to: number, busy: readonly Pick<BusySlot, 'from' | 'to'>[]): { placed: (T & { start: number })[]; out: T[] } {
+/** Coloca cada cosa, por orden, en el primer hueco donde cabe entera; con `notBefore`, nunca antes de esa hora. */
+export function layout<T extends { minutes: number; notBefore?: number }>(items: readonly T[], from: number, to: number, busy: readonly Pick<BusySlot, 'from' | 'to'>[]): { placed: (T & { start: number })[]; out: T[] } {
   const gaps: { at: number; end: number }[] = []
   let at = from
   for (const b of [...busy].sort((x, y) => x.from - y.from)) {
@@ -69,12 +72,13 @@ export function layout<T extends { minutes: number }>(items: readonly T[], from:
   const placed: (T & { start: number })[] = []
   const out: T[] = []
   for (const item of items) {
-    const gap = gaps.find((g) => up5(g.at) + item.minutes <= g.end)
+    const startIn = (g: { at: number }) => Math.max(up5(g.at), item.notBefore ?? 0)
+    const gap = gaps.find((g) => startIn(g) + item.minutes <= g.end)
     if (!gap) {
       out.push(item)
       continue
     }
-    const start = up5(gap.at)
+    const start = startIn(gap)
     placed.push({ ...item, start })
     gap.at = start + item.minutes + breakAfter(item.minutes)
   }
@@ -137,6 +141,9 @@ export interface PlanRow extends PlanItem {
   done: boolean
 }
 
+/** En el calendario puede ocupar toda la tarde, pero el reloj no pasa de `MAX_BOX`. */
+const boxMinutes = (item: PlanItem) => Math.min(MAX_BOX, item.minutes)
+
 /** Cada caja del plan con lo que es ahora y si está hecha. Lo que se ha borrado, desaparece. */
 export function planRows(plan: DayPlan, { today, tasks, completions, study, boxes }: DayContext): PlanRow[] {
   return plan.items
@@ -146,12 +153,12 @@ export function planRows(plan: DayPlan, { today, tasks, completions, study, boxe
         const task = tasks.find((t) => t.id === item.refId)
         const target = task ? taskTarget(task) : null
         if (!target) return []
-        return [{ ...item, target: { ...target, minutes: item.minutes, planId: item.id }, done: mine.some((b) => b.result === 'done') || completions.some((c) => c.id === completionId(item.refId, today)) }]
+        return [{ ...item, target: { ...target, minutes: boxMinutes(item), planId: item.id }, done: mine.some((b) => b.result === 'done') || completions.some((c) => c.id === completionId(item.refId, today)) }]
       }
       const found = study?.items.find((i) => i.id === item.refId)
       const target = found ? studyTarget(found, today, study) : null
       if (!found || !target) return []
-      return [{ ...item, target: { ...target, minutes: item.minutes, planId: item.id }, done: found.kind === 'exam' ? mine.some(boxCounts) : doneToday(found, today) || mine.some((b) => b.result === 'done') }]
+      return [{ ...item, target: { ...target, minutes: boxMinutes(item), planId: item.id }, done: found.kind === 'exam' ? mine.some(boxCounts) : doneToday(found, today) || mine.some((b) => b.result === 'done') }]
     })
     .sort((a, b) => a.start - b.start)
 }
@@ -167,12 +174,78 @@ export function lateBy(rows: readonly PlanRow[], now: number): number {
 }
 
 /**
- * Recoloca lo que queda desde ahora. Se respeta tu hora de acabar (el rato libre no se toca): lo que no cabe sale del
- * plan, y `out` dice qué. Lo hecho se queda donde estaba.
+ * Recoloca lo que queda desde ahora: solo se mueve lo que ya no llega a su hora (lo que has puesto a las 21:00 sigue a
+ * las 21:00). Se respeta tu hora de acabar (el rato libre no se toca): lo que no cabe sale del plan, y `out` dice qué.
+ * Lo hecho se queda donde estaba.
  */
 export function replan(plan: DayPlan, rows: readonly PlanRow[], now: number, busy: readonly BusySlot[]): { plan: DayPlan; out: PlanRow[] } {
-  const { placed, out } = layout(rows.filter((r) => !r.done), now, plan.to, busy)
+  const { placed, out } = layout(rows.filter((r) => !r.done).map((r) => ({ ...r, notBefore: r.start })), now, plan.to, busy)
   const start = new Map(placed.map((p) => [p.id, p.start]))
   const gone = new Set(out.map((r) => r.id))
   return { plan: { ...plan, items: plan.items.filter((i) => !gone.has(i.id)).map((i) => ({ ...i, start: start.get(i.id) ?? i.start })).sort((a, b) => a.start - b.start) }, out }
+}
+
+// ── Cambiar el plan ─────────────────────────────────────
+
+/** Lo ocupado para colocar algo más: lo que tienes a una hora y lo del plan, con su descanso detrás. */
+export const takenBy = (rows: readonly Pick<PlanItem, 'start' | 'minutes'>[], busy: readonly Pick<BusySlot, 'from' | 'to'>[]): { from: number; to: number }[] => [
+  ...busy.map(({ from, to }) => ({ from, to })),
+  ...rows.map((r) => ({ from: r.start, to: r.start + r.minutes + breakAfter(r.minutes) })),
+]
+
+/** Lo pendiente que aún no tiene hora. Un examen repartido en dos ratos sale tantas veces como ratos le falten. */
+export function unplaced(all: readonly Candidate[], rows: readonly PlanRow[]): Candidate[] {
+  const left = rows.filter((r) => !r.done).map((r) => `${r.source}|${r.refId}`)
+  return all.filter((c) => {
+    const at = left.indexOf(`${c.target.source}|${c.target.refId}`)
+    if (at < 0) return true
+    left.splice(at, 1)
+    return false
+  })
+}
+
+/** El plan con esas cosas puestas a su hora (nuevas o cambiadas de hora). `until`: tu hora de acabar, si aún no hay plan. */
+export function withItems(plan: DayPlan | null, items: readonly PlanItem[], date: DayKey, until: number, now: number = Date.now()): DayPlan {
+  const ids = new Set(items.map((i) => i.id))
+  const all = [...(plan?.items.filter((i) => !ids.has(i.id)) ?? []), ...items].sort((a, b) => a.start - b.start)
+  return { date, from: all[0]?.start ?? 0, to: Math.min(DAY_END, Math.max(plan?.to ?? until, endOf(all) ?? 0)), items: all, createdAt: plan?.createdAt ?? now }
+}
+
+/** El plan sin eso; null si ya no queda nada. */
+export function withoutItem(plan: DayPlan | null, id: string): DayPlan | null {
+  const items = plan?.items.filter((i) => i.id !== id) ?? []
+  return plan && items.length ? { ...plan, items } : null
+}
+
+// ── Cambiar lo que tienes a una hora ────────────────────
+
+/** Solo ese día, o todos los que se repite. */
+export type SlotScope = 'day' | 'all'
+
+/** Lo de días sueltos ya pasados y los días saltados de antes se van limpiando. */
+const tidy = (slots: readonly BusySlot[], today: DayKey): BusySlot[] =>
+  slots.filter((s) => !s.once || s.once >= today).map(({ skip, ...s }) => {
+    const left = skip?.filter((d) => d >= today) ?? []
+    return left.length ? { ...s, skip: left } : s
+  })
+
+export const addSlot = (slots: readonly BusySlot[], slot: BusySlot, today: DayKey): BusySlot[] => [...tidy(slots, today), { ...slot, title: slot.title.trim().slice(0, 40) }]
+
+/** Quitar algo. De lo que se repite, `day` solo lo salta ese día. */
+export function dropSlot(slots: readonly BusySlot[], id: string, date: DayKey, scope: SlotScope): BusySlot[] {
+  return slots.flatMap((s) => {
+    if (s.id !== id) return [s]
+    return scope === 'all' || s.once ? [] : [{ ...s, skip: [...new Set([...(s.skip ?? []), date])] }]
+  })
+}
+
+/** Cambiar algo. De lo que se repite, `day` lo salta ese día y deja en su sitio una copia suelta con el cambio. */
+export function changeSlot(slots: readonly BusySlot[], id: string, patch: Partial<Omit<BusySlot, 'id'>>, date: DayKey, scope: SlotScope, copyId: string): BusySlot[] {
+  const found = slots.find((s) => s.id === id)
+  if (!found) return [...slots]
+  const title = (patch.title ?? found.title).trim().slice(0, 40) || found.title
+  if (scope === 'all' || found.once) return slots.map((s) => (s === found ? { ...s, ...patch, title } : s))
+  const { skip: _, ...rest } = found
+  void _
+  return [...dropSlot(slots, id, date, 'day'), { ...rest, ...patch, title, id: copyId, once: date, days: [false, false, false, false, false, false, false] }]
 }

@@ -9,7 +9,7 @@ import Dexie, { type Table } from 'dexie'
 import { ALL_DAYS, completionId, dayProgress } from '../plan/schedule'
 import { areaNote, firstTaskFor, proposeDay, TEMPLATES, WEEK_TEMPLATE, type ProposalDraft, type ProposalHistory, type ProposeInput } from '../plan/proposals'
 import { dayFacts, type DayFacts } from '../plan/day-facts'
-import { nowMinutes } from '../plan/dayplan'
+import { addSlot, changeSlot, dropSlot, nowMinutes, withItems, withoutItem, type SlotScope } from '../plan/dayplan'
 import { addRejection, forgive, sameIdea, type Rejection } from '../plan/feedback'
 import { currentWeekGoals } from '../plan/review'
 import { extraFor, withoutCovered, type Links } from '../plan/links'
@@ -23,8 +23,8 @@ import { addDays, dayKey } from '../dates'
 import { dismissIdea, MAX_VISION, type GoalIdea, type GoalIdeas, type VisionRead } from '../plan/vision'
 import { isScreenTitle, logScreenHours, screenStateFor, screenTaskTitle, type ScreenState } from '../plan/screen'
 import { boxCounts, extend, pause, resume } from '../plan/timebox'
-import { sanitizeActiveBox, sanitizeBusy, sanitizeRejections } from './sanitize'
-import type { ActiveBox, AreaId, BoxMode, BoxTarget, BusySlot, ChatLine, Completion, Horizon, Cookie, DayKey, DayLog, DayPlan, GoalCheck, Insights, Me, Moment, Mood, Night, NightMinutes, NightReply, Objective, Task, TimeBox, WeekReview } from '../model'
+import { sanitizeActiveBox, sanitizeBusy, sanitizePlan, sanitizeRejections } from './sanitize'
+import type { ActiveBox, AreaId, BoxMode, BoxTarget, BusySlot, ChatLine, Completion, Horizon, Cookie, DayKey, DayLog, DayPlan, GoalCheck, Insights, Me, Moment, Mood, Night, NightMinutes, NightReply, Objective, PlanItem, Task, TimeBox, WeekReview } from '../model'
 
 export interface SettingRow {
   key: string
@@ -750,29 +750,47 @@ export async function setExamBoxes(id: string, boxes: StudyItem['boxes'] | null)
   await updateStudyItem(id, { boxes: boxes ?? undefined })
 }
 
-/** El plan de la tarde: uno, el del día. */
-export async function saveDayPlan(plan: DayPlan): Promise<void> {
-  await db.settings.put({ key: DAY_PLAN_KEY, value: plan })
-}
-
-export async function clearDayPlan(): Promise<void> {
-  await db.settings.delete(DAY_PLAN_KEY)
-}
-
-/** Algo que ya tienes a una hora, de solo hoy o que se repite. Lo de otros días sueltos ya pasados se va limpiando. */
-export async function addBusy(slot: Omit<BusySlot, 'id'>, today: DayKey = dayKey()): Promise<void> {
+/** Cambia el plan de ese día: uno, el del día (el de ayer no cuenta). Con null, se quita. */
+async function changeDayPlan(date: DayKey, change: (plan: DayPlan | null) => DayPlan | null): Promise<void> {
   await db.transaction('rw', db.settings, async () => {
-    const list = sanitizeBusy((await db.settings.get(BUSY_KEY))?.value).filter((s) => !s.once || s.once >= today)
-    await db.settings.put({ key: BUSY_KEY, value: [...list, { ...slot, title: slot.title.trim().slice(0, 40), id: newId() }] })
+    const saved = sanitizePlan((await db.settings.get(DAY_PLAN_KEY))?.value)
+    const next = change(saved?.date === date ? saved : null)
+    if (next) await db.settings.put({ key: DAY_PLAN_KEY, value: next })
+    else await db.settings.delete(DAY_PLAN_KEY)
   })
 }
 
-export async function removeBusy(id: string): Promise<void> {
+export const saveDayPlan = (plan: DayPlan) => changeDayPlan(plan.date, () => plan)
+/** Pone tareas o deberes a su hora, o les cambia la hora si ya la tenían. */
+export const placeInPlan = (items: readonly PlanItem[], date: DayKey, until: number) => changeDayPlan(date, (plan) => withItems(plan, items, date, until))
+export const removeFromPlan = (id: string, date: DayKey) => changeDayPlan(date, (plan) => withoutItem(plan, id))
+
+async function changeBusy(change: (slots: BusySlot[]) => BusySlot[]): Promise<void> {
   await db.transaction('rw', db.settings, async () => {
-    const list = sanitizeBusy((await db.settings.get(BUSY_KEY))?.value)
-    await db.settings.put({ key: BUSY_KEY, value: list.filter((s) => s.id !== id) })
+    await db.settings.put({ key: BUSY_KEY, value: change(sanitizeBusy((await db.settings.get(BUSY_KEY))?.value)) })
   })
 }
+
+/** Algo a una hora, de un solo día o que se repite. Devuelve su id. */
+export async function addBusy(slot: Omit<BusySlot, 'id'>, today: DayKey = dayKey()): Promise<string> {
+  const id = newId()
+  await changeBusy((list) => addSlot(list, { ...slot, id }, today))
+  return id
+}
+
+/** Lo cambia. De lo que se repite, `day` solo toca ese día: devuelve el id de lo que queda ese día. */
+export async function updateBusy(id: string, patch: Partial<Omit<BusySlot, 'id'>>, date: DayKey, scope: SlotScope): Promise<string> {
+  const copyId = newId()
+  let result = id
+  await changeBusy((list) => {
+    const next = changeSlot(list, id, patch, date, scope, copyId)
+    if (next.some((s) => s.id === copyId)) result = copyId
+    return next
+  })
+  return result
+}
+
+export const removeBusy = (id: string, date: DayKey, scope: SlotScope) => changeBusy((list) => dropSlot(list, id, date, scope))
 
 // ── Todo ────────────────────────────────────────────────
 

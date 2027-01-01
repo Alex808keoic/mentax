@@ -1,7 +1,8 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { applyPlanTitles, getRejections, forgiveRejection, rejectProposal, swapProposal, addBusy, addStudyItem, clearAll, db, discardBox, editStudySubject, extendBox, finishBox, getStudy, pauseBox, saveNightReply, startBox, deleteTask, getMe, prepareDay, saveMe, saveNightMood, saveNightText, saveObjective, shareNight, saveTask, setDirectness, stepObjective, toggleDone } from './db'
+import { applyPlanTitles, getRejections, forgiveRejection, rejectProposal, swapProposal, addBusy, addStudyItem, clearAll, db, discardBox, editStudySubject, extendBox, finishBox, getStudy, pauseBox, saveNightReply, startBox, deleteTask, getMe, prepareDay, saveMe, saveNightMood, saveNightText, saveObjective, shareNight, saveTask, setDirectness, stepObjective, toggleDone, placeInPlan, removeBusy, removeFromPlan, updateBusy } from './db'
+import { sanitizeBusy, sanitizePlan } from './sanitize'
 import { weekStats } from '../plan/week'
 import { closeBox } from '../plan/timebox'
 import type { ActiveBox, BoxTarget } from '../model'
@@ -177,6 +178,25 @@ describe('base local del nuevo Mentax', () => {
     await addBusy({ title: 'Dentista', from: 1000, to: 1060, days: all, once: SUNDAY }, SUNDAY)
     await addBusy({ title: ' Baloncesto ', from: 1080, to: 1215, days: all }, MONDAY)
     assert.deepEqual(((await db.settings.get('busy'))?.value as { title: string }[]).map((b) => b.title), ['Baloncesto'])
+  })
+
+  it('el calendario: un bloque con color, moverlo solo un día y poner tareas a su hora', async () => {
+    const id = await addBusy({ title: 'Estudiar', from: 1000, to: 1060, days: all, color: '#0090ff' }, MONDAY)
+    const copy = await updateBusy(id, { from: 1100, to: 1160 }, MONDAY, 'day')
+    assert.notEqual(copy, id)
+    const slots = () => db.settings.get('busy').then((r) => sanitizeBusy(r?.value))
+    assert.deepEqual((await slots()).map((s) => [s.from, s.once, s.skip, s.color]), [[1000, undefined, [MONDAY], '#0090ff'], [1100, MONDAY, undefined, '#0090ff']])
+    await removeBusy(copy, MONDAY, 'day')
+    assert.equal(await updateBusy(id, { title: 'Estudiar Mates' }, MONDAY, 'all'), id)
+    assert.deepEqual((await slots()).map((s) => s.title), ['Estudiar Mates'])
+
+    const item = { id: 'i', source: 'task' as const, refId: 't', minutes: 30, start: 1020 }
+    await placeInPlan([item], MONDAY, 1200)
+    await placeInPlan([{ ...item, start: 1050 }], MONDAY, 1200)
+    const plan = async () => sanitizePlan((await db.settings.get('dayPlan'))?.value)
+    assert.deepEqual((await plan())?.items.map((i) => i.start), [1050])
+    await removeFromPlan('i', MONDAY)
+    assert.equal(await plan(), null)
   })
 
   it('los datos de la semana salen de lo guardado cada día', async () => {
